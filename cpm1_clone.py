@@ -1,16 +1,21 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
-import uuid, re, struct, base64, zlib
 # Clone helpers extracted from MARKCPM1TOOLS
 from cpm1_core import *
-import threading, time, json, html, random, string, uuid, re, struct, base64, zlib
+import html, math, random, string, uuid, re, struct, base64, zlib
 try:
     import brotli
 except ImportError:
     brotli = None
 from typing import Any, Dict, List, Optional
-import math
-import time
+
+def _cpm1_compress_bytes(raw_bytes: bytes) -> bytes:
+    if brotli is not None:
+        try:
+            return brotli.compress(raw_bytes, quality=4)
+        except Exception:
+            return brotli.compress(raw_bytes)
+    return zlib.compress(raw_bytes)
 
 # Parallel cloning
 CLONE_WORKERS = 5          # bulk account workers

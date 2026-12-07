@@ -1,5 +1,5 @@
 
-import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64, struct, base64
+import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -832,3 +832,7 @@ class SyncCPMNuker:
         return {"ok": True, "name": data.get("Name", "Unknown"), "money": data.get("money", 0), "coin": data.get("coin", 0), "localID": data.get("localID", "Unknown"), "email": td.get("email"), "cars": cars_count}
 
 nuker = SyncCPMNuker()
+
+import sys as _sys
+_sys.modules.setdefault("cpm1_core", _sys.modules.get(__name__))
+_sys.modules.setdefault("cpm1_core_3", _sys.modules.get(__name__))

@@ -266,9 +266,9 @@ def clone_limit_for(tg_id):
     if is_owner(tg_id):
         return 1000
     if is_admin(tg_id):
-        return 500
+        return 100
     if is_paid_sub(tg_id):
-        return 300
+        return 50
     if free_access_enabled():
         return FREE_CLONE_LIMIT
     return 0
@@ -1247,7 +1247,7 @@ def start_text(user):
     if is_owner(user.id):
         sub = "👑 Owner · Unlimited (No cooldown · 1,000 limit)"
     elif is_admin(user.id):
-        sub = "🛡️ Admin · Unlimited (30 min cooldown · 500 limit)"
+        sub = "🛡️ Admin · Unlimited (30 min cooldown · 100 limit)"
     else:
         st = sub_status(user.id)
         if st.get("active"):
