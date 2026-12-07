@@ -1,32 +1,34 @@
+import sys as _sys
+import importlib as _importlib
+try:
+    _core_mod = _importlib.import_module("cpm1_core_2")
+    _sys.modules.setdefault("cpm1_core", _core_mod)
+except Exception:
+    pass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
+import uuid, re, struct, base64, zlib
 # Clone helpers extracted from MARKCPM1TOOLS
 from cpm1_core import *
-import html, math, random, string, uuid, re, struct, base64, zlib
+import threading, time, json, html, random, string, uuid, re, struct, base64, zlib
 try:
     import brotli
 except ImportError:
     brotli = None
 from typing import Any, Dict, List, Optional
-
-def _cpm1_compress_bytes(raw_bytes: bytes) -> bytes:
-    if brotli is not None:
-        try:
-            return brotli.compress(raw_bytes, quality=4)
-        except Exception:
-            return brotli.compress(raw_bytes)
-    return zlib.compress(raw_bytes)
+import math
+import time
 
 # Parallel cloning
-CLONE_WORKERS = 5          # bulk account workers
-CAR_CLONE_WORKERS = 5      # maximum parallel car saves per account
-BULK_CLONE_LIMIT_NON_ADMIN = 50
+CLONE_WORKERS = 10          # bulk account workers
+CAR_CLONE_WORKERS = 10      # maximum parallel car saves per account
+BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
-BULK_CLONE_LIMIT_ADMIN = 100
+BULK_CLONE_LIMIT_ADMIN = 300
 BULK_CLONE_LIMIT_OWNER = 1000
 
 def resolve_bulk_clone_limit(role=None, max_limit=None):
-    """Resolve bulk clone account cap for owner (1000), admin (100), or non-admin (50)."""
+    """Resolve bulk clone account cap for owner (1000), admin (300), or non-admin (150)."""
     role_limits = {
         "owner": BULK_CLONE_LIMIT_OWNER,
         "admin": BULK_CLONE_LIMIT_ADMIN,
