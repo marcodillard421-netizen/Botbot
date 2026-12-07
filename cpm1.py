@@ -1,10 +1,3 @@
-import sys as _sys
-import importlib as _importlib
-try:
-    _core_mod = _importlib.import_module("cpm1_core_2")
-    _sys.modules.setdefault("cpm1_core", _core_mod)
-except Exception:
-    pass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 import uuid, re, struct, base64, zlib
@@ -20,15 +13,15 @@ import math
 import time
 
 # Parallel cloning
-CLONE_WORKERS = 10          # bulk account workers
-CAR_CLONE_WORKERS = 10      # maximum parallel car saves per account
-BULK_CLONE_LIMIT_NON_ADMIN = 150
+CLONE_WORKERS = 5          # bulk account workers
+CAR_CLONE_WORKERS = 5      # maximum parallel car saves per account
+BULK_CLONE_LIMIT_NON_ADMIN = 50
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
-BULK_CLONE_LIMIT_ADMIN = 300
+BULK_CLONE_LIMIT_ADMIN = 100
 BULK_CLONE_LIMIT_OWNER = 1000
 
 def resolve_bulk_clone_limit(role=None, max_limit=None):
-    """Resolve bulk clone account cap for owner (1000), admin (300), or non-admin (150)."""
+    """Resolve bulk clone account cap for owner (1000), admin (100), or non-admin (50)."""
     role_limits = {
         "owner": BULK_CLONE_LIMIT_OWNER,
         "admin": BULK_CLONE_LIMIT_ADMIN,
