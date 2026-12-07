@@ -1,5 +1,4 @@
-
-import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64, struct, base64
+import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -32,9 +31,6 @@ GAME_HEADERS = {
     "X-Unity-Version": "2022.3.62f2",
 }
 http_session = requests.Session()
-# The clone pipeline can issue up to 20 account jobs × 16 car saves in parallel.
-# Retain enough keep-alive connections for that existing ceiling to avoid
-# repeatedly opening and discarding overflow connections during bulk runs.
 adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=400, max_retries=3)
 http_session.mount("https://", adapter)
 
@@ -392,7 +388,7 @@ class SyncCPMNuker:
             try: return resp.json()
             except: return {"raw": resp.text, "status": resp.status_code, "ok": False}
         except Exception as e:
-            return {"ok": False, "message": f"CONNECTION FAILED."}
+            return {"ok": False, "message": f"CONNECTION FAILED: {str(e)[:100]}"}
 
     def login(self, email: str, password: str) -> Dict[str, Any]:
         url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FK}"
@@ -453,7 +449,6 @@ class SyncCPMNuker:
             err = "TOO_MANY_ATTEMPTS — try later"
         return {"ok": False, "message": err[:100]}
 
-
     def _refresh(self, uid: int) -> Tuple[bool, str]:
         td = self.get_token_data(uid)
         if not td: return False, "NO_TOKEN"
@@ -510,7 +505,7 @@ class SyncCPMNuker:
             res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
             if res.get("ok") is False: return False, res.get("message", "API TIMEOUT")
             if res and self._ok(res): return True, "OK"
-            return False, f"SAVE-FAILED"
+            return False, "SAVE-FAILED"
         except Exception as e: return False, str(e)
 
     def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
@@ -642,7 +637,11 @@ class SyncCPMNuker:
             return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login."}
 
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
-        catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        catalog_path = os.path.join(base_dir, "clothes.json")
+        if not os.path.isfile(catalog_path):
+            alt_path = os.path.join(base_dir, "clothes_2.json")
+            catalog_path = alt_path if os.path.isfile(alt_path) else catalog_path
         if not os.path.isfile(catalog_path):
             return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
         try:
@@ -703,7 +702,6 @@ class SyncCPMNuker:
             res["message"] = "Clothes unlocked (male ~%s items, female ~%s items). Reopen game." % (m_count, f_count)
             return res
 
-        # Retry: refresh auth + reload then save again
         ok_auth, msg_auth, _ = self.get_auth(uid)
         if not self.load(uid, force=True):
             return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED (reload)"}
@@ -717,7 +715,6 @@ class SyncCPMNuker:
             res2["message"] = "Clothes unlocked (retry OK). Reopen game."
             return res2
 
-        # Last resort: save genders one at a time
         notes = []
         for label, key, payload in (
             ("male", "personEquipmentsMale", data["personEquipmentsMale"]),
@@ -735,8 +732,6 @@ class SyncCPMNuker:
             "ok": ok_any,
             "message": ("Clothes partial: " if ok_any else "Clothes failed: ") + " · ".join(notes),
         }
-
-
 
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
         feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
@@ -760,8 +755,6 @@ class SyncCPMNuker:
                 flags.pop(bad_flag, None)
             data["flags"] = flags
         return self._save(uid, data, force_fields={"money", "coin", "flags"})
-
-
 
     def seed_blank_profile(self, auth: str, fuid: str, email: str = "") -> Dict[str, Any]:
         """Create initial CPM player record for a brand-new Firebase account."""
@@ -799,7 +792,6 @@ class SyncCPMNuker:
         ok, msg = self._send(auth, blank, fuid, original=None, force_fields=force)
         if ok:
             return {"ok": True, "message": "PROFILE_SEEDED", "localID": blank["localID"]}
-        # retry once
         ok2, msg2 = self._send(auth, blank, fuid, original=None, force_fields=force)
         if ok2:
             return {"ok": True, "message": "PROFILE_SEEDED_RETRY", "localID": blank["localID"]}
