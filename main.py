@@ -266,9 +266,9 @@ def clone_limit_for(tg_id):
     if is_owner(tg_id):
         return 1000
     if is_admin(tg_id):
-        return 100
+        return 500
     if is_paid_sub(tg_id):
-        return 50
+        return 300
     if free_access_enabled():
         return FREE_CLONE_LIMIT
     return 0
