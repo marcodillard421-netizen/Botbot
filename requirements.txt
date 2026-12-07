@@ -1,6 +1,7 @@
-pyTelegramBotAPI
-flask
-requests
-pycryptodome
-brotli
-urllib3
+flask>=3.0.0
+gunicorn>=22.0.0
+pyTelegramBotAPI>=4.18.0
+requests>=2.31.0
+urllib3>=2.0.0
+brotli>=1.1.0
+pycryptodome>=3.20.0

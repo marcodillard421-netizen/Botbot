@@ -1,3 +1,10 @@
+import sys as _sys
+import importlib as _importlib
+try:
+    _core_mod = _importlib.import_module("cpm1_core_2")
+    _sys.modules.setdefault("cpm1_core", _core_mod)
+except Exception:
+    pass
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 import uuid, re, struct, base64, zlib

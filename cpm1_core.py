@@ -642,9 +642,14 @@ class SyncCPMNuker:
             return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login."}
 
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
-        catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
-        if not os.path.isfile(catalog_path):
-            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
+        candidate_paths = [
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json"),
+            os.path.join(os.getcwd(), "clothes.json"),
+        ]
+        catalog_path = next((p for p in candidate_paths if os.path.isfile(p)), None)
+        if not catalog_path:
+            return {"ok": False, "message": "clothes.json missing in deployment directory"}
+
         try:
             with open(catalog_path, "r", encoding="utf-8") as fh:
                 catalog = json.load(fh)
@@ -704,7 +709,7 @@ class SyncCPMNuker:
             return res
 
         # Retry: refresh auth + reload then save again
-        ok_auth, msg_auth, _ = self.get_auth(uid)
+        self._refresh(uid)
         if not self.load(uid, force=True):
             return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED (reload)"}
         data2 = deepcopy(self.get_record(uid, email) or {})
@@ -736,18 +741,34 @@ class SyncCPMNuker:
             "message": ("Clothes partial: " if ok_any else "Clothes failed: ") + " · ".join(notes),
         }
 
-
-
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
-        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
-        if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        feature_calls = [
+            ("W16 Engine", self.unlock_w16),
+            ("Horns", self.unlock_horns),
+            ("No Damage", self.disable_damage),
+            ("Unlimited Fuel", self.unlimited_fuel),
+            ("Smoke", self.unlock_smoke),
+            ("Animations", self.unlock_animations),
+            ("Wheels", self.unlock_wheels),
+            ("Houses", self.unlock_houses),
+            ("All Levels", self.complete_all_levels),
+            ("All Clothes", self.unlock_all_clothes),
+            ("Max Rank", self.set_rank),
+        ]
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         results, failed = [], []
         for name, fn in feature_calls:
             res = fn(uid)
-            if res.get("ok"): results.append(name)
-            else: failed.append(f"{name}: {res.get('message', 'Failed')}")
-        return {"ok": not failed, "message": f"Unlocked {len(results)}/{len(feature_calls)} features"}
-        
+            if res.get("ok"):
+                results.append(name)
+            else:
+                failed.append(f"{name}: {res.get('message', 'Failed')}")
+        summary = f"Unlocked {len(results)}/{len(feature_calls)} features"
+        if failed:
+            summary += " · " + ", ".join(failed)
+        return {"ok": len(failed) == 0 or len(results) >= 9, "message": summary}
+
     def fix_account(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
