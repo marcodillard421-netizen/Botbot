@@ -1,15 +1,38 @@
+import glob
 import json
 import os
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from flask import Flask, jsonify, request, send_from_directory
 
 try:
     import telebot
 except ImportError:
     telebot = None
+
+# Wire CPM1 core & clone modules so `nuker` and helpers are available
+nuker = None
+try:
+    import cpm1_core_2 as _cpm1_core
+    import sys as _sys
+    _sys.modules.setdefault("cpm1_core", _cpm1_core)
+    nuker = getattr(_cpm1_core, "nuker", None)
+    if nuker is None and hasattr(_cpm1_core, "SyncCPMNuker"):
+        nuker = _cpm1_core.SyncCPMNuker()
+        _cpm1_core.nuker = nuker
+except Exception as _core_err:
+    print(f"[WARN] Failed to load cpm1_core_2: {_core_err}")
+
+try:
+    import cpm1_2 as _cpm1_2
+    import sys as _sys
+    _sys.modules.setdefault("cpm1_clone", _cpm1_2)
+    if nuker is None:
+        nuker = getattr(_cpm1_2, "nuker", None)
+except Exception as _clone_err:
+    print(f"[WARN] Failed to load cpm1_2: {_clone_err}")
 
 # ==============================================================================
 # Configuration & Globals
@@ -45,6 +68,8 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML") if (telebot and BOT_TOKEN) e
 
 _jobs = {}
 _job_lock = threading.Lock()
+_polling_started = False
+_polling_lock = threading.Lock()
 
 
 def db():
@@ -197,7 +222,7 @@ def redeem_promo_code(tg_id: int, code: str) -> tuple[bool, str]:
         )
         c.commit()
 
-    exp_str = datetime.utcfromtimestamp(new_exp).strftime("%Y-%m-%d")
+    exp_str = datetime.fromtimestamp(new_exp, tz=timezone.utc).strftime("%Y-%m-%d")
     return True, f"Redeemed <b>{clean}</b> - <b>{plan['label']}</b> active until {exp_str}."
 
 
@@ -236,6 +261,22 @@ def job_get(jid: str):
         return None
 
 
+def _load_all_jobs_from_disk():
+    merged = {}
+    for path in glob.glob(os.path.join(JOBS_DIR, "*.json")):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict) and data.get("id"):
+                merged[data["id"]] = data
+        except (OSError, ValueError):
+            continue
+    with _job_lock:
+        merged.update(_jobs)
+        _jobs.update(merged)
+        return [dict(v) for v in _jobs.values()]
+
+
 def start_job(jid: str, name: str, target, *args, **kwargs):
     job_set(jid, {
         "id": jid,
@@ -268,12 +309,18 @@ def start_job(jid: str, name: str, target, *args, **kwargs):
 @flask_app.route("/")
 @flask_app.route("/dashboard_2.html")
 def serve_dashboard():
-    return send_from_directory(".", "dashboard_2.html")
+    target_file = "dashboard_2.html" if os.path.exists("dashboard_2.html") else "dashboard.html"
+    return send_from_directory(".", target_file)
 
 
 @flask_app.route("/health")
 def health():
-    return jsonify({"ok": True})
+    return jsonify({
+        "ok": True,
+        "bot_configured": bool(bot),
+        "nuker_loaded": nuker is not None,
+        "clothes_catalog_present": os.path.exists("clothes.json"),
+    })
 
 
 @flask_app.route("/api/redeem_promo", methods=["POST"])
@@ -292,23 +339,24 @@ def api_jobs():
     tg_id = request.args.get("tg_id", type=int)
     if not tg_id:
         return jsonify({"ok": False, "error": "tg_id_required"}), 400
-    items = []
-    with _job_lock:
-        ordered = sorted(
-            _jobs.items(),
-            key=lambda kv: float((kv[1] or {}).get("updated_at") or 0),
-            reverse=True,
-        )[:15]
-        for jid, j in ordered:
-            items.append({
-                "id": j.get("id") or jid,
-                "name": j.get("name"),
-                "status": j.get("status"),
-                "percent": j.get("percent", 0),
-                "done": j.get("done"),
-                "total": j.get("total"),
-                "message": j.get("message") or "",
-            })
+    all_jobs = _load_all_jobs_from_disk()
+    ordered = sorted(
+        all_jobs,
+        key=lambda j: float((j or {}).get("updated_at") or 0),
+        reverse=True,
+    )[:15]
+    items = [
+        {
+            "id": j.get("id"),
+            "name": j.get("name"),
+            "status": j.get("status"),
+            "percent": j.get("percent", 0),
+            "done": j.get("done"),
+            "total": j.get("total"),
+            "message": j.get("message") or "",
+        }
+        for j in ordered
+    ]
     return jsonify({"ok": True, "jobs": items})
 
 
@@ -319,7 +367,6 @@ def api_cpm_session():
     if not tg_id:
         return jsonify({"ok": False, "error": "tg_id_required"}), 400
 
-    nuker = globals().get("nuker")
     if nuker is None:
         return jsonify({"ok": True, "profile": None})
 
@@ -341,7 +388,7 @@ def api_cpm_session():
 
 
 # ==============================================================================
-# Telegram Bot Commands
+# Telegram Bot Commands & Polling Loop
 # ==============================================================================
 
 if bot:
@@ -386,7 +433,35 @@ if bot:
         bot.reply_to(message, ("✅ " if ok else "❌ ") + msg, parse_mode="HTML")
 
 
+def _run_bot_polling():
+    if not bot:
+        return
+    try:
+        bot.remove_webhook()
+    except Exception:
+        pass
+    while True:
+        try:
+            bot.infinity_polling(non_stop=True, interval=1, timeout=30, skip_pending=False)
+        except Exception as exc:
+            print(f"[WARN] Telegram polling error: {exc}")
+            time.sleep(5)
+
+
+def ensure_bot_polling():
+    global _polling_started
+    if not bot:
+        return
+    with _polling_lock:
+        if _polling_started:
+            return
+        _polling_started = True
+        t = threading.Thread(target=_run_bot_polling, daemon=True)
+        t.start()
+
+
 init_db()
+ensure_bot_polling()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
