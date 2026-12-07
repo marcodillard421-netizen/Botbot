@@ -1,8 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
-import uuid, re, struct, base64, zlib, random, string, math
+import uuid, re, struct, base64, zlib
+# Clone helpers extracted from MARKCPM1TOOLS
 from cpm1_core import *
+import threading, time, json, html, random, string, uuid, re, struct, base64, zlib
+try:
+    import brotli
+except ImportError:
+    brotli = None
 from typing import Any, Dict, List, Optional
+import math
+import time
 
 # Parallel cloning
 CLONE_WORKERS = 10          # bulk account workers
@@ -75,7 +83,7 @@ def cpm1_deserialize_string_list(b64):
     if not b64 or not isinstance(b64, str): return []
     try: compressed = base64.b64decode(b64)
     except: return []
-    try: decompressed = brotli.decompress(compressed) if brotli else zlib.decompress(compressed, zlib.MAX_WBITS | 16)
+    try: decompressed = brotli.decompress(compressed)
     except:
         try: decompressed = zlib.decompress(compressed, zlib.MAX_WBITS | 16)
         except: decompressed = compressed
@@ -140,6 +148,7 @@ def cpm1_decode_car_array(value, kind):
         return [struct.unpack_from("<i", raw, 4 + i * stride)[0] for i in range(count)]
     raise ValueError("unsupported car array kind")
 
+
 def cpm1_decode_car_field(car, field):
     """Decode one packed CPM numeric field in-place on a copied car object."""
     kinds = {
@@ -151,6 +160,7 @@ def cpm1_decode_car_field(car, field):
         raise ValueError("unsupported car field: %s" % field)
     car[field] = cpm1_decode_car_array(car.get(field), kinds[field])
     return car[field]
+
 
 def cpm1_is_readonly_cpm_id(v):
     if not isinstance(v, str): return False
@@ -201,7 +211,16 @@ def cpm1_replace_uid_in_value(value, src_uid, tgt_uid):
     if isinstance(value, dict): return {k: cpm1_replace_uid_in_value(v, src_uid, tgt_uid) for k, v in value.items()}
     return value
 
+
 def cpm1_normalize_car_physics(car):
+    """Stop flying / fling / chrome-tint after clone or unlock.
+    - NaN/Inf -> 0
+    - Clamp absurd floats (suspension / height)
+    - Soft-clamp vectors (keep normal paint 0..1)
+    - Force near-ground if Y offset absurd
+    - Preserve vinyl colors as uint32
+    - Do NOT force floats[0] (siren) here — separate path
+    """
     if not isinstance(car, dict):
         return car
 
@@ -218,10 +237,12 @@ def cpm1_normalize_car_physics(car):
             if abs(f) > 1e4:
                 f = max(-1e4, min(1e4, f))
             out.append(f)
+        # ride height / suspension-ish indices — keep modest
         for idx in (5, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 35, 36, 37, 38, 39, 43):
             if idx < len(out):
                 if abs(out[idx]) > 80:
                     out[idx] = max(-20.0, min(20.0, out[idx]))
+        # mileage-ish index 19 sometimes huge → clamp
         if len(out) > 19 and abs(out[19]) > 1e6:
             out[19] = 0.0
         car["floats"] = out
@@ -267,7 +288,8 @@ def cpm1_normalize_car_physics(car):
             if math.isnan(z) or math.isinf(z):
                 z = 0.0
 
-            def soft(v):
+            def soft(v, paint_ok=True):
+                # normal paint / small scale
                 if abs(v) <= 5.0:
                     return v
                 if abs(v) > 200:
@@ -276,12 +298,14 @@ def cpm1_normalize_car_physics(car):
                     return max(-15.0, min(15.0, v))
                 return v
 
+            # first few vectors often position/scale — harder clamp on Y (flying)
             if idx <= 2 and abs(y) > 10:
                 y = max(-2.0, min(2.0, y))
             x, y, z = soft(x), soft(y), soft(z)
             vout.append({"x": x, "y": y, "z": z})
         car["vectors"] = vout
 
+    # --- vynils: keep colors / packedData exact ---
     vyn = car.get("Vynils")
     if isinstance(vyn, dict) and isinstance(vyn.get("allVynils"), list):
         fixed = []
@@ -299,8 +323,11 @@ def cpm1_normalize_car_physics(car):
                     z = float(vec.get("z") if vec.get("z") is not None else 0)
                 except Exception:
                     x = y = z = 0.0
+                for a in (x, y, z):
+                    pass
                 if any(math.isnan(a) or math.isinf(a) for a in (x, y, z)):
                     x = y = z = 0.0
+                # absurd scale → chrome/stretch artifacts
                 if abs(x) > 500:
                     x = max(-100.0, min(100.0, x))
                 if abs(y) > 500:
@@ -308,6 +335,7 @@ def cpm1_normalize_car_physics(car):
                 if abs(z) > 1e6:
                     z = max(-3600.0, min(3600.0, z))
                 nv[fn] = {"x": x, "y": y, "z": z}
+            # color as full uint32 (do NOT use `or 0` which is fine; avoid float loss)
             try:
                 if "color" in nv and nv["color"] is not None:
                     nv["color"] = int(nv["color"]) & 0xFFFFFFFF
@@ -327,10 +355,14 @@ def cpm1_normalize_car_physics(car):
             pass
         car["Vynils"] = vyn
 
+    # drop non-save junk that can confuse encoder
     for junk in ("source_slot", "sourceSlot", "one_car"):
         car.pop(junk, None)
     return car
 
+
+# Private legacy migration data; retained only to clean up exact old preset
+# tints when importing a car. No Chrome operation or UI uses these constants.
 LEGACY_TINT_PRESETS = {
     "silver": (0.85, 0.85, 0.88), "chrome": (0.92, 0.92, 0.95),
     "gold": (0.95, 0.75, 0.25), "black": (0.08, 0.08, 0.10),
@@ -341,7 +373,9 @@ LEGACY_TINT_PRESETS = {
 }
 LEGACY_TINT_VECTOR_INDEXES = tuple(range(12))
 
+
 def cpm1_restore_legacy_preset_tint(car):
+    """Undo exact legacy preset tint vectors left by earlier tool versions."""
     if not isinstance(car, dict):
         return False
     value = car.get("vectors")
@@ -352,6 +386,8 @@ def cpm1_restore_legacy_preset_tint(car):
     except Exception:
         return False
 
+    # Previous versions stored min(1, channel * 1.16 + 0.015) on every
+    # vector in the selected part. Skip ambiguous clipped colors (e.g. white).
     legacy = {}
     ambiguous = set()
     for name, rgb in LEGACY_TINT_PRESETS.items():
@@ -362,7 +398,11 @@ def cpm1_restore_legacy_preset_tint(car):
             ambiguous.add(boosted)
         else:
             legacy[boosted] = rgb
-    groups = [LEGACY_TINT_VECTOR_INDEXES]
+    groups = []
+    for indexes in (LEGACY_TINT_VECTOR_INDEXES,):
+        indexes = tuple(indexes)
+        if indexes and indexes not in groups:
+            groups.append(indexes)
 
     changed = False
     for indexes in groups:
@@ -392,6 +432,7 @@ def cpm1_restore_legacy_preset_tint(car):
         car["vectors"] = vectors
     return changed
 
+
 def _sanitize_non_finite_numbers(obj):
     if isinstance(obj, float):
         if math.isnan(obj) or math.isinf(obj):
@@ -403,11 +444,14 @@ def _sanitize_non_finite_numbers(obj):
         return {k: _sanitize_non_finite_numbers(v) for k, v in obj.items()}
     return obj
 
+
 def cpm1_prepare_car(stock_car, cpm_id, preserve_bodykits=True):
     car_copy = json.loads(json.dumps(stock_car))
     car_id = int(car_copy.get("CarID") or 0)
+    # strip harvest junk
     for junk in ("source_slot", "sourceSlot", "one_car", "car_id"):
         car_copy.pop(junk, None)
+    # Snapshot bodykit / installed parts before normalization so custom kits remain intact
     snapshot_tti = json.loads(json.dumps(car_copy["typeToInstall"])) if "typeToInstall" in car_copy and car_copy["typeToInstall"] is not None else None
     snapshot_parts = json.loads(json.dumps(car_copy["BoughtParts"])) if "BoughtParts" in car_copy and car_copy["BoughtParts"] is not None else None
     snapshot_fso = json.loads(json.dumps(car_copy["fsoData"])) if "fsoData" in car_copy and car_copy["fsoData"] is not None else None
@@ -432,6 +476,7 @@ def cpm1_prepare_car(stock_car, cpm_id, preserve_bodykits=True):
     car_copy["texts"] = texts
     if not preserve_bodykits:
         cpm1_restore_legacy_preset_tint(car_copy)
+    # physics + vinyl safety (anti flying / anti chrome)
     car_copy = cpm1_normalize_car_physics(car_copy)
     if preserve_bodykits:
         if snapshot_tti is not None:
@@ -692,10 +737,8 @@ def cpm1_encode_car_to_memorypack(car):
             parts.append(cpm1_write_memorypack_string(value))
         else:
             binv = cpm1_encode_field_value_binary(name, value)
-            try:
-                compressed = brotli.compress(binv, quality=4) if brotli else zlib.compress(binv)
-            except Exception:
-                compressed = brotli.compress(binv) if brotli else zlib.compress(binv)
+            try: compressed = brotli.compress(binv, quality=4)
+            except: compressed = brotli.compress(binv)
             parts.append(cpm1_write_memorypack_string(base64.b64encode(compressed).decode('ascii')))
     return b"".join(parts)
 
@@ -707,7 +750,7 @@ def cpm1_encrypt_car_for_save(car, uid, normalize=True):
     clean = cpm1_sanitize_car_for_encoding(car)
     key = make_xor_key(uid)
     mp = cpm1_encode_car_to_memorypack(clean)
-    compressed = brotli.compress(mp, quality=4) if brotli else zlib.compress(mp)
+    compressed = brotli.compress(mp, quality=4)
     encrypted = xor_bytes(compressed, key)
     return "__ver1__" + base64.b64encode(encrypted).decode('ascii')
 
@@ -796,6 +839,7 @@ def cpm1_save_car_status(auth, fuid, car_entries):
         return {"success": False, "message": str(e)[:120]}
 
 def cpm1_verify_car_updates(token, expected_cars, matcher, attempts=3):
+    """Re-fetch the garage and verify requested in-place edits actually persisted."""
     last_error = None
     last_verified = []
     last_missing = []
@@ -823,7 +867,9 @@ def cpm1_verify_car_updates(token, expected_cars, matcher, attempts=3):
             time.sleep(0.8)
     return {"success": False, "verified": last_verified, "missing": last_missing, "error": last_error}
 
+
 def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3):
+    """Read back the garage, retrying briefly for eventual consistency."""
     expected = []
     for cid in expected_car_ids:
         try:
@@ -845,7 +891,7 @@ def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3):
             missing = [cid for cid in expected if cid not in present]
             last_present, last_missing = sorted(present), missing
             if not missing or attempt + 1 >= max(1, int(attempts)):
-                return {"success": not missing, "present": last_present, "missing": last_missing}
+                return {"success": not missing, "present": last_present, "missing": missing}
         else:
             last_error = r.get("error") or "garage fetch failed"
         if attempt + 1 < max(1, int(attempts)):
@@ -919,6 +965,7 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     if not sr.get("success"):
         result["stage"] = "STATUS_SAVE_WARN"
         result["status_error"] = sr.get("message", "status_fail")
+        # continue — car body saves can still succeed without perfect status write
 
     ok = 0
     total = len(prepared)
@@ -1026,16 +1073,24 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
 
     return result
 
+# ================================================================
+#  BACKGROUND WORKERS (WITH TOKEN DEDUCTION)
+# ================================================================
 def _rand_gmail():
+    """Random Gmail e.g. IajOriknk200@gmail.com"""
     n = random.randint(8, 12)
     name = "".join(random.choice(string.ascii_letters) for _ in range(n))
+    # mix case like example
     name = "".join(c.upper() if random.random() < 0.35 else c.lower() for c in name)
     digits = str(random.randint(10, 9999))
     return name + digits + "@gmail.com"
 
+
 def _rand_password():
+    """Random password letters+digits, length 10–14."""
     alphabet = string.ascii_letters + string.digits
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
+
 
 def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None):
     reg_ok = False
@@ -1050,6 +1105,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                 break
         except Exception:
             pass
+        # A timed-out signup may have created the account despite losing its response.
         try:
             check = nuker.login(t_email, t_pass)
             if check.get("ok"):
@@ -1101,6 +1157,10 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
         progress_cb(i, "ok" if cres.get("success") or int(cres.get("ok") or 0) > 0 else "fail")
     return t_email, t_pass
 
+
+
+
+# Full profile clone: everything except friends + player ID (localID)
 IDENTITY_EXCLUDE = (
     "localID", "LocalID", "id", "ID", "playerId", "playerID",
     "email", "Email", "firebase_uid",
@@ -1122,12 +1182,16 @@ PROFILE_CLONE_FIELDS = (
     "platesData",
     "carIDnStatus", "flags", "fcar",
     "allData",
+    # Name optional — not an ID; still skip by default (include_name=True to copy)
 )
 
+
 def load_source_profile(src_email, src_pass):
+    """Login source, load full player record + cars."""
     s = nuker.login(src_email, src_pass)
     if not s.get("ok"):
         return None, "Source login failed"
+    # temporary uid for loading source into nuker cache
     src_uid_hash = abs(hash(src_email)) % (10**9)
     nuker.save_token(
         src_uid_hash, s["auth"], src_email, src_pass,
@@ -1144,7 +1208,9 @@ def load_source_profile(src_email, src_pass):
         "uid_hash": src_uid_hash,
     }, "ok"
 
+
 def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False):
+    """Copy full data (money coin unlocks plates cars status rank…) except friends + localID."""
     t = nuker.login(tgt_email, tgt_pass)
     if not t.get("ok"):
         return {"ok": False, "message": "Target login failed"}
@@ -1163,11 +1229,13 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
         if field in src_record and src_record[field] is not None:
             mods[field] = src_record[field]
             force.add(field)
+    # never write localID / FriendsID even if present in allData
     if "allData" in mods:
         ad = mods["allData"]
         if isinstance(ad, str):
             try:
-                ad_obj = json.loads(ad)
+                import json as _json
+                ad_obj = _json.loads(ad)
             except Exception:
                 ad_obj = None
             if isinstance(ad_obj, dict):
@@ -1175,7 +1243,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                     kl = str(k).lower()
                     if "friend" in kl or kl in ("localid", "id", "playerid"):
                         ad_obj.pop(k, None)
-                mods["allData"] = json.dumps(ad_obj)
+                mods["allData"] = _json.dumps(ad_obj)
         elif isinstance(ad, dict):
             ad = dict(ad)
             for k in list(ad.keys()):
@@ -1272,7 +1340,11 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
         "message": " · ".join(notes),
     }
 
+
 def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
+    """Full clone: all data except friends + localID (keeps target ID).
+    progress_cb(pct:int 0-100, message:str)
+    """
     def _p(pct, msg):
         if progress_cb:
             try:
@@ -1289,8 +1361,10 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     rec = src["record"]
     notes = []
     _p(12, "Copying profile data…")
+    # 1) profile data
     pr = apply_profile_to_target(tgt_email, tgt_pass, rec, include_name=False)
     notes.append(pr.get("message", "profile"))
+    # 2) cars
     if cars:
         total_cars = len(cars)
         _p(18, "Cloning cars 0/%d…" % total_cars)
@@ -1298,6 +1372,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         def car_progress(done, total):
             total = max(1, int(total or 1))
             done = int(done or 0)
+            # cars occupy 20% → 92%
             pct = 20 + int(72 * done / total)
             _p(pct, "Cloning cars %d/%d…" % (done, total))
 
@@ -1314,6 +1389,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         cars_ok = True
         res = {}
         _p(90, "No cars to clone")
+    # plates count
     plates = 0
     pd = rec.get("platesData")
     if isinstance(pd, dict):
@@ -1328,7 +1404,11 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         "detail": {"profile": pr, "cars": res},
     }
 
+
 def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True):
+    """Create N accounts with parallel workers — full data except friends + player ID.
+    progress_cb(done, total, message, percent) — message includes ETA.
+    """
     lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
     workers = int(workers or CLONE_WORKERS)
@@ -1497,6 +1577,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         "preserve_bodykits": bool(preserve_bodykits),
     }
 
+
 def set_cars_siren(cars):
     import copy
     out = []
@@ -1511,7 +1592,16 @@ def set_cars_siren(cars):
         out.append(c)
     return out
 
+
+# ================================================================
+# UNLOCK CARS (from SOURCE_ACCOUNT → target logged-in account)
+# ================================================================
 def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
+    """
+    Inject cars from SOURCE_ACCOUNT into target.
+    car_ids: None = all cars from source; or list/int of CarID(s).
+    Applies physics normalize (no forced siren).
+    """
     src_email, src_pass = SOURCE_ACCOUNT
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
@@ -1537,6 +1627,7 @@ def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
         if not cars:
             return {"ok": False, "message": "Car ID(s) not on source: %s" % sorted(want), "ok_n": 0, "total": 0}
 
+    # never force siren here
     def _p(done, total):
         if progress_cb:
             try:
@@ -1559,11 +1650,18 @@ def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
         "detail": res,
     }
 
+
 def unlock_all_cars(tgt_email, tgt_pass, progress_cb=None):
     return unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=progress_cb)
 
+
 def unlock_one_car(tgt_email, tgt_pass, car_id, progress_cb=None):
     return unlock_cars_to_account(tgt_email, tgt_pass, car_ids=car_id, progress_cb=progress_cb)
+
+
+# ================================================================
+# COPY VINYL / CLONE CARS / COPY PLATES
+# ================================================================
 
 def _cars_by_id(cars):
     out = {}
@@ -1581,7 +1679,9 @@ def _cars_by_id(cars):
             out[cid] = c
     return out
 
+
 def _copy_vinyl_fields(src_car, tgt_car):
+    """Copy body + window vinyl (+ related design fields) onto target car shell."""
     import copy
     out = copy.deepcopy(tgt_car) if isinstance(tgt_car, dict) else {}
     if not isinstance(src_car, dict):
@@ -1596,12 +1696,15 @@ def _copy_vinyl_fields(src_car, tgt_car):
         out["Vynils"] = out.pop("vynils")
     if "WindowVinyls" not in out and "windowVinyls" in out:
         out["WindowVinyls"] = out.pop("windowVinyls")
+    # keep target CarID / identity
     for k in ("CarID", "carGeneratedID", "UniqueID", "uniqueId"):
         if k in (tgt_car or {}):
             out[k] = tgt_car[k]
     return cpm1_normalize_car_physics(out)
 
+
 def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
+    """Copy vinyl design of one CarID from source garage → target same CarID."""
     try:
         car_id = int(car_id)
     except Exception:
@@ -1622,10 +1725,13 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     if car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[car_id])
+    # rebind uid
     su = src["login"].get("firebase_uid")
     tu = tgt_lr.get("firebase_uid")
     if su and tu:
         merged = cpm1_replace_uid_in_value(merged, su, tu)
+    rec = nuker.get_record(abs(hash(tgt_email)) % (10**9), tgt_email) or {}
+    # load target into nuker for cpm id
     th = abs(hash(tgt_email + ":vinyl")) % (10**9)
     nuker.save_token(th, tgt_lr["auth"], tgt_email, tgt_pass, tgt_lr.get("refresh_token", ""), tu or "")
     nuker.load(th, force=True)
@@ -1637,6 +1743,7 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
             progress_cb(1, 1)
         except Exception:
             pass
+    # ensure car status lists include this car
     try:
         fr2 = cpm1_fetch_cars_v2(tgt_lr["auth"])
         existing = fr2.get("cars") or [] if fr2.get("success") else list(tgt_map.values())
@@ -1654,7 +1761,9 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
         return {"ok": True, "message": "Vinyl copied for car %s — reopen game" % car_id}
     return {"ok": False, "message": "Vinyl save failed: %s" % (sr.get("error") or sr.get("message") or "error")}
 
+
 def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
+    """Copy vinyl for every CarID that exists on both source and target."""
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": msg}
@@ -1706,7 +1815,9 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
         "fail_n": fail,
     }
 
+
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
+    """Inject one full car (body + vinyl + status) from source → target."""
     try:
         car_id = int(car_id)
     except Exception:
@@ -1731,7 +1842,9 @@ def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_
         "message": "Clone car failed: %s" % (res.get("error") or res.get("stage") or "error"),
     }
 
+
 def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
+    """Inject all cars from source garage → target."""
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": msg}
@@ -1758,7 +1871,9 @@ def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
         "message": "Clone cars failed: %s" % (res.get("error") or res.get("stage") or "error"),
     }
 
+
 def copy_plates_from_account(src_email, src_pass, tgt_email, tgt_pass):
+    """Copy platesData from source account → target account."""
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": msg}
@@ -1787,10 +1902,19 @@ def copy_plates_from_account(src_email, src_pass, tgt_email, tgt_pass):
         return {"ok": True, "message": "Copied %d plates to target" % n}
     return {"ok": False, "message": res.get("message") or "Plate save failed"}
 
+
+# ================================================================
+# BUMPER REMOVER (FRONT / REAR)
+# In the inspected garage data, slots 1 and 2 are already -1. The
+# active front/rear bumper selections are slots 3 and 4 (0 = stock).
+# Set these selections to -1 so the game actually removes the bumpers.
+# ================================================================
 BUMPER_FRONT_SLOT = 3
 BUMPER_REAR_SLOT = 4
 
+
 def apply_bumper_remove(car, front=True, rear=True):
+    """Set front/rear bumper slots to -1 (removed). Keeps other parts."""
     import copy
     if not isinstance(car, dict):
         return car
@@ -1807,7 +1931,9 @@ def apply_bumper_remove(car, front=True, rear=True):
     if rear:
         tti[BUMPER_REAR_SLOT] = -1
     c["typeToInstall"] = tti
+    # BoughtParts is ownership inventory; leave it untouched.
     return c
+
 
 def _save_modified_car_to_account(tgt_email, tgt_pass, car, progress_cb=None):
     lr = nuker.login(tgt_email, tgt_pass)
@@ -1822,6 +1948,7 @@ def _save_modified_car_to_account(tgt_email, tgt_pass, car, progress_cb=None):
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
     prepared = car
+    # update status entry for this car among garage
     fr = cpm1_fetch_cars_v2(lr["auth"])
     existing = fr.get("cars") or [] if fr.get("success") else []
     merged = cpm1_merge_cars_by_id(existing, [prepared])
@@ -1840,6 +1967,7 @@ def _save_modified_car_to_account(tgt_email, tgt_pass, car, progress_cb=None):
     if sr.get("success"):
         return {"ok": True, "message": "Bumper updated on car %s" % prepared.get("CarID")}
     return {"ok": False, "message": "Save failed: %s" % (sr.get("error") or "error")}
+
 
 def remove_bumper_one(tgt_email, tgt_pass, car_id, front=True, rear=True, progress_cb=None):
     try:
@@ -1866,6 +1994,7 @@ def remove_bumper_one(tgt_email, tgt_pass, car_id, front=True, rear=True, progre
         res["message"] = "Removed %s bumper on car %s" % ("+".join(which) or "none", car_id)
     return res
 
+
 def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=None):
     lr = nuker.login(tgt_email, tgt_pass)
     if not lr.get("ok"):
@@ -1884,6 +2013,7 @@ def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=No
     nuker.load(th, force=True)
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
+    # Keep original generated IDs/texts: these are already owned cars, not clone imports.
     try:
         modified = [apply_bumper_remove(c, front=front, rear=rear) for c in cars]
     except Exception as exc:
@@ -1932,5 +2062,10 @@ def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=No
     return {"ok": verified_n > 0, "message": details, "ok_n": verified_n,
             "saved_n": saved, "verified_n": verified_n, "fail_n": max(failed, total - verified_n)}
 
+
+# ================================================================
+
+
+# Ensure module is discoverable as 'cpm1_clone' even if loaded under another name
 import sys as _sys
 _sys.modules.setdefault("cpm1_clone", _sys.modules.get(__name__))
