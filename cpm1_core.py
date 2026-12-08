@@ -280,10 +280,17 @@ def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str,
     for fid, key in FIELD_MAPPING:
         value = record.get(key)
         if value is None: continue
-        if key == "allData": should_send = isinstance(value, str) and len(value) > 0
-        elif key in force_fields: should_send = True
+        if key == "allData" and isinstance(value, dict):
+            value = json.dumps(value)
+        # allData must follow the same rule as every other field. It used to
+        # be resent on *every* partial save (clothes, money, rank-adjacent
+        # writes, ...), so a stale/oversized allData could make an unrelated
+        # save fail and could overwrite newer garage state.
+        if key in force_fields: should_send = True
         elif original is not None: should_send = _field_modified(value, original.get(key))
         else: should_send = True
+        if key == "allData" and should_send:
+            should_send = isinstance(value, str) and len(value) > 0
         if not should_send: continue
         raw = serialize_field(fid, value)
         if raw is not None: fields.append((fid, raw))
@@ -511,9 +518,16 @@ class SyncCPMNuker:
         try:
             payload = build_payload(record, fuid, original, force_fields=force_fields)
             res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
-            if res.get("ok") is False: return False, res.get("message", "API TIMEOUT")
             if res and self._ok(res): return True, "OK"
-            return False, "SAVE-FAILED"
+            # Keep the server's actual answer. Collapsing every rejection to
+            # "SAVE-FAILED" made clothes/profile failures undiagnosable.
+            detail = ""
+            if isinstance(res, dict):
+                detail = str(res.get("message") or res.get("error") or res.get("raw") or res.get("result") or "")[:160]
+                status = res.get("_http_status")
+                if status is not None:
+                    detail = ("HTTP %s %s" % (status, detail)).strip()
+            return False, ("SAVE-FAILED: " + detail) if detail else "SAVE-FAILED"
         except Exception as e: return False, str(e)
 
     def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
@@ -679,13 +693,18 @@ class SyncCPMNuker:
         rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e13, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
         result = self._post(RANK_URL, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
         status = result.get("_http_status")
+        detail = ""
+        if isinstance(result, dict):
+            detail = str(result.get("message") or result.get("error") or result.get("raw") or "")[:160]
         if status is not None and not (200 <= int(status) < 300):
-            return {"ok": False, "message": "Rank API HTTP %s" % status}
+            return {"ok": False, "message": ("Rank API HTTP %s %s" % (status, detail)).strip()[:200]}
         if result.get("ok") is False or result.get("error"):
-            detail = result.get("message") or result.get("error") or "rank API rejected request"
-            return {"ok": False, "message": str(detail)[:120]}
+            return {"ok": False, "message": (detail or "rank API rejected request")[:200]}
+        # A 200 with {"result": 0/false} is a rejection, not a success.
+        if isinstance(result, dict) and "result" in result and not self._ok(result):
+            return {"ok": False, "message": ("Rank API result=%r %s" % (result.get("result"), detail)).strip()[:200]}
         if status is None and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
-            return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:120]}
+            return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
         return {"ok": True, "message": "Rank API accepted request"}
 
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
@@ -743,7 +762,28 @@ class SyncCPMNuker:
             eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base, dict) and isinstance(female_base.get(slot), list) else [])
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
-        return self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"})
+        # Save each wardrobe separately: one rejected payload no longer
+        # blocks the other, and the reply says which side failed and why
+        # instead of a bare "save failed".
+        failures = []
+        for field, label in (("personEquipmentsMale", "male"), ("personEquipmentsFemale", "female")):
+            res = self._save(uid, data, force_fields={field})
+            if not res.get("ok"):
+                # One retry after a forced reload, in case the cached
+                # record/token went stale during a long bulk job.
+                self.load(uid, force=True)
+                td2 = self.get_token_data(uid)
+                fresh = deepcopy(self.get_record(uid, td2.get("email") if td2 else email))
+                if fresh and fresh.get("Name") is not None:
+                    fresh[field] = data[field]
+                    res = self._save(uid, fresh, force_fields={field})
+                    if res.get("ok"):
+                        data = fresh
+            if not res.get("ok"):
+                failures.append("%s: %s" % (label, res.get("message", "SAVE-FAILED")))
+        if failures:
+            return {"ok": False, "message": "Clothes save failed (" + "; ".join(failures) + ")"[:300]}
+        return {"ok": True, "message": "All clothes unlocked"}
 
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
         feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
@@ -753,7 +793,10 @@ class SyncCPMNuker:
             res = fn(uid)
             if res.get("ok"): results.append(name)
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
-        return {"ok": not failed, "message": f"Unlocked {len(results)}/{len(feature_calls)} features"}
+        msg = f"Unlocked {len(results)}/{len(feature_calls)} features"
+        if failed:
+            msg += "; failed: " + "; ".join(failed)
+        return {"ok": not failed, "message": msg[:400]}
 
     def fix_account(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
