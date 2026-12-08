@@ -1,4 +1,4 @@
-import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
+import os, re, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -20,7 +20,14 @@ except ImportError:
 FK = "AIzaSyBW1ZbMiUeDZHYUO2bY8Bfnf5rRgrQGPTM"
 LOAD_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords3"
 SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8"
-RANK_URL = "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating5"
+# Every other CPM cloud function used here lives in europe-west1; the
+# us-central1 rating URL returns Google's HTML 404 page. Try europe first
+# and keep us-central1 as a fallback in case the function moves back.
+RANK_URLS = [
+    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
+    "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
+]
+RANK_URL = RANK_URLS[0]
 MAX_MONEY = 50_000_000
 MAX_COIN = 500_000
 GAME_HEADERS = {
@@ -199,7 +206,11 @@ class Writer:
         if not data:
             self.write_byte(0)
             return
-        self.write_byte(1)
+        # MemoryPack object header = number of fields that follow:
+        # 11 wardrobe slots + SelectedEquipments + Gender = 13.
+        # Writing 1 here made the server reject every equipment save
+        # with HTTP 200 {"result": 0} (clothes unlock / profile clone).
+        self.write_byte(13)
         for key in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]:
             vals = data.get(key, []) if isinstance(data, dict) else []
             if not isinstance(vals, list):
@@ -523,7 +534,8 @@ class SyncCPMNuker:
             # "SAVE-FAILED" made clothes/profile failures undiagnosable.
             detail = ""
             if isinstance(res, dict):
-                detail = str(res.get("message") or res.get("error") or res.get("raw") or res.get("result") or "")[:160]
+                detail = str(res.get("message") or res.get("error") or res.get("raw") or res.get("result") or "")
+                detail = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", detail)).split())[:160]
                 status = res.get("_http_status")
                 if status is not None:
                     detail = ("HTTP %s %s" % (status, detail)).strip()
@@ -691,21 +703,31 @@ class SyncCPMNuker:
         if not ok or not auth:
             return {"ok": False, "message": "No valid account authorization for rank save"}
         rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e13, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
-        result = self._post(RANK_URL, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
-        status = result.get("_http_status")
-        detail = ""
-        if isinstance(result, dict):
-            detail = str(result.get("message") or result.get("error") or result.get("raw") or "")[:160]
-        if status is not None and not (200 <= int(status) < 300):
-            return {"ok": False, "message": ("Rank API HTTP %s %s" % (status, detail)).strip()[:200]}
-        if result.get("ok") is False or result.get("error"):
-            return {"ok": False, "message": (detail or "rank API rejected request")[:200]}
-        # A 200 with {"result": 0/false} is a rejection, not a success.
-        if isinstance(result, dict) and "result" in result and not self._ok(result):
-            return {"ok": False, "message": ("Rank API result=%r %s" % (result.get("result"), detail)).strip()[:200]}
-        if status is None and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
-            return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
-        return {"ok": True, "message": "Rank API accepted request"}
+        last_failure = {"ok": False, "message": "Rank API was not attempted"}
+        for rank_url in RANK_URLS:
+            result = self._post(rank_url, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
+            status = result.get("_http_status") if isinstance(result, dict) else None
+            detail = ""
+            if isinstance(result, dict):
+                detail = str(result.get("message") or result.get("error") or result.get("raw") or "")
+                # Google 404s are full HTML pages; keep only readable text
+                # so the bulk-clone .txt stays one line per account.
+                detail = re.sub(r"<[^>]+>", " ", detail)
+                detail = " ".join(html.unescape(detail).split())[:120]
+            if status is not None and not (200 <= int(status) < 300):
+                last_failure = {"ok": False, "message": ("Rank API HTTP %s %s" % (status, detail)).strip()[:200]}
+                if int(status) == 404:
+                    continue  # wrong region/function name: try the next URL
+                return last_failure
+            if isinstance(result, dict) and (result.get("ok") is False or result.get("error")):
+                return {"ok": False, "message": (detail or "rank API rejected request")[:200]}
+            # A 200 with {"result": 0/false} is a rejection, not a success.
+            if isinstance(result, dict) and "result" in result and not self._ok(result):
+                return {"ok": False, "message": ("Rank API result=%r %s" % (result.get("result"), detail)).strip()[:200]}
+            if status is None and isinstance(result, dict) and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
+                return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
+            return {"ok": True, "message": "Rank API accepted request"}
+        return last_failure
 
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
         list_fields = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]
@@ -755,13 +777,17 @@ class SyncCPMNuker:
             return selected[:11]
         cur_m = data.get("personEquipmentsMale") if isinstance(data.get("personEquipmentsMale"), dict) else {}
         cur_f = data.get("personEquipmentsFemale") if isinstance(data.get("personEquipmentsFemale"), dict) else {}
-        eq_male = {"Gender": 0, "SelectedEquipments": _selected(cur_m)}
-        eq_female = {"Gender": 1, "SelectedEquipments": _selected(cur_f)}
+        try:
+            player_gender = int(cur_m.get("Gender", cur_f.get("Gender", 0)))
+        except Exception:
+            player_gender = 0
+        eq_male = {"Gender": player_gender, "SelectedEquipments": _selected(cur_m)}
+        eq_female = {"Gender": player_gender, "SelectedEquipments": _selected(cur_f)}
         for slot in slots:
             eq_male[slot] = _ids(cur_m.get(slot), male_base.get(slot) if isinstance(male_base, dict) and isinstance(male_base.get(slot), list) else [])
             eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base, dict) and isinstance(female_base.get(slot), list) else [])
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
-        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, player_gender)
+        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, player_gender)
         # Save each wardrobe separately: one rejected payload no longer
         # blocks the other, and the reply says which side failed and why
         # instead of a bare "save failed".

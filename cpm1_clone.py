@@ -52,6 +52,10 @@ CPM_FIELD_NAMES = {
     1: 'CarID', 2: 'dataVersion', 3: 'vectors', 4: 'floats', 5: 'gears',
     6: 'typeToInstall', 7: 'BoughtParts', 8: 'texts', 9: 'flagID',
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
+    # Custom bodykit-editor mesh deformations. This was the unknown field
+    # reported as dropped in bulk clone; it is the next car field after
+    # WindowVinyls.
+    14: 'bodyKitMeshMods',
 }
 
 def cpm1_ios_headers(token):
@@ -435,7 +439,7 @@ def cpm1_prepare_car(stock_car, cpm_id, preserve_bodykits=True):
     _preserve_fields = (
         "typeToInstall", "BoughtParts", "fsoData", "installedPoliceLights",
         "vectors", "floats", "gears", "Vynils", "WindowVinyls",
-        "flagID", "dataVersion",
+        "bodyKitMeshMods", "flagID", "dataVersion",
     )
     snapshot = {
         field: json.loads(json.dumps(car_copy[field]))
@@ -620,7 +624,52 @@ def cpm1_sanitize_car_for_encoding(car):
             clean[key] = value
     return clean
 
+def _encode_memorypack_value(value):
+    """Encode a JSON-shaped car value the way the other car fields are.
+
+    bodyKitMeshMods arrives either as a packed base64 string (handled by
+    the caller, passed through untouched) or as structured JSON. For the
+    structured form: dicts are MemoryPack objects (field-count byte, then
+    values in server order), lists are count + items, {x,y,z} dicts are
+    raw Vector3 floats, and scalars use their natural binary type.
+    """
+    if value is None:
+        return bytes([0])
+    if isinstance(value, bool):
+        return bytes([1 if value else 0])
+    if isinstance(value, int):
+        return struct.pack("<i", value)
+    if isinstance(value, float):
+        return struct.pack("<f", value)
+    if isinstance(value, str):
+        return cpm1_write_memorypack_string(value)
+    if isinstance(value, dict):
+        keys = [k for k in value.keys() if k != "_fieldCount"]
+        if set(keys) == {"x", "y", "z"}:
+            x, y, z = _car_vector_xyz(value)
+            return struct.pack("<fff", x, y, z)
+        field_count = value.get("_fieldCount")
+        try:
+            field_count = int(field_count) if field_count is not None else len(keys)
+        except Exception:
+            field_count = len(keys)
+        parts = [bytes([field_count & 0xFF])]
+        for key in keys:
+            parts.append(_encode_memorypack_value(value[key]))
+        return b"".join(parts)
+    if isinstance(value, (list, tuple)):
+        parts = [struct.pack("<i", len(value))]
+        for item in value:
+            parts.append(_encode_memorypack_value(item))
+        return b"".join(parts)
+    return cpm1_write_memorypack_string(str(value))
+
+
 def cpm1_encode_field_value_binary(name, value):
+    if name == 'bodyKitMeshMods':
+        if isinstance(value, str):
+            return value.encode("utf-8")
+        return _encode_memorypack_value(value)
     if name == 'vectors':
         if not isinstance(value, list): value = []
         buf = struct.pack("<i", len(value))
@@ -883,6 +932,12 @@ def _bodykit_fields_match(current, expected):
                 values.pop()
             return values
         if _trim(want) != _trim(got):
+            return False
+    # Custom bodykit-editor deformations must come back identical.
+    if expected.get("bodyKitMeshMods") is not None:
+        def _norm(v):
+            return json.dumps(v, sort_keys=True, default=str)
+        if _norm(current.get("bodyKitMeshMods")) != _norm(expected.get("bodyKitMeshMods")):
             return False
     return True
 
