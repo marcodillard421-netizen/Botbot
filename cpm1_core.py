@@ -20,12 +20,14 @@ except ImportError:
 FK = "AIzaSyBW1ZbMiUeDZHYUO2bY8Bfnf5rRgrQGPTM"
 LOAD_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords3"
 SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8"
-# Every other CPM cloud function used here lives in europe-west1; the
-# us-central1 rating URL returns Google's HTML 404 page. Try europe first
-# and keep us-central1 as a fallback in case the function moves back.
+# The rating function is SetUserRating4 in us-central1. SetUserRating5
+# does not exist in either region (Google HTML 404 in both, confirmed
+# live), so 4 comes first and the 5s are only last-resort fallbacks.
 RANK_URLS = [
-    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
+    "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating4",
+    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating4",
     "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
+    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
 ]
 RANK_URL = RANK_URLS[0]
 MAX_MONEY = 50_000_000
@@ -123,10 +125,15 @@ class Reader:
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
     def read_equipment(self):
-        if self.read_byte() == 0: return None
+        header = self.read_byte()
+        LAST_EQUIPMENT_HEADERS.append(header)
+        if header == 0: return None
         return {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]} | {"Gender": self.read_int()}
 
+LAST_EQUIPMENT_HEADERS = []
+
 def parse_player(buf: bytes) -> dict:
+    LAST_EQUIPMENT_HEADERS.clear()
     r = Reader(buf)
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
@@ -202,7 +209,7 @@ class Writer:
         if lst is None: self._p.append(struct.pack("<i", -1)); return
         self._p.append(struct.pack("<i", len(lst)))
         for item in lst: fn(item)
-    def write_equipment(self, data):
+    def write_equipment(self, data, header=13):
         if not data:
             self.write_byte(0)
             return
@@ -210,7 +217,7 @@ class Writer:
         # 11 wardrobe slots + SelectedEquipments + Gender = 13.
         # Writing 1 here made the server reject every equipment save
         # with HTTP 200 {"result": 0} (clothes unlock / profile clone).
-        self.write_byte(13)
+        self.write_byte(header if header else 13)
         for key in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]:
             vals = data.get(key, []) if isinstance(data, dict) else []
             if not isinstance(vals, list):
@@ -265,7 +272,7 @@ def _field_modified(new_value, old_value) -> bool:
     if isinstance(new_value, (dict, list)): return json.dumps(new_value, sort_keys=True) != json.dumps(old_value, sort_keys=True)
     return new_value != old_value
 
-def serialize_field(fid: int, value: Any) -> Optional[bytes]:
+def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optional[bytes]:
     w = Writer()
     if fid in (1, 3, 5): w.write_string(value); return w.to_bytes()
     if fid in (2, 4): w.write_int(value or 0); return w.to_bytes()
@@ -276,7 +283,7 @@ def serialize_field(fid: int, value: Any) -> Optional[bytes]:
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -285,7 +292,7 @@ def serialize_field(fid: int, value: Any) -> Optional[bytes]:
         return w.to_bytes()
     return None
 
-def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None) -> str:
+def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13) -> str:
     force_fields = set(force_fields or [])
     fields = []
     for fid, key in FIELD_MAPPING:
@@ -297,13 +304,13 @@ def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str,
         # be resent on *every* partial save (clothes, money, rank-adjacent
         # writes, ...), so a stale/oversized allData could make an unrelated
         # save fail and could overwrite newer garage state.
-        if key in force_fields: should_send = True
+        if force_fields: should_send = key in force_fields
         elif original is not None: should_send = _field_modified(value, original.get(key))
         else: should_send = True
         if key == "allData" and should_send:
             should_send = isinstance(value, str) and len(value) > 0
         if not should_send: continue
-        raw = serialize_field(fid, value)
+        raw = serialize_field(fid, value, equipment_header=equipment_header)
         if raw is not None: fields.append((fid, raw))
     parts = [struct.pack("<i", len(fields))]
     for fid, raw in fields: parts.extend([struct.pack("<hi", fid, len(raw)), raw])
@@ -524,10 +531,10 @@ class SyncCPMNuker:
                 if k in value: return self._ok(value[k])
         return False
 
-    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None) -> Tuple[bool, str]:
+    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13) -> Tuple[bool, str]:
         if not fuid: return False, "NO_FIREBASE_UID"
         try:
-            payload = build_payload(record, fuid, original, force_fields=force_fields)
+            payload = build_payload(record, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
             res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
             if res and self._ok(res): return True, "OK"
             # Keep the server's actual answer. Collapsing every rejection to
@@ -542,14 +549,14 @@ class SyncCPMNuker:
             return False, ("SAVE-FAILED: " + detail) if detail else "SAVE-FAILED"
         except Exception as e: return False, str(e)
 
-    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
+    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13) -> Dict[str, Any]:
         ok, msg, auth = self.get_auth(uid)
         if not ok: return {"ok": False, "message": msg}
         td = self.get_token_data(uid)
         fuid = td.get("firebase_uid", "") if td else ""
         email = td.get("email", "") if td else ""
         original = self.get_record(uid, email) or None
-        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields)
+        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
         if ok2:
             self.set_record(uid, data, email)
             return {"ok": True, "message": "OK"}
@@ -788,27 +795,39 @@ class SyncCPMNuker:
             eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base, dict) and isinstance(female_base.get(slot), list) else [])
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, player_gender)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, player_gender)
-        # Save each wardrobe separately: one rejected payload no longer
-        # blocks the other, and the reply says which side failed and why
-        # instead of a bare "save failed".
-        failures = []
-        for field, label in (("personEquipmentsMale", "male"), ("personEquipmentsFemale", "female")):
-            res = self._save(uid, data, force_fields={field})
-            if not res.get("ok"):
-                # One retry after a forced reload, in case the cached
-                # record/token went stale during a long bulk job.
-                self.load(uid, force=True)
-                td2 = self.get_token_data(uid)
-                fresh = deepcopy(self.get_record(uid, td2.get("email") if td2 else email))
-                if fresh and fresh.get("Name") is not None:
-                    fresh[field] = data[field]
-                    res = self._save(uid, fresh, force_fields={field})
-                    if res.get("ok"):
-                        data = fresh
-            if not res.get("ok"):
-                failures.append("%s: %s" % (label, res.get("message", "SAVE-FAILED")))
-        if failures:
-            return {"ok": False, "message": "Clothes save failed (" + "; ".join(failures) + ")"[:300]}
+        # The server answers equipment saves with result:0 and no reason,
+        # so try every encoding variant in turn: field-count header (13)
+        # and legacy presence header (1), each wardrobe separately and
+        # then both together. First success wins per wardrobe.
+        remaining = {"personEquipmentsMale": "male", "personEquipmentsFemale": "female"}
+        last_errors = {}
+        for header in (13, 1):
+            for field in list(remaining.keys()):
+                res = self._save(uid, data, force_fields={field}, equipment_header=header)
+                if res.get("ok"):
+                    del remaining[field]
+                else:
+                    last_errors[field] = res.get("message", "SAVE-FAILED")
+            if not remaining:
+                break
+            if len(remaining) == 2:
+                res = self._save(
+                    uid, data,
+                    force_fields={"personEquipmentsMale", "personEquipmentsFemale"},
+                    equipment_header=header,
+                )
+                if res.get("ok"):
+                    remaining.clear()
+                    break
+                last_errors["both"] = res.get("message", "SAVE-FAILED")
+        if remaining:
+            failures = ["%s: %s" % (label, last_errors.get(field, "SAVE-FAILED"))
+                        for field, label in remaining.items()]
+            diag = ""
+            if LAST_EQUIPMENT_HEADERS:
+                diag = " [equipment headers on load: %s]" % ",".join(
+                    str(h) for h in LAST_EQUIPMENT_HEADERS[:4])
+            return {"ok": False, "message": ("Clothes save failed (" + "; ".join(failures) + ")" + diag)[:340]}
         return {"ok": True, "message": "All clothes unlocked"}
 
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:

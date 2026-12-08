@@ -1437,6 +1437,11 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             mods["coin"] = 0
 
     notes = []
+    equipment_mods = {}
+    for _eq_field in ("personEquipmentsMale", "personEquipmentsFemale"):
+        if _eq_field in mods:
+            equipment_mods[_eq_field] = mods.pop(_eq_field)
+            force.discard(_eq_field)
     if mods:
         res = nuker._modify(tgt_hash, mods, force_fields=force)
         currency_payload = {}
@@ -1457,13 +1462,33 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
     else:
         res = {"ok": False, "message": "No profile fields"}
         notes.append("profile:empty")
+    # Equipment gets its own save (both header encodings) so a clothes
+    # rejection cannot fail the rest of the profile copy above.
+    if equipment_mods:
+        clothes_ok = False
+        clothes_err = ""
+        try:
+            from copy import deepcopy as _dc
+            _rec = _dc(nuker.get_record(tgt_hash, tgt_email) or {})
+            _rec.update(equipment_mods)
+            for _header in (13, 1):
+                _eq_res = nuker._save(
+                    tgt_hash, _rec,
+                    force_fields=set(equipment_mods.keys()),
+                    equipment_header=_header,
+                )
+                if _eq_res.get("ok"):
+                    clothes_ok = True
+                    break
+                clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
+        except Exception as _e:
+            clothes_err = str(_e)[:80]
+        notes.append("clothes:" + ("OK" if clothes_ok else clothes_err[:100]))
     try:
         if "money" in mods:
             notes.append("money:%s" % mods.get("money"))
         if "coin" in mods:
             notes.append("coin:%s" % mods.get("coin"))
-        if mods.get("personEquipmentsMale") or mods.get("personEquipmentsFemale"):
-            notes.append("clothes:OK")
     except Exception:
         pass
     try:
