@@ -1,5 +1,4 @@
-
-import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64, struct, base64
+import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -32,9 +31,6 @@ GAME_HEADERS = {
     "X-Unity-Version": "2022.3.62f2",
 }
 http_session = requests.Session()
-# The clone pipeline can issue up to 20 account jobs × 16 car saves in parallel.
-# Retain enough keep-alive connections for that existing ceiling to avoid
-# repeatedly opening and discarding overflow connections during bulk runs.
 adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=400, max_retries=3)
 http_session.mount("https://", adapter)
 
@@ -42,7 +38,7 @@ USE_MONGO = False
 db_path = "cpm_web.db"
 tokens_col = users_col = premium_col = admins_col = user_data_col = None
 
-with sqlite3.connect(db_path) as c:
+with sqlite3.connect(db_path, timeout=30.0) as c:
     c.execute("CREATE TABLE IF NOT EXISTS tokens (user_id INTEGER PRIMARY KEY, auth_token TEXT, email TEXT, password TEXT, refresh_token TEXT, firebase_uid TEXT, token_expires_at REAL)")
     c.execute("CREATE TABLE IF NOT EXISTS user_data (cache_key TEXT PRIMARY KEY, email TEXT, data_json TEXT, saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
     c.execute("""CREATE TABLE IF NOT EXISTS license_keys (
@@ -301,6 +297,8 @@ def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str,
 class SyncCPMNuker:
     def __init__(self):
         self.cache = {}
+        self._cache_lock = threading.Lock()
+        self._db_timeout = 30.0
 
     def _ck(self, uid: int, email: Optional[str] = None) -> str:
         td = self.get_token_data(uid)
@@ -312,7 +310,7 @@ class SyncCPMNuker:
                 tokens_col.update_one({"user_id": uid}, {"$set": {"auth_token": auth, "email": email, "password": pw, "refresh_token": rt, "firebase_uid": fuid, "token_expires_at": time.time() + 3600}}, upsert=True)
             except: pass
         else:
-            with sqlite3.connect(db_path) as c:
+            with sqlite3.connect(db_path, timeout=30.0) as c:
                 c.execute("INSERT OR REPLACE INTO tokens (user_id, auth_token, email, password, refresh_token, firebase_uid, token_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, auth, email, pw, rt, fuid, time.time() + 3600))
                 c.commit()
 
@@ -324,7 +322,7 @@ class SyncCPMNuker:
                 return row
             except: return None
         else:
-            with sqlite3.connect(db_path) as c:
+            with sqlite3.connect(db_path, timeout=30.0) as c:
                 row = c.execute("SELECT auth_token, email, password, refresh_token, firebase_uid, token_expires_at FROM tokens WHERE user_id=?", (uid,)).fetchone()
             if not row: return None
             return {"auth_token": row[0], "email": row[1], "password": row[2], "refresh_token": row[3], "firebase_uid": row[4], "token_expires_at": row[5]}
@@ -337,7 +335,7 @@ class SyncCPMNuker:
                 tokens_col.update_one({"user_id": uid}, {"$set": update_data})
             except: pass
         else:
-            with sqlite3.connect(db_path) as c:
+            with sqlite3.connect(db_path, timeout=30.0) as c:
                 if rt: c.execute("UPDATE tokens SET auth_token=?, refresh_token=?, token_expires_at=? WHERE user_id=?", (auth, rt, time.time() + 3600, uid))
                 else: c.execute("UPDATE tokens SET auth_token=?, token_expires_at=? WHERE user_id=?", (auth, time.time() + 3600, uid))
                 c.commit()
@@ -347,7 +345,7 @@ class SyncCPMNuker:
             try: tokens_col.delete_one({"user_id": uid})
             except: pass
         else:
-            with sqlite3.connect(db_path) as c:
+            with sqlite3.connect(db_path, timeout=30.0) as c:
                 c.execute("DELETE FROM tokens WHERE user_id=?", (uid,))
                 c.commit()
         for key in list(self.cache.keys()):
@@ -366,7 +364,7 @@ class SyncCPMNuker:
                     if doc and "data_json" in doc: self.cache[ck] = json.loads(doc["data_json"])
                 except: pass
             else:
-                with sqlite3.connect(db_path) as c:
+                with sqlite3.connect(db_path, timeout=30.0) as c:
                     row = c.execute("SELECT data_json FROM user_data WHERE cache_key=?", (ck,)).fetchone()
                 if row:
                     try: self.cache[ck] = json.loads(row[0])
@@ -381,7 +379,7 @@ class SyncCPMNuker:
                 user_data_col.update_one({"cache_key": ck}, {"$set": {"email": email, "data_json": json.dumps(data), "saved_at": datetime.now()}}, upsert=True)
             except: pass
         else:
-            with sqlite3.connect(db_path) as c:
+            with sqlite3.connect(db_path, timeout=30.0) as c:
                 c.execute("INSERT OR REPLACE INTO user_data (cache_key, email, data_json) VALUES (?, ?, ?)", (ck, email, json.dumps(data)))
                 c.commit()
 
@@ -392,7 +390,7 @@ class SyncCPMNuker:
             try: return resp.json()
             except: return {"raw": resp.text, "status": resp.status_code, "ok": False}
         except Exception as e:
-            return {"ok": False, "message": f"CONNECTION FAILED."}
+            return {"ok": False, "message": "CONNECTION FAILED."}
 
     def login(self, email: str, password: str) -> Dict[str, Any]:
         url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FK}"
@@ -453,7 +451,6 @@ class SyncCPMNuker:
             err = "TOO_MANY_ATTEMPTS — try later"
         return {"ok": False, "message": err[:100]}
 
-
     def _refresh(self, uid: int) -> Tuple[bool, str]:
         td = self.get_token_data(uid)
         if not td: return False, "NO_TOKEN"
@@ -510,7 +507,7 @@ class SyncCPMNuker:
             res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
             if res.get("ok") is False: return False, res.get("message", "API TIMEOUT")
             if res and self._ok(res): return True, "OK"
-            return False, f"SAVE-FAILED"
+            return False, "SAVE-FAILED"
         except Exception as e: return False, str(e)
 
     def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
@@ -563,18 +560,26 @@ class SyncCPMNuker:
 
     def set_money(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"money": min(int(amount), MAX_MONEY)}, force_fields={"money"})
     def set_coin(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"coin": min(int(amount), MAX_COIN)}, force_fields={"coin"})
-    
+
     def change_player_id(self, uid: int, new_id: str) -> Dict[str, Any]:
-        if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        clean_id = str(new_id or "").strip()
+        if not clean_id:
+            return {"ok": False, "message": "New CPM ID cannot be empty."}
+        if len(clean_id) > 200:
+            return {"ok": False, "message": "CPM ID is too long (max 200 chars)."}
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
-        if not data or data.get("Name") is None: return {"ok": False, "message": "PROFILE DATA CORRUPTED."}
-        new_id_upper = str(new_id).strip().upper()
-        data["localID"] = new_id_upper
+        if not data or data.get("Name") is None:
+            return {"ok": False, "message": "PROFILE DATA CORRUPTED."}
+        data["localID"] = clean_id
         result = self._save(uid, data, force_fields={"localID"})
-        if result.get("ok"): return {"ok": True, "message": f"TAG MASKED TO {new_id_upper}", "new_id": new_id_upper}
+        if result.get("ok"):
+            self.load(uid, force=True)
+            return {"ok": True, "message": f"CPM ID updated to {clean_id}", "new_id": clean_id}
         return {"ok": False, "message": result.get("message", "SAVE FAILED")}
-        
+
     def change_player_name(self, uid: int, new_name: str) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
@@ -583,16 +588,62 @@ class SyncCPMNuker:
         return self._save(uid, data, force_fields={"Name"})
 
     def change_email(self, uid: int, new_email: str) -> Dict[str, Any]:
+        new_email = str(new_email or "").strip()
+        if not new_email or "@" not in new_email or "." not in new_email.split("@")[-1]:
+            return {"ok": False, "message": "Enter a valid email address"}
         td = self.get_token_data(uid)
-        if not td: return {"ok": False, "message": "Not logged in"}
-        return {"ok": True, "message": "OK"}
+        if not td:
+            return {"ok": False, "message": "Not logged in"}
+        ok, msg, auth = self.get_auth(uid)
+        if not ok or not auth:
+            return {"ok": False, "message": msg or "Auth token unavailable"}
+        url = f"https://identitytoolkit.googleapis.com/v1/accounts:update?key={FK}"
+        payload = {"idToken": auth, "email": new_email, "returnSecureToken": True}
+        res = self._post(url, payload, GAME_HEADERS)
+        if res.get("ok") is False:
+            return {"ok": False, "message": res.get("message", "Email update failed")}
+        if res.get("email"):
+            updated_auth = res.get("idToken") or auth
+            updated_rt = res.get("refreshToken") or td.get("refresh_token", "")
+            updated_fuid = res.get("localId") or td.get("firebase_uid", "")
+            old_email = td.get("email")
+            old_ck = self._ck(uid, old_email)
+            cached = self.cache.pop(old_ck, None)
+            self.save_token(uid, updated_auth, res["email"], td.get("password"), updated_rt, updated_fuid)
+            if cached is not None:
+                self.set_record(uid, cached, res["email"])
+            return {"ok": True, "message": f"Email updated to {res['email']}", "email": res["email"], "auth": updated_auth}
+        return {"ok": False, "message": "EMAIL_CHANGE_FAILED"}
+
+    def change_password(self, uid: int, new_password: str) -> Dict[str, Any]:
+        new_password = str(new_password or "")
+        if len(new_password) < 6:
+            return {"ok": False, "message": "Password must be at least 6 characters"}
+        td = self.get_token_data(uid)
+        if not td:
+            return {"ok": False, "message": "Not logged in"}
+        ok, msg, auth = self.get_auth(uid)
+        if not ok or not auth:
+            return {"ok": False, "message": msg or "Auth token unavailable"}
+        url = f"https://identitytoolkit.googleapis.com/v1/accounts:update?key={FK}"
+        payload = {"idToken": auth, "password": new_password, "returnSecureToken": True}
+        res = self._post(url, payload, GAME_HEADERS)
+        if res.get("ok") is False:
+            return {"ok": False, "message": res.get("message", "Password update failed")}
+        if res.get("idToken") or res.get("localId"):
+            updated_auth = res.get("idToken") or auth
+            updated_rt = res.get("refreshToken") or td.get("refresh_token", "")
+            updated_fuid = res.get("localId") or td.get("firebase_uid", "")
+            self.save_token(uid, updated_auth, td.get("email", ""), new_password, updated_rt, updated_fuid)
+            return {"ok": True, "message": "Password updated", "auth": updated_auth}
+        return {"ok": False, "message": "PASSWORD_CHANGE_FAILED"}
 
     def unlock_w16(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(32, 1.0)])
     def unlock_horns(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(27, 1.0), (28, 1.0), (29, 1.0), (30, 1.0), (31, 1.0)])
     def disable_damage(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(34, 1.0)])
     def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)])
     def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)])
-    
+
     def unlock_animations(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
@@ -630,7 +681,6 @@ class SyncCPMNuker:
         return normalized
 
     def unlock_all_clothes(self, uid: int) -> Dict[str, Any]:
-        """Unlock male + female wardrobe from clothes.json catalog."""
         if not self.load(uid, force=True):
             return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again."}
         td = self.get_token_data(uid)
@@ -640,7 +690,6 @@ class SyncCPMNuker:
         data = deepcopy(self.get_record(uid, email))
         if not data or data.get("Name") is None:
             return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login."}
-
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
         catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
         if not os.path.isfile(catalog_path):
@@ -650,93 +699,37 @@ class SyncCPMNuker:
                 catalog = json.load(fh)
             male_base = catalog.get("male") if isinstance(catalog, dict) else None
             female_base = catalog.get("female") if isinstance(catalog, dict) else None
-            if not isinstance(male_base, dict) or not isinstance(female_base, dict):
-                raise ValueError("male/female missing")
         except Exception as e:
             return {"ok": False, "message": "CLOTHES CATALOG invalid: %s" % str(e)[:80]}
-
         def _ids(existing, new_ids):
             out = set()
             for src in (existing, new_ids):
-                if not isinstance(src, list):
-                    continue
+                if not isinstance(src, list): continue
                 for v in src:
                     try:
                         iv = int(v)
-                    except Exception:
-                        continue
-                    if iv < 0:
-                        continue
-                    out.add(iv)
+                        if iv >= 0: out.add(iv)
+                    except Exception: continue
             return sorted(out)
-
         def _selected(existing):
             selected = []
             raw = existing.get("SelectedEquipments") if isinstance(existing, dict) else None
             if isinstance(raw, list):
                 for item in raw[:11]:
-                    try:
-                        selected.append(int(item))
-                    except Exception:
-                        selected.append(-1)
-            while len(selected) < 11:
-                selected.append(-1)
+                    try: selected.append(int(item))
+                    except Exception: selected.append(-1)
+            while len(selected) < 11: selected.append(-1)
             return selected[:11]
-
         cur_m = data.get("personEquipmentsMale") if isinstance(data.get("personEquipmentsMale"), dict) else {}
         cur_f = data.get("personEquipmentsFemale") if isinstance(data.get("personEquipmentsFemale"), dict) else {}
-
         eq_male = {"Gender": 0, "SelectedEquipments": _selected(cur_m)}
         eq_female = {"Gender": 1, "SelectedEquipments": _selected(cur_f)}
         for slot in slots:
-            eq_male[slot] = _ids(cur_m.get(slot), male_base.get(slot) if isinstance(male_base.get(slot), list) else [])
-            eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base.get(slot), list) else [])
-
+            eq_male[slot] = _ids(cur_m.get(slot), male_base.get(slot) if isinstance(male_base, dict) and isinstance(male_base.get(slot), list) else [])
+            eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base, dict) and isinstance(female_base.get(slot), list) else [])
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
-
-        force = {"personEquipmentsMale", "personEquipmentsFemale"}
-        res = self._save(uid, data, force_fields=force)
-        if res.get("ok"):
-            m_count = sum(len(data["personEquipmentsMale"].get(s, []) or []) for s in slots)
-            f_count = sum(len(data["personEquipmentsFemale"].get(s, []) or []) for s in slots)
-            res["message"] = "Clothes unlocked (male ~%s items, female ~%s items). Reopen game." % (m_count, f_count)
-            return res
-
-        # Retry: refresh auth + reload then save again
-        ok_auth, msg_auth, _ = self.get_auth(uid)
-        if not self.load(uid, force=True):
-            return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED (reload)"}
-        data2 = deepcopy(self.get_record(uid, email) or {})
-        if not data2:
-            return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED"}
-        data2["personEquipmentsMale"] = data["personEquipmentsMale"]
-        data2["personEquipmentsFemale"] = data["personEquipmentsFemale"]
-        res2 = self._save(uid, data2, force_fields=force)
-        if res2.get("ok"):
-            res2["message"] = "Clothes unlocked (retry OK). Reopen game."
-            return res2
-
-        # Last resort: save genders one at a time
-        notes = []
-        for label, key, payload in (
-            ("male", "personEquipmentsMale", data["personEquipmentsMale"]),
-            ("female", "personEquipmentsFemale", data["personEquipmentsFemale"]),
-        ):
-            if not self.load(uid, force=True):
-                notes.append("%s:reload-fail" % label)
-                continue
-            piece = deepcopy(self.get_record(uid, email) or {})
-            piece[key] = payload
-            r = self._save(uid, piece, force_fields={key})
-            notes.append("%s:%s" % (label, "OK" if r.get("ok") else (r.get("message") or "fail")))
-        ok_any = any(x.endswith(":OK") for x in notes)
-        return {
-            "ok": ok_any,
-            "message": ("Clothes partial: " if ok_any else "Clothes failed: ") + " · ".join(notes),
-        }
-
-
+        return self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"})
 
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
         feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
@@ -747,7 +740,7 @@ class SyncCPMNuker:
             if res.get("ok"): results.append(name)
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
         return {"ok": not failed, "message": f"Unlocked {len(results)}/{len(feature_calls)} features"}
-        
+
     def fix_account(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
@@ -761,10 +754,7 @@ class SyncCPMNuker:
             data["flags"] = flags
         return self._save(uid, data, force_fields={"money", "coin", "flags"})
 
-
-
     def seed_blank_profile(self, auth: str, fuid: str, email: str = "") -> Dict[str, Any]:
-        """Create initial CPM player record for a brand-new Firebase account."""
         if not auth or not fuid:
             return {"ok": False, "message": "NO_AUTH_OR_UID"}
         import random as _rnd
@@ -799,36 +789,43 @@ class SyncCPMNuker:
         ok, msg = self._send(auth, blank, fuid, original=None, force_fields=force)
         if ok:
             return {"ok": True, "message": "PROFILE_SEEDED", "localID": blank["localID"]}
-        # retry once
-        ok2, msg2 = self._send(auth, blank, fuid, original=None, force_fields=force)
-        if ok2:
-            return {"ok": True, "message": "PROFILE_SEEDED_RETRY", "localID": blank["localID"]}
-        return {"ok": False, "message": msg2 or msg or "SEED_FAILED"}
+        return {"ok": False, "message": msg or "SEED_FAILED"}
 
     def get_account_info(self, uid: int, force_refresh: bool = False) -> Dict[str, Any]:
-        if not self.load(uid, force=force_refresh): return {"ok": False}
+        if not self.load(uid, force=force_refresh):
+            return {"ok": False}
         td = self.get_token_data(uid)
-        if not td: return {"ok": False}
+        if not td:
+            return {"ok": False}
         data = self.get_record(uid, td.get("email"))
-        if not data or data.get("Name") is None: return {"ok": False}
-        
+        if not data or data.get("Name") is None:
+            return {"ok": False}
         cars_count = 0
         try:
-            c_status = data.get('carIDnStatus')
+            c_status = data.get("carIDnStatus")
             if isinstance(c_status, dict):
-                c_list = c_status.get('carStatus', [])
-                if isinstance(c_list, list): cars_count = len(c_list)
-        except: pass
-
+                c_list = c_status.get("carStatus", [])
+                if isinstance(c_list, list):
+                    cars_count = len(c_list)
+        except Exception:
+            pass
         if cars_count == 0:
             try:
-                ad = data.get('allData', '{}')
+                ad = data.get("allData", "{}")
                 if isinstance(ad, str):
                     ad_json = json.loads(ad)
                     if isinstance(ad_json, dict):
-                        cars_count = len(ad_json.get('cars', []))
-            except: pass
-        
-        return {"ok": True, "name": data.get("Name", "Unknown"), "money": data.get("money", 0), "coin": data.get("coin", 0), "localID": data.get("localID", "Unknown"), "email": td.get("email"), "cars": cars_count}
+                        cars_count = len(ad_json.get("cars", []))
+            except Exception:
+                pass
+        return {
+            "ok": True,
+            "name": data.get("Name", "Unknown"),
+            "money": data.get("money", 0),
+            "coin": data.get("coin", 0),
+            "localID": data.get("localID", "Unknown"),
+            "email": td.get("email"),
+            "cars": cars_count,
+        }
 
 nuker = SyncCPMNuker()

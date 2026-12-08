@@ -13,12 +13,12 @@ import math
 import time
 
 # Parallel cloning
-CLONE_WORKERS = 10          # bulk account workers
-CAR_CLONE_WORKERS = 10      # maximum parallel car saves per account
+CLONE_WORKERS = 20          # bulk account workers
+CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
-BULK_CLONE_LIMIT_OWNER = 1000
+BULK_CLONE_LIMIT_OWNER = 5000
 
 def resolve_bulk_clone_limit(role=None, max_limit=None):
     """Resolve bulk clone account cap for owner (1000), admin (300), or non-admin (150)."""
@@ -1816,59 +1816,65 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
     }
 
 
-def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
+def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None, preserve_bodykits=True):
     """Inject one full car (body + vinyl + status) from source → target."""
     try:
-        car_id = int(car_id)
+        car_id = int(str(car_id).strip())
     except Exception:
         return {"ok": False, "message": "Invalid car ID"}
-    src, msg = load_source_profile(src_email, src_pass)
+    src, msg = load_source_profile((src_email or "").strip(), src_pass or "")
     if not src:
-        return {"ok": False, "message": msg}
+        return {"ok": False, "message": msg or "Source login failed"}
     src_map = _cars_by_id(src["cars"])
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
     cars = [src_map[car_id]]
     res = cpm1_clone_cars_core(
-        tgt_email, tgt_pass, cars,
+        (tgt_email or "").strip(), tgt_pass or "", cars,
         src_uid=src["login"].get("firebase_uid"),
         progress_cb=progress_cb,
-        verify=False,
+        verify=True,
+        preserve_bodykits=preserve_bodykits,
     )
-    if res.get("ok", 0) > 0 or res.get("success"):
-        return {"ok": True, "message": "Car %s cloned (%s ok)" % (car_id, res.get("ok", 0))}
+    ok_n = int(res.get("ok") or 0)
+    if ok_n > 0:
+        return {"ok": True, "message": "Car %s cloned & verified (%s/%s ok)" % (car_id, ok_n, res.get("total", 1))}
+    err_detail = res.get("error") or (res["failed"][0].get("error") if res.get("failed") else res.get("stage")) or "save failed"
     return {
         "ok": False,
-        "message": "Clone car failed: %s" % (res.get("error") or res.get("stage") or "error"),
+        "message": "Clone car %s failed: %s" % (car_id, err_detail),
     }
 
 
-def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
+def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None, preserve_bodykits=True):
     """Inject all cars from source garage → target."""
-    src, msg = load_source_profile(src_email, src_pass)
+    src, msg = load_source_profile((src_email or "").strip(), src_pass or "")
     if not src:
-        return {"ok": False, "message": msg}
+        return {"ok": False, "message": msg or "Source login failed"}
     cars = list(src["cars"] or [])
     if not cars:
         return {"ok": False, "message": "Source has 0 cars"}
     res = cpm1_clone_cars_core(
-        tgt_email, tgt_pass, cars,
+        (tgt_email or "").strip(), tgt_pass or "", cars,
         src_uid=src["login"].get("firebase_uid"),
         progress_cb=progress_cb,
-        verify=False,
+        verify=True,
+        preserve_bodykits=preserve_bodykits,
     )
     ok_n = int(res.get("ok") or 0)
-    fail_n = int(res.get("fail") or 0)
-    if ok_n > 0 or res.get("success"):
+    total_n = int(res.get("total") or len(cars))
+    fail_n = max(0, total_n - ok_n)
+    if ok_n > 0:
         return {
             "ok": True,
-            "message": "Cars cloned: %d ok, %d fail (total %d)" % (ok_n, fail_n, len(cars)),
+            "message": "Cars cloned: %d/%d ok, %d fail" % (ok_n, total_n, fail_n),
             "ok_n": ok_n,
             "fail_n": fail_n,
         }
+    err_detail = res.get("error") or (res["failed"][0].get("error") if res.get("failed") else res.get("stage")) or "save failed"
     return {
         "ok": False,
-        "message": "Clone cars failed: %s" % (res.get("error") or res.get("stage") or "error"),
+        "message": "Clone cars failed: %s" % err_detail,
     }
 
 
