@@ -693,14 +693,31 @@ class SyncCPMNuker:
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
         catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
         if not os.path.isfile(catalog_path):
-            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
+            return {"ok": False, "message": "CLOTHES CATALOG missing: %s" % catalog_path}
         try:
-            with open(catalog_path, "r", encoding="utf-8") as fh:
+            catalog_size = os.path.getsize(catalog_path)
+            if catalog_size <= 0:
+                return {"ok": False, "message": "CLOTHES CATALOG is empty: %s" % catalog_path}
+            with open(catalog_path, "r", encoding="utf-8-sig") as fh:
                 catalog = json.load(fh)
-            male_base = catalog.get("male") if isinstance(catalog, dict) else None
-            female_base = catalog.get("female") if isinstance(catalog, dict) else None
+            if not isinstance(catalog, dict):
+                raise ValueError("catalog root must be an object")
+            male_base = catalog.get("male")
+            female_base = catalog.get("female")
+            if not isinstance(male_base, dict):
+                raise ValueError("missing or invalid 'male' section")
+            if not isinstance(female_base, dict):
+                raise ValueError("missing or invalid 'female' section")
+            for gender_name, gender_data in (("male", male_base), ("female", female_base)):
+                for slot in slots:
+                    values = gender_data.get(slot, [])
+                    if not isinstance(values, list):
+                        raise ValueError("%s.%s must be a list" % (gender_name, slot))
+                    for item in values:
+                        if isinstance(item, bool) or not str(item).lstrip("-").isdigit():
+                            raise ValueError("%s.%s contains a non-integer item" % (gender_name, slot))
         except Exception as e:
-            return {"ok": False, "message": "CLOTHES CATALOG invalid: %s" % str(e)[:80]}
+            return {"ok": False, "message": "CLOTHES CATALOG invalid at %s (%d bytes): %s: %s" % (catalog_path, os.path.getsize(catalog_path), type(e).__name__, str(e)[:100])}
         def _ids(existing, new_ids):
             out = set()
             for src in (existing, new_ids):
