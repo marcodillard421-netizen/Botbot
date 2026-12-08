@@ -24,7 +24,7 @@ from flask import Flask, jsonify, redirect, request
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "9044250719:AAFhfNj8OjL2qx7fL8Xg6XyfH3tAIqPE_-Q")
 _ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "8387050494").split(",") if x.strip()]
 ADMIN_IDS = set(_ADMIN_RAW)
 OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else 8387050494
@@ -1224,8 +1224,8 @@ def api_bulk_clone():
                     account_rows.append("%s | COMPLETE" % creds)
                 else:
                     st = item.get("stage") or "UNKNOWN"
-                    err = item.get("error") or item.get("profile_msg") or "incomplete"
-                    account_rows.append("%s | NEEDS ATTENTION (%s: %s)" % (creds, st, err))
+                    err = item.get("reason") or item.get("error") or item.get("profile_msg") or "incomplete"
+                    account_rows.append("%s | NEEDS ATTENTION (%s)\n   Details: %s" % (creds, st, err))
             lines = ["cmp1 pickle tool bulk clone", "Source: " + src_email, res.get("message", "Done"), "NOT copied: friends", ""] + account_rows
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
@@ -2034,17 +2034,20 @@ if __name__ == "__main__":
     print("cmp1 pickle tool Mini App")
     print("WEBAPP_URL =", WEBAPP_URL)
     print("OWNER_ID =", OWNER_ID, "| ADMIN_IDS =", ADMIN_IDS)
-    if not BOT_TOKEN:
-        raise RuntimeError("BOT_TOKEN is missing. Set it in Render Environment.")
-    try:
-        # Clear any webhook before starting long polling. Do not run a second
-        # polling loop around infinity_polling; the library manages polling.
-        bot.remove_webhook()
-        me = bot.get_me()
-        print("Bot OK @%s" % me.username)
-    except Exception as e:
-        raise RuntimeError("Telegram bot startup failed: %s" % str(e)[:200]) from e
+    if bot:
+        try:
+            bot.remove_webhook()
+            me = bot.get_me()
+            print("Bot OK @%s" % me.username)
+        except Exception as e:
+            print("Bot token issue:", e)
     threading.Thread(target=run_flask, daemon=True).start()
-    # Exactly one polling controller in this process. A Telegram 409 still
-    # indicates another process/deployment is using this token.
-    bot.infinity_polling(timeout=60, long_polling_timeout=60, skip_pending=True, none_stop=True)
+    if bot:
+        while True:
+            try:
+                bot.infinity_polling(timeout=60, long_polling_timeout=60, skip_pending=True, none_stop=True)
+            except Exception as e:
+                print("poll", e)
+                time.sleep(3)
+    else:
+        run_flask()

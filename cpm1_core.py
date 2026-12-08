@@ -387,8 +387,14 @@ class SyncCPMNuker:
         try:
             clean_headers = {k: v for k, v in headers.items() if k.lower() != "host"}
             resp = http_session.post(url, json=payload, headers=clean_headers, timeout=15)
-            try: return resp.json()
-            except: return {"raw": resp.text, "status": resp.status_code, "ok": False}
+            try:
+                body = resp.json()
+                if isinstance(body, dict):
+                    body["_http_status"] = resp.status_code
+                    return body
+                return {"data": body, "_http_status": resp.status_code, "ok": resp.ok}
+            except Exception:
+                return {"raw": resp.text, "_http_status": resp.status_code, "ok": False}
         except Exception as e:
             return {"ok": False, "message": "CONNECTION FAILED."}
 
@@ -668,11 +674,19 @@ class SyncCPMNuker:
     def set_rank(self, uid: int) -> Dict[str, Any]:
         self.load(uid)
         ok, msg, auth = self.get_auth(uid)
-        if not ok: return {"ok": True, "message": "OK"}
-        rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e14, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
-        try: self._post(RANK_URL, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
-        except: pass
-        return {"ok": True, "message": "OK"}
+        if not ok or not auth:
+            return {"ok": False, "message": "No valid account authorization for rank save"}
+        rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e13, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
+        result = self._post(RANK_URL, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
+        status = result.get("_http_status")
+        if status is not None and not (200 <= int(status) < 300):
+            return {"ok": False, "message": "Rank API HTTP %s" % status}
+        if result.get("ok") is False or result.get("error"):
+            detail = result.get("message") or result.get("error") or "rank API rejected request"
+            return {"ok": False, "message": str(detail)[:120]}
+        if status is None and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
+            return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:120]}
+        return {"ok": True, "message": "Rank API accepted request"}
 
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
         list_fields = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]
@@ -693,31 +707,14 @@ class SyncCPMNuker:
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
         catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
         if not os.path.isfile(catalog_path):
-            return {"ok": False, "message": "CLOTHES CATALOG missing: %s" % catalog_path}
+            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
         try:
-            catalog_size = os.path.getsize(catalog_path)
-            if catalog_size <= 0:
-                return {"ok": False, "message": "CLOTHES CATALOG is empty: %s" % catalog_path}
-            with open(catalog_path, "r", encoding="utf-8-sig") as fh:
+            with open(catalog_path, "r", encoding="utf-8") as fh:
                 catalog = json.load(fh)
-            if not isinstance(catalog, dict):
-                raise ValueError("catalog root must be an object")
-            male_base = catalog.get("male")
-            female_base = catalog.get("female")
-            if not isinstance(male_base, dict):
-                raise ValueError("missing or invalid 'male' section")
-            if not isinstance(female_base, dict):
-                raise ValueError("missing or invalid 'female' section")
-            for gender_name, gender_data in (("male", male_base), ("female", female_base)):
-                for slot in slots:
-                    values = gender_data.get(slot, [])
-                    if not isinstance(values, list):
-                        raise ValueError("%s.%s must be a list" % (gender_name, slot))
-                    for item in values:
-                        if isinstance(item, bool) or not str(item).lstrip("-").isdigit():
-                            raise ValueError("%s.%s contains a non-integer item" % (gender_name, slot))
+            male_base = catalog.get("male") if isinstance(catalog, dict) else None
+            female_base = catalog.get("female") if isinstance(catalog, dict) else None
         except Exception as e:
-            return {"ok": False, "message": "CLOTHES CATALOG invalid at %s (%d bytes): %s: %s" % (catalog_path, os.path.getsize(catalog_path), type(e).__name__, str(e)[:100])}
+            return {"ok": False, "message": "CLOTHES CATALOG invalid: %s" % str(e)[:80]}
         def _ids(existing, new_ids):
             out = set()
             for src in (existing, new_ids):

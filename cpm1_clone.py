@@ -1503,6 +1503,15 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         cars_ok_enough = (cars_total == 0) or (cars_ok > 0) or bool(clone_result.get("success"))
         complete = bool(email and pw and profile_ok and rank_ok and cars_ok_enough)
         stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("RANK" if not rank_ok else ("CARS" if not cars_ok_enough else "PARTIAL")))
+        problems = []
+        if not profile_ok:
+            problems.append("PROFILE: " + str(profile_result.get("message") or "profile copy failed")[:100])
+        if not rank_ok:
+            rank_note = str(profile_result.get("message") or "")
+            rank_match = re.search(r"king_rank:([^·]+)", rank_note)
+            problems.append("KING RANK: " + (rank_match.group(1).strip() if rank_match else "rank save was not confirmed"))
+        if not cars_ok_enough:
+            problems.append("CARS: %d/%d copied" % (cars_ok, cars_total))
         status = {
             "success": complete,
             "stage": stage,
@@ -1510,7 +1519,8 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "cars_total": cars_total,
             "profile_ok": profile_ok,
             "rank_ok": rank_ok,
-            "profile_msg": str(profile_result.get("message") or "")[:80],
+            "profile_msg": str(profile_result.get("message") or "")[:160],
+            "reason": " | ".join(problems) if problems else "All checks passed",
         }
         with done_lock:
             done["n"] += 1
@@ -1566,6 +1576,11 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "credentials": account,
             "complete": bool(statuses[index] and statuses[index].get("success")),
             "stage": (statuses[index] or {}).get("stage", "UNKNOWN"),
+            "reason": (statuses[index] or {}).get("reason", (statuses[index] or {}).get("error", "No status details")),
+            "profile_ok": bool((statuses[index] or {}).get("profile_ok")),
+            "rank_ok": bool((statuses[index] or {}).get("rank_ok")),
+            "cars_ok": int((statuses[index] or {}).get("cars_ok") or 0),
+            "cars_total": int((statuses[index] or {}).get("cars_total") or 0),
         }
         for index, account in enumerate(accounts) if account
     ]
