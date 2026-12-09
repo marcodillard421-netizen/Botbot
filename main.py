@@ -1493,6 +1493,33 @@ def plan_pay_kb(plan_key):
 
 
 if bot:
+    @bot.message_handler(commands=["help"])
+    def cmd_help(message):
+        text=("<b>📖 Commands</b>\n\n<b>Everyone</b>\n"
+        "/start or /menu — open bot menu\n"
+        "/help — this list\n"
+        "/sub, /plans, /subscribe, /buy — subscription plans / request\n"
+        "/redeem CODE — redeem promo code\n\n"
+        "<b>Admin</b>\n"
+        "/admin or /overseer — Overseer Panel\n"
+        "/stats — bot stats\n"
+        "/users or /list — user list\n"
+        "/broadcast message — message all users\n"
+        "/givesub ID 1day|3day|10day|30day|lifetime — give subscription\n"
+        "/remsub ID — remove subscription\n"
+        "/resetcd ID — reset clone cooldown\n"
+        "/adddesign Name | Category | Description | email | password\n"
+        "/deldesign ID — remove design source\n"
+        "/exportdesigns — backup design sources txt\n"
+        "/designpic ID | image URL — design picture\n"
+        "/delpromo CODE — disable promo code\n\n"
+        "<b>Owner</b>\n"
+        "/addadmin ID — add admin\n"
+        "/remadmin ID or /deladmin ID — remove admin\n\n"
+        "<b>Send to bot</b>\n"
+        "Photo caption: designpic ID — set design picture\n"
+        "Backup txt caption: restoredesigns — restore design sources")
+        bot.reply_to(message,text,parse_mode="HTML")
     @bot.message_handler(commands=["start", "Start", "menu"])
     def cmd_start(message):
         try:
