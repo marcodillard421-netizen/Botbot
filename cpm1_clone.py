@@ -44,7 +44,7 @@ def resolve_bulk_clone_limit(role=None, max_limit=None):
             pass
     return base_cap
 
-SOURCE_ACCOUNT = (os.environ.get('SOURCE_EMAIL', '').strip(), os.environ.get('SOURCE_PASSWORD', ''))
+SOURCE_ACCOUNT = ('vssesg1790117265x5ja@gmail.com', 'AB31cx18wW96tA')
 
 CPM_CARS_FETCH_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetAllCars2"
 CPM_CARS_SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SaveCarsPartially8"
@@ -1667,7 +1667,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                 if _field not in _equipment:
                     continue
                 _accepted = False
-                _gender_candidates = [0, 1, 2] if _label == "male" else [1]
+                _gender_candidates = [0, 1, 2] if _label == "male" else [0, 1]
                 for _gender in _gender_candidates:
                  for _selected_label in ("source_selected", "selected_none"):
                     _trial_rec = _dc(_rec)
@@ -2159,7 +2159,7 @@ def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
     """Inject cars from SOURCE_ACCOUNT into target."""
     src_email, src_pass = SOURCE_ACCOUNT
     if not src_email or not src_pass:
-        return {"ok": False, "message": "Source account is not configured. Set SOURCE_EMAIL and SOURCE_PASSWORD in Render environment variables.", "ok_n": 0, "total": 0}
+        return {"ok": False, "message": "Source account is not configured in cpm1_clone.py.", "ok_n": 0, "total": 0}
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": "Source login failed: %s" % msg, "ok_n": 0, "total": 0}

@@ -896,6 +896,15 @@ class SyncCPMNuker:
                                         "accountID": local_id,
                                         "deviceId": fuid[:8]})}),
             ])
+            _rating_json = json.dumps({"RatingData": fields}).encode("utf-8")
+            _compressed = brotli.compress(_rating_json) if HAS_BROTLI else zlib.compress(_rating_json)
+            _encrypted = base64.b64encode(
+                xor_bytes(_compressed, make_xor_key(fuid))).decode("ascii")
+            variants.extend([
+                ("encrypted_RatingData", {"data": _encrypted}),
+                ("encrypted_RatingData_device", {
+                    "data": {"data": _encrypted, "deviceId": fuid[:8]}}),
+            ])
         rank_url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6"
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
         global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
@@ -1040,7 +1049,7 @@ class SyncCPMNuker:
                 base["SelectedEquipments"] = [-1] * 11
                 base["Gender"] = gender
             gender_candidates = []
-            for candidate in (base.get("Gender"), gender, 1 - gender, 0, 1, 2):
+            for candidate in (0, base.get("Gender"), gender, 1 - gender, 1, 2):
                 try:
                     candidate = int(candidate)
                 except Exception:
@@ -1099,6 +1108,37 @@ class SyncCPMNuker:
                 if res.get("ok"):
                     base = record[field]
                     accepted_slots.append(slot)
+                elif slot == "hair":
+                    accepted_hair, rejected_hair = [], []
+                    for hair_id in sorted(set(target.get(slot) or []) - set(base.get(slot) or [])):
+                        trial = deepcopy(base)
+                        trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
+                        record = deepcopy(data)
+                        record[field] = self._normalize_equipment(trial, accepted_gender)
+                        save_diag = []
+                        res = self._save(uid, record, force_fields=force_fields,
+                                         equipment_header=13, diagnostics=save_diag)
+                        diagnostics["attempts"].append({
+                            "kind": "%s_hair_id_%s" % (label, hair_id),
+                            "wardrobe": label, "fields": sorted(force_fields),
+                            "equipment_header": 13, "ok": bool(res.get("ok")),
+                            "message": _diag_clean(res.get("message"), 180),
+                            "save": save_diag[-1] if save_diag else {},
+                        })
+                        if res.get("ok"):
+                            base = record[field]
+                            accepted_hair.append(hair_id)
+                        else:
+                            rejected_hair.append(hair_id)
+                    diagnostics.setdefault("hair_results", {})[label] = {
+                        "accepted_ids": accepted_hair,
+                        "rejected_ids": rejected_hair,
+                        "final_ids": list(base.get("hair") or []),
+                    }
+                    if rejected_hair:
+                        rejected_slots.append(slot)
+                    else:
+                        accepted_slots.append(slot)
                 else:
                     rejected_slots.append(slot)
             data[field] = base
