@@ -1,3 +1,4 @@
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 import uuid, re, struct, base64, zlib
@@ -43,7 +44,7 @@ def resolve_bulk_clone_limit(role=None, max_limit=None):
             pass
     return base_cap
 
-SOURCE_ACCOUNT = ('vssesg1790117265x5ja@gmail.com', 'AB31cx18wW96tA')
+SOURCE_ACCOUNT = (os.environ.get('SOURCE_EMAIL', '').strip(), os.environ.get('SOURCE_PASSWORD', ''))
 
 CPM_CARS_FETCH_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetAllCars2"
 CPM_CARS_SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SaveCarsPartially8"
@@ -52,10 +53,6 @@ CPM_FIELD_NAMES = {
     1: 'CarID', 2: 'dataVersion', 3: 'vectors', 4: 'floats', 5: 'gears',
     6: 'typeToInstall', 7: 'BoughtParts', 8: 'texts', 9: 'flagID',
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
-    # Custom bodykit-editor mesh deformations. This was the unknown field
-    # reported as dropped in bulk clone; it is the next car field after
-    # WindowVinyls.
-    14: 'bodyKitMeshMods',
 }
 
 def cpm1_ios_headers(token):
@@ -1038,6 +1035,19 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     # Record their names (never values) so a new game field carrying
     # custom bodykit-editor kits shows up in the job result instead of
     # vanishing silently.
+    # The protocol field number/encoding for custom bodykit editor data has
+    # not been verified. Never send it under a guessed field ID or silently
+    # claim that custom bodykits were copied.
+    bodykit_cars = [
+        car for car in prepared
+        if car.get("bodyKitMeshMods") not in (None, "", [], {})
+    ]
+    if bodykit_cars:
+        result["stage"] = "BODYKIT_UNVERIFIED"
+        result["error"] = "Custom bodykit data was found, but its game protocol field mapping is unverified; no cars were saved to avoid corrupting or dropping the kit."
+        result["bodykit_unverified_cars"] = len(bodykit_cars)
+        return result
+
     known_fields = set(CPM_FIELD_NAMES.values())
     result["unknown_car_fields"] = sorted({
         str(key) for car in prepared for key in car.keys()
@@ -1831,6 +1841,8 @@ def set_cars_siren(cars):
 def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
     """Inject cars from SOURCE_ACCOUNT into target."""
     src_email, src_pass = SOURCE_ACCOUNT
+    if not src_email or not src_pass:
+        return {"ok": False, "message": "Source account is not configured. Set SOURCE_EMAIL and SOURCE_PASSWORD in Render environment variables.", "ok_n": 0, "total": 0}
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": "Source login failed: %s" % msg, "ok_n": 0, "total": 0}
