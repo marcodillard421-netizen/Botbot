@@ -1363,13 +1363,8 @@ CAR_IDS = [line.split("|") for line in """0|BMW M3 E36|BMW|Sports Sedan|Europe
 274|Can-Am Maverick X3 Turbo R|Can-Am|Off-road|North America
 275|UAZ Hunter|UAZ|Off-road|Europe
 276|Polaris RZR Pro XP|Polaris|Off-road|North America""".splitlines() if line.strip()]
-def DESIGN_SOURCES = []  # Name | Category | Description | email | password lines
-_design_table()
-for _line in DESIGN_SOURCES:
-    _p=[x.strip() for x in _line.split("|")]
-    if len(_p)>=5:
-        with db() as _c:
-            if not _c.execute("SELECT 1 FROM design_sources WHERE email=?",(_p[3],)).fetchone(): _c.execute("INSERT INTO design_sources(name,category,description,email,password) VALUES(?,?,?,?,?)",_p[:5]); _c.commit():
+DESIGN_SOURCES = []
+def _design_table():
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS design_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, category TEXT, description TEXT, email TEXT, password TEXT)")
         c.commit()
