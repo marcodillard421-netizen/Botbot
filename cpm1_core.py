@@ -600,13 +600,13 @@ class SyncCPMNuker:
         if td and td.get("auth_token"): return True, "OK", td.get("auth_token")
         return False, "NO_TOKEN", ""
 
-    def load(self, uid: int, force: bool = False) -> bool:
+    def load(self, uid: int, force: bool = False, load_url: Optional[str] = None) -> bool:
         td = self.get_token_data(uid)
         if not td: return False
         if not force and self._ck(uid) in self.cache: return True
         ok, msg, auth = self.get_auth(uid)
         if not ok: return False
-        res = self._post(LOAD_URL, {"data": None}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
+        res = self._post(load_url or LOAD_URL, {"data": None}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
         if res.get("ok") is False or not res.get("result"): return False
         dec = decrypt_player_record(res["result"], td.get("firebase_uid", ""), td.get("password", ""), td.get("email", ""))
         if dec.get("success") and dec.get("record"):
@@ -1460,7 +1460,17 @@ class SyncCPMNuker:
                         diagnostics["target_counts"]["female"]["total_items"],
                         diagnostics["conclusion"]),
                     "diagnostics": diagnostics}
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"))
+        load_probe = []
+        for _ver in (4, 5, 6):
+            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
+            _ok = bool(self.load(uid, force=True, load_url=_url))
+            _entry = {"version": _ver, "ok": _ok}
+            if _ok:
+                _rec = self.get_record(uid, email) or {}
+                _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
+            load_probe.append(_entry)
+        diagnostics["load_probe"] = load_probe
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
