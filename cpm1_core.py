@@ -1318,7 +1318,7 @@ class SyncCPMNuker:
                 _after = self.get_record(uid, email) or {}
                 _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
                 data = deepcopy(_after)
-        if _full_counts.get("male", {}).get("total_items", 0) < 300:
+        if _full_counts.get("male", {}).get("hair", 0) < 10 or _full_counts.get("female", {}).get("total_items", 0) < 100:
             _slots = ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
             for _label, _field, _target in (("male", "personEquipmentsMale", eq_male), ("female", "personEquipmentsFemale", eq_female)):
                 for _slot in _slots:
