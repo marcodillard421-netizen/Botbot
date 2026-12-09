@@ -1289,8 +1289,11 @@ class SyncCPMNuker:
                 save_probe.append(_entry)
                 if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
                     diagnostics["save_probe"] = save_probe
+                    return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
+            else:
+                save_probe.append(_entry)
+        diagnostics["save_probe"] = save_probe
         # Full-profile save is the only path that persisted male 505; slot saves revert.
-        # Save each wardrobe in a full profile, reload, and stop before slot saves overwrite it.
         _full_counts = {}
         for _label, _field in (("male", "personEquipmentsMale"), ("female", "personEquipmentsFemale")):
             _rec = deepcopy(data)
@@ -1308,10 +1311,6 @@ class SyncCPMNuker:
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts.get("male", {}).get("total_items", 0) >= 300:
             return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
-                    return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
-            else:
-                save_probe.append(_entry)
-        diagnostics["save_probe"] = save_probe
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
