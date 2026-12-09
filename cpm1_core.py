@@ -1460,6 +1460,22 @@ class SyncCPMNuker:
                         diagnostics["target_counts"]["female"]["total_items"],
                         diagnostics["conclusion"]),
                     "diagnostics": diagnostics}
+        field_probe = []
+        _orig_mapping = list(FIELD_MAPPING)
+        try:
+            for _pair in ((39, 40), (43, 44), (49, 50), (51, 52)):
+                FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
+                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                _entry = {"pair": _pair, "ok": bool(_res.get("ok"))}
+                if _res.get("ok") and self.load(uid, force=True):
+                    _rec = self.get_record(uid, email) or {}
+                    _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
+                field_probe.append(_entry)
+                if _entry.get("counts", {}).get("male", 0) >= 300:
+                    break
+        finally:
+            FIELD_MAPPING[:] = _orig_mapping
+        diagnostics["field_probe"] = field_probe
         load_probe = []
         for _ver in (4, 5, 6):
             _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
@@ -1470,7 +1486,7 @@ class SyncCPMNuker:
                 _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
             load_probe.append(_entry)
         diagnostics["load_probe"] = load_probe
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"))
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s field_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"), diagnostics.get("field_probe"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
