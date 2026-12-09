@@ -1038,19 +1038,6 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     # Record their names (never values) so a new game field carrying
     # custom bodykit-editor kits shows up in the job result instead of
     # vanishing silently.
-    # The protocol field number/encoding for custom bodykit editor data has
-    # not been verified. Never send it under a guessed field ID or silently
-    # claim that custom bodykits were copied.
-    bodykit_cars = [
-        car for car in prepared
-        if car.get("bodyKitMeshMods") not in (None, "", [], {})
-    ]
-    if bodykit_cars:
-        result["stage"] = "BODYKIT_UNVERIFIED"
-        result["error"] = "Custom bodykit data was found, but its game protocol field mapping is unverified; no cars were saved to avoid corrupting or dropping the kit."
-        result["bodykit_unverified_cars"] = len(bodykit_cars)
-        return result
-
     known_fields = set(CPM_FIELD_NAMES.values())
     result["unknown_car_fields"] = sorted({
         str(key) for car in prepared for key in car.keys()
