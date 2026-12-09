@@ -1476,6 +1476,12 @@ class SyncCPMNuker:
         finally:
             FIELD_MAPPING[:] = _orig_mapping
         diagnostics["field_probe"] = field_probe
+        _ad = data.get("allData")
+        try:
+            _ad_obj = json.loads(_ad) if isinstance(_ad, str) and _ad else _ad
+        except Exception:
+            _ad_obj = None
+        diagnostics["alldata_diag"] = {"type": type(_ad).__name__, "len": len(_ad) if isinstance(_ad, (str, dict, list)) else None, "keys": sorted(_ad_obj.keys())[:30] if isinstance(_ad_obj, dict) else None, "list_counts": {k: len(data.get(k) or []) for k in ("animations", "emojiPacks", "wheels", "boughtPoliceLights", "boughtPoliceSirens", "floats", "integers", "favouriteEmojis", "favouriteWheels")}}
         load_probe = []
         for _ver in (4, 5, 6):
             _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
@@ -1486,7 +1492,7 @@ class SyncCPMNuker:
                 _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
             load_probe.append(_entry)
         diagnostics["load_probe"] = load_probe
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s field_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"), diagnostics.get("field_probe"))
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s field_probe=%s alldata=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"), diagnostics.get("field_probe"), diagnostics.get("alldata_diag"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
