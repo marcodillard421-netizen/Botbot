@@ -1293,16 +1293,6 @@ class SyncCPMNuker:
             else:
                 save_probe.append(_entry)
         diagnostics["save_probe"] = save_probe
-        _full = deepcopy(data)
-        _res_full = self._save(uid, _full, equipment_header=13)
-        diagnostics["attempts"].append({"kind": "full_profile_clothes", "ok": bool(_res_full.get("ok"))})
-        if _res_full.get("ok") and self.load(uid, force=True):
-            _after_full = self.get_record(uid, email) or {}
-            _counts_full = {"male": _equipment_counts(_after_full.get("personEquipmentsMale")), "female": _equipment_counts(_after_full.get("personEquipmentsFemale"))}
-            diagnostics["full_counts"] = _counts_full
-            if _counts_full["male"]["total_items"] >= 300:
-                return {"ok": True, "message": "All clothes unlocked | DIAG clothes: full_profile after_counts=%s" % _counts_full, "diagnostics": diagnostics}
-            data = deepcopy(_after_full)
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
