@@ -1875,7 +1875,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     }
 
 
-def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True):
+def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None):
     """Create N accounts with up to 20 parallel workers — full data including king rank except friends + player ID."""
     lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
@@ -1909,6 +1909,8 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         return "%dh %dm" % (h, m)
 
     def _one(i):
+        if cancel_cb and cancel_cb():
+            return i, "", "", {"success":False,"stage":"STOPPED","error":"stopped by user","diagnostics":{}}
         try:
             if progress_cb:
                 with done_lock:

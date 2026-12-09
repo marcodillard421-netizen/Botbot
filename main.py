@@ -1264,6 +1264,11 @@ def api_clone():
     return jsonify({"ok": True, "job_id": jid, "message": "Clone started"})
 
 
+@flask_app.route("/api/job/<job_id>/stop",methods=["POST"])
+def api_job_stop(job_id):
+    _cancelled_jobs.add(job_id); job_set(job_id,status="stopping",message="Stopping — sending ready accounts")
+    return jsonify({"ok":True,"message":"Stopping — sending ready accounts"})
+
 @flask_app.route("/api/bulk_clone", methods=["POST"])
 def api_bulk_clone():
     body = request.get_json(silent=True) or {}
@@ -1295,14 +1300,14 @@ def api_bulk_clone():
 
     def work():
         def on_progress(i, total, msg, pct=None):
-            if jid in _cancelled_jobs: raise RuntimeError("Cancelled by admin")
+            pass # stop handled between accounts, ready accounts still sent
             if pct is None:
                 pct = int(100 * int(i) / max(1, int(total)))
             job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=max(1,min(10,count)))
 
         try:
             from cpm1_clone import web_bulk_clone
-            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(10,count)), max_limit=lim)
+            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(10,count)), max_limit=lim, cancel_cb=lambda: jid in _cancelled_jobs)
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), workers=res.get("workers") or min(10, count), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})

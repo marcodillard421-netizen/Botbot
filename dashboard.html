@@ -89,6 +89,8 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
 .ico svg{stroke:#fff}
 .lock{background:#2a0f14;border-color:#7f1d2d;color:#fecdd3}
 .toast{background:#0b1220;color:#fff}
+.white-prog{background:#fff;color:#111;border-radius:28px;padding:24px 18px;width:min(430px,94vw);max-height:92vh;overflow:auto;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.white-prog h3{font-size:1.45rem;margin:4px 0}.wp-sub{color:#777;font-size:.85rem;word-break:break-all}.wp-ring{width:170px;height:170px;margin:18px auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#111 var(--p,0%),#e5e5e5 0);position:relative}.wp-ring:before{content:"";position:absolute;inset:14px;background:#fff;border-radius:50%}.wp-ring b{position:relative;font-size:2rem}.wp-note{color:#777;line-height:1.45}.wp-pill{background:#f1f1f1;border-radius:999px;padding:13px;margin:12px 0}.wp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wp-stat{background:#f7f7f7;border:1px solid #eee;border-radius:999px;padding:12px 14px;display:flex;justify-content:space-between;color:#777}.wp-stat b{color:#111}.wp-elapsed{text-align:left;color:#777;margin:14px 2px}.wp-stop{width:100%;border:0;background:#f1f1f1;border-radius:999px;padding:15px;font-weight:700;cursor:pointer}.wp-x{float:right;border:0;background:none;font-size:1.3rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -224,7 +226,7 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
   </div>
 </div>
 
-<div class="modal-bg" id="cloneProgBg"><div class="modal" style="text-align:center"><h3>CLONING PROGRESS</h3><div id="clonePct" style="font-size:3rem;font-weight:900;color:#2ee6a8">1%</div><div class="prog-bar-bg"><div class="prog-bar" id="cloneBar"></div></div><div id="cloneMeta" style="text-align:left;margin:14px 0;color:var(--muted);line-height:1.5"></div><button type="button" class="btn sec rb-border" id="btnHideProg">HIDE — keep using app</button></div></div>
+<div class="modal-bg" id="cloneProgBg"><div class="white-prog"><button class="wp-x" id="btnHideProg">×</button><h3>Bulk cloning progress</h3><div class="wp-sub" id="wpSource"></div><div class="wp-ring" id="wpRing"><b id="clonePct">0%</b></div><b id="wpOrder">Order · Running</b><p class="wp-note">Progress shows ready accounts out of the requested target.</p><div>Live status connected</div><div class="wp-pill">Copying account data</div><div class="wp-grid"><div class="wp-stat"><span>Attempts finished</span><b id="wpAttempts">0</b></div><div class="wp-stat"><span>Accounts obtained</span><b id="wpObtained">0</b></div><div class="wp-stat"><span>Ready</span><b id="wpReady">0 / 0</b></div><div class="wp-stat"><span>Failed attempts</span><b id="wpFailed">0</b></div></div><div class="wp-elapsed" id="wpElapsed">Elapsed: 0s</div><button class="wp-stop" id="btnStopBulk">Stop bulk and send ready accounts</button></div></div><div id="cloneMeta" style="text-align:left;margin:14px 0;color:var(--muted);line-height:1.5"></div><button type="button" class="btn sec rb-border" id="btnHideProg">HIDE — keep using app</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -538,23 +540,23 @@ function pollJob(jobId, requestedCount){
   const msgEl = document.getElementById('jobMsg');
   const metaEl = document.getElementById('jobMeta');
   const startedAt = Date.now();
-  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show');
+  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch('/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
   let misses=0; const tick = async () => {
     try {
       const r = await fetch('/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
-      if (!r || !r.ok) { if(++misses>=5){clearInterval(_jobPollTimer);_jobPollTimer=null;msgEl.textContent='Server restarted — job lost, start again';document.getElementById('cloneMeta').textContent='Server restarted — job lost, start again';} return; } misses=0;
+      if (!r || !r.ok) { if(++misses>=5){clearInterval(_jobPollTimer);_jobPollTimer=null;msgEl.textContent='Server restarted — job lost, start again';document.getElementById('wpOrder').textContent='Server restarted — job lost, start again';} return; } misses=0;
       const pct = Math.max(0, Math.min(100, Number(r.percent || 0)));
       const done = r.done != null ? Number(r.done) : null;
       const total = r.total != null ? Number(r.total) : (requestedCount || null);
       const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-      bar.style.width = pct + '%'; document.getElementById('cloneBar').style.width=pct+'%'; document.getElementById('clonePct').textContent=pct+'%';
+      bar.style.width = pct + '%'; document.getElementById('clonePct').textContent=pct+'%'; document.getElementById('wpRing').style.setProperty('--p',pct+'%');
       pctEl.textContent = pct + '%';
       msgEl.textContent = r.message || r.status || 'Running…';
       const parts = [];
       if (done !== null && total) parts.push(done + '/' + total + ' accounts');
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
-      metaEl.textContent = parts.join(' · '); document.getElementById('cloneMeta').innerHTML=(r.message||'Working…')+'<br>Workers: '+Math.max(1,Math.min(10,total||1))+'<br>ETA finish: calculating…<br>Elapsed: '+elapsed+'s<br>Accounts: '+(done||0)+'/'+(total||0);
+      metaEl.textContent = parts.join(' · '); const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpOrder').textContent='Order #'+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':'Running');
       document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
       document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(10,total||r.workers||1)));
       document.getElementById('jobStatus').textContent=r.status||'running';
