@@ -426,11 +426,11 @@ class SyncCPMNuker:
     def save_token(self, uid: int, auth: str, email: str, pw: Optional[str] = None, rt: Optional[str] = None, fuid: Optional[str] = None):
         if USE_MONGO:
             try:
-                tokens_col.update_one({"user_id": uid}, {"$set": {"auth_token": auth, "email": email, "password": pw, "refresh_token": rt, "firebase_uid": fuid, "token_expires_at": time.time() + 3600}}, upsert=True)
+                tokens_col.update_one({"user_id": uid}, {"$set": {"auth_token": auth, "email": email, "password": pw, "refresh_token": rt, "firebase_uid": fuid, "token_expires_at": time.time() + 300}}, upsert=True)
             except: pass
         else:
             with sqlite3.connect(db_path, timeout=30.0) as c:
-                c.execute("INSERT OR REPLACE INTO tokens (user_id, auth_token, email, password, refresh_token, firebase_uid, token_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, auth, email, pw, rt, fuid, time.time() + 3600))
+                c.execute("INSERT OR REPLACE INTO tokens (user_id, auth_token, email, password, refresh_token, firebase_uid, token_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, auth, email, pw, rt, fuid, time.time() + 300))
                 c.commit()
 
     def get_token_data(self, uid: int) -> Optional[Dict[str, Any]]:
@@ -449,14 +449,14 @@ class SyncCPMNuker:
     def update_token(self, uid: int, auth: str, rt: Optional[str] = None):
         if USE_MONGO:
             try:
-                update_data = {"auth_token": auth, "token_expires_at": time.time() + 3600}
+                update_data = {"auth_token": auth, "token_expires_at": time.time() + 300}
                 if rt: update_data["refresh_token"] = rt
                 tokens_col.update_one({"user_id": uid}, {"$set": update_data})
             except: pass
         else:
             with sqlite3.connect(db_path, timeout=30.0) as c:
-                if rt: c.execute("UPDATE tokens SET auth_token=?, refresh_token=?, token_expires_at=? WHERE user_id=?", (auth, rt, time.time() + 3600, uid))
-                else: c.execute("UPDATE tokens SET auth_token=?, token_expires_at=? WHERE user_id=?", (auth, time.time() + 3600, uid))
+                if rt: c.execute("UPDATE tokens SET auth_token=?, refresh_token=?, token_expires_at=? WHERE user_id=?", (auth, rt, time.time() + 300, uid))
+                else: c.execute("UPDATE tokens SET auth_token=?, token_expires_at=? WHERE user_id=?", (auth, time.time() + 300, uid))
                 c.commit()
 
     def delete_token(self, uid: int):
@@ -1148,7 +1148,7 @@ class SyncCPMNuker:
             attempts = diagnostics["attempts"]
             if attempts and all(a.get("http_status") == 200 for a in attempts):
                 _RANK_REJECT_ATTEMPTS = list(attempts)
-                _RANK_REJECT_CACHE_UNTIL = time.time() + 3600
+                _RANK_REJECT_CACHE_UNTIL = time.time() + 300
                 diagnostics["conclusion"] = ("europe-west1/SetUserRating6 exists but rejected every payload variant "
                                               "with result=0; payload/validation needs the game's current format")
                 return {"ok": False,
@@ -1306,6 +1306,8 @@ class SyncCPMNuker:
                     continue
                 trial = deepcopy(base)
                 trial[slot] = merged
+                if slot == "hair" and merged:
+                    _sel=list(trial.get("SelectedEquipments") or [-1]*11); _sel[0]=merged[0]; trial["SelectedEquipments"]=_sel
                 record = deepcopy(data)
                 record[field] = self._normalize_equipment(trial, accepted_gender)
                 force_fields = {field}
@@ -1409,7 +1411,7 @@ class SyncCPMNuker:
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
     def unlock_all_features(self, uid: int, fast: bool = False) -> Dict[str, Any]:
-        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", lambda u: self.unlock_all_clothes(u, probe_hair=not fast)), ("Max Rank", self.set_rank)]
+        feature_calls = [("Animations", self.unlock_animations), ("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", lambda u: self.unlock_all_clothes(u, probe_hair=not fast)), ("Max Rank", self.set_rank)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         results, failed, feature_diagnostics = [], [], {}
         for name, fn in feature_calls:
