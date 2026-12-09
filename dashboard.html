@@ -123,7 +123,7 @@ body{
         <div class="name" id="tgName">—</div>
         <div class="meta" id="tgUser">@—</div>
         <div class="meta">ID <span id="tgId">—</span></div>
-        <div class="subline" id="subLine">Subscription —</div><button type="button" id="btnEye" style="background:none;border:0;font-size:18px;cursor:pointer">👁</button>
+        <div class="subline" id="subLine">Subscription —</div><button type="button" id="btnEye" style="background:none;border:0;font-size:24px;cursor:pointer">👁</button>
       </div>
     </div>
     <div class="stats">
@@ -190,6 +190,11 @@ body{
     <button class="row" data-a="plate_inject"><span class="ico" style="background:#134e4a"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg></span>Inject plates</button>
 
     
+    <div class="sec">Owner</div>
+    <button class="row" data-a="overseer"><span class="ico" style="background:#a16207"></span>👑 Overseer Panel</button>
+    <button class="row" data-a="adminpanel"><span class="ico" style="background:#374151"></span>Admin Panel</button>
+    <button class="row" data-a="requestsub"><span class="ico" style="background:#166534"></span>Request Subscription</button>
+    <button class="row" data-a="redeem"><span class="ico" style="background:#be185d"></span>Redeem Promo</button>
     <div class="sec">Tools</div>
     <button class="row" data-a="car_ids"><span class="ico" style="background:#6b21a8"></span>CarID Lookup</button>
     <button class="row" data-a="design_gen"><span class="ico" style="background:#be185d"></span>Generate Account with Design</button>
@@ -345,7 +350,7 @@ async function api(path, body){
 function promptModal(title, hint, fields, onOk){
   const m=document.getElementById('modal');
   document.getElementById('mTitle').textContent=title;
-  document.getElementById('mHint').textContent=hint||'';
+  const _h=document.getElementById('mHint'); _h.style.whiteSpace='pre-line'; _h.textContent=hint||'';
   const inputs=[document.getElementById('mIn1'),document.getElementById('mIn2'),document.getElementById('mIn3')];
   const bumper=document.getElementById('mBumper');
   inputs.forEach((input,index)=>{ input.style.display=fields[index]?'block':'none'; input.value=''; input.placeholder=fields[index]||''; });
@@ -363,7 +368,7 @@ function bumperAction(scope, part){
 function promptBumperModal(title, hint, needsCar, onOk){
   const m=document.getElementById('modal');
   document.getElementById('mTitle').textContent=title;
-  document.getElementById('mHint').textContent=hint||'';
+  const _h=document.getElementById('mHint'); _h.style.whiteSpace='pre-line'; _h.textContent=hint||'';
   const in1=document.getElementById('mIn1');
   const in2=document.getElementById('mIn2');
   const in3=document.getElementById('mIn3');
@@ -564,6 +569,10 @@ if(a==='vinyl_one') return promptModal('Transfer vinyl — one car','Source emai
     toast(r.message||r.error||'OK');
   });
 
+  if(a==='overseer') return promptModal('👑 Overseer Panel','Design Sources: Generate button → add / remove ID\n/exportdesigns  /designpic ID | URL\nPromo: /addpromo CODE DAYS LIMIT  /delpromo CODE  /redeemed\nSubs: /approvesub ID DAYS  /givesub  /remsub\nBan: /ban ID  /unban ID\n/maintenance on|off  /clonehistory  /broadcastsubs TEXT  /users  /stats  /broadcast',[],()=>{});
+  if(a==='adminpanel') return promptModal('Admin Panel','/givesub ID plan\n/remsub ID\n/ban ID\n/unban ID',[],()=>{});
+  if(a==='requestsub') return promptModal('Request Subscription','Send /requestsub to the bot',[],()=>{});
+  if(a==='redeem') return promptModal('Redeem Promo','Send /redeem CODE to the bot',[],()=>{});
   if(a==='car_ids') return showCarIds();
   if(a==='design_gen') return showDesigns();
   if(a==='clone_one') return promptModal('Clone account','Copies money, coin, clothes, cars, rank, unlocks (not friends/ID)',['source@mail:pass','target@mail:pass'], async (s,t)=>{
