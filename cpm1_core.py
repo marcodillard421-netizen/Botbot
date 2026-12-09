@@ -1293,6 +1293,16 @@ class SyncCPMNuker:
             else:
                 save_probe.append(_entry)
         diagnostics["save_probe"] = save_probe
+        _full = deepcopy(data)
+        _res_full = self._save(uid, _full, equipment_header=13)
+        diagnostics["attempts"].append({"kind": "full_profile_clothes", "ok": bool(_res_full.get("ok"))})
+        if _res_full.get("ok") and self.load(uid, force=True):
+            _after_full = self.get_record(uid, email) or {}
+            _counts_full = {"male": _equipment_counts(_after_full.get("personEquipmentsMale")), "female": _equipment_counts(_after_full.get("personEquipmentsFemale"))}
+            diagnostics["full_counts"] = _counts_full
+            if _counts_full["male"]["total_items"] >= 300:
+                return {"ok": True, "message": "All clothes unlocked | DIAG clothes: full_profile after_counts=%s" % _counts_full, "diagnostics": diagnostics}
+            data = deepcopy(_after_full)
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
@@ -1328,7 +1338,7 @@ class SyncCPMNuker:
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=(15 if label == "female" else 13), diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 diagnostics["attempts"].append({
                     "kind": "%s_noop_gender%s" % (label, candidate),
                     "wardrobe": label, "fields": sorted(force_fields),
@@ -1345,7 +1355,7 @@ class SyncCPMNuker:
                 for candidate in (0, gender):
                     trial = deepcopy(_empty); trial["Gender"] = candidate
                     record = deepcopy(data); record[field] = self._normalize_equipment(trial, candidate)
-                    res = self._save(uid, record, force_fields={field}, equipment_header=(15 if label == "female" else 13), save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                    res = self._save(uid, record, force_fields={field}, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                     diagnostics["attempts"].append({"kind": "%s_noop_empty_gender%s" % (label, candidate), "ok": bool(res.get("ok"))})
                     if res.get("ok"):
                         accepted_gender = candidate; base = record[field]; break
@@ -1369,7 +1379,7 @@ class SyncCPMNuker:
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=(15 if label == "female" else 13), diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 diagnostics["attempts"].append({
                     "kind": "%s_slot_%s" % (label, slot),
                     "wardrobe": label, "fields": sorted(force_fields),
@@ -1385,7 +1395,7 @@ class SyncCPMNuker:
                     _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11; _empty["Gender"] = accepted_gender
                     _empty["hair"] = list(target.get("hair") or [])
                     _rec2 = deepcopy(data); _rec2[field] = self._normalize_equipment(_empty, accepted_gender)
-                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=(15 if label == "female" else 13), save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                     diagnostics["attempts"].append({"kind": "%s_hair_empty_base" % label, "ok": bool(_res2.get("ok"))})
                     if _res2.get("ok"):
                         base = _rec2[field]; accepted_slots.append(slot); continue
@@ -1397,7 +1407,7 @@ class SyncCPMNuker:
                         record[field] = self._normalize_equipment(trial, accepted_gender)
                         save_diag = []
                         res = self._save(uid, record, force_fields=force_fields,
-                                         equipment_header=(15 if label == "female" else 13), diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                                         equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                         diagnostics["attempts"].append({
                             "kind": "%s_hair_id_%s" % (label, hair_id),
                             "wardrobe": label, "fields": sorted(force_fields),
@@ -1420,7 +1430,7 @@ class SyncCPMNuker:
                             trial["SelectedEquipments"] = selected
                             record = deepcopy(data)
                             record[field] = self._normalize_equipment(trial, accepted_gender)
-                            res = self._save(uid, record, force_fields=force_fields, equipment_header=(15 if label == "female" else 13), save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                             if res.get("ok"):
                                 base = record[field]; accepted_hair.append(hair_id); break
                     diagnostics.setdefault("hair_results", {})[label] = {
