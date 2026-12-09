@@ -303,7 +303,7 @@ class Writer:
         if lst is None: self._p.append(struct.pack("<i", -1)); return
         self._p.append(struct.pack("<i", len(lst)))
         for item in lst: fn(item)
-    def write_equipment(self, data, header=13):
+    def write_equipment(self, data, header=13, extra_byte=False):
         if not data:
             self.write_byte(0)
             return
@@ -326,7 +326,11 @@ class Writer:
                 while len(clean) < 11:
                     clean.append(-1)
                 clean = clean[:11]
-            self.write_list(clean, self.write_int)
+            if key == "SelectedEquipments" and extra_byte:
+                self.write_int(len(clean)); self.write_byte(0)
+                for v in clean: self.write_int(v)
+            else:
+                self.write_list(clean, self.write_int)
         try:
             self.write_int(int((data or {}).get("Gender", 0)))
         except Exception:
@@ -377,7 +381,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=(fid == 42)); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -1289,7 +1293,7 @@ class SyncCPMNuker:
             _rec = deepcopy(data)
             if _label == "male":
                 _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
             diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
             if self.load(uid, force=True):
                 _after = self.get_record(uid, email) or {}
