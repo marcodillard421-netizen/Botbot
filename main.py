@@ -1380,6 +1380,7 @@ def webapp_kb(tg_id: int | None = None):
     url = (WEBAPP_URL or "").rstrip("/") + "/login"
     if url.startswith("http"):
         kb.add(types.InlineKeyboardButton("🚀 Open App", web_app=types.WebAppInfo(url=url)))
+    kb.add(types.InlineKeyboardButton("💬 Send message to owner @Tallshort420", url="https://t.me/Tallshort420"))
     if tg_id is not None and is_admin(tg_id):
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),

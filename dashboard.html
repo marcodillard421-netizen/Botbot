@@ -119,9 +119,6 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
     </div>
   </div>
 
-  <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
-  <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
-  <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   <div class="bulk-sheet-bg" id="designSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseDesign">×</button><div class="clone-title">Generate Account with Design</div><div class="clone-sub">Choose a source to generate your new account.</div><input class="c-in" id="designSearch" placeholder="Search design sources..."/><div id="designCats" style="display:flex;gap:8px;overflow:auto;margin:12px 0"></div><div id="designList"></div><button type="button" class="c-btn-rb" id="btnCloseDesign2">CLOSE</button></div></div>
 <div class="bulk-sheet-bg" id="singleSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseSingle">×</button><div class="clone-title">Clone Single Account</div><div class="clone-sub">Clone source account into one target account.</div><div class="c-label">Source account</div><div class="c-grid"><input class="c-in" id="srcEmail1" type="email" placeholder="Source email"/><input class="c-in" id="srcPass1" type="password" placeholder="Source password"/></div>    <div class="c-label">Target account (single clone)</div>
     <div class="c-grid">
@@ -202,6 +199,10 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
     <button type="button" class="row rb-border" data-a="car_all"><span class="ico" style="background:#5b21b6"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Clone All Cars</button>
     <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Copy Vinyl (1 Car)</button>
     <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Copy Vinyl (All Cars)</button>
+    <div class="sec">Clone</div>
+  <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
+  <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
+  <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   </div>
 </div>
 
