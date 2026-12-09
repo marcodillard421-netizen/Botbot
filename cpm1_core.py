@@ -1470,7 +1470,7 @@ class SyncCPMNuker:
                 _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
             load_probe.append(_entry)
         diagnostics["load_probe"] = load_probe
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"))
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
