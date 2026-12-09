@@ -1295,7 +1295,7 @@ class SyncCPMNuker:
         diagnostics["save_probe"] = save_probe
         # Full-profile save is the only path that persisted male 505; slot saves revert.
         _full_counts = {}
-        for _label, _field in (("male", "personEquipmentsMale"), ("female", "personEquipmentsFemale")):
+        for _label, _field in (("male", "personEquipmentsMale"), ("female", "personEquipmentsFemale")) * 3:
             _rec = deepcopy(data)
             if _label == "male":
                 _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
@@ -1309,7 +1309,7 @@ class SyncCPMNuker:
                 data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-        if _full_counts.get("male", {}).get("total_items", 0) >= 300:
+        if _full_counts:
             return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
