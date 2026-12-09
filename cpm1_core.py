@@ -112,7 +112,7 @@ def _payload_diagnostics(record, force_fields=None, equipment_header=13, origina
         if key == "allData" and not (isinstance(value, (str, dict)) and len(value) > 0):
             continue
         try:
-            raw = serialize_field(fid, value, equipment_header=equipment_header)
+            raw = serialize_field(fid, value, equipment_header=equipment_header, key=key)
         except Exception as exc:
             fields.append({"id": fid, "name": key, "serialize_error": _diag_clean(exc, 100)})
             continue
@@ -383,7 +383,7 @@ def _field_modified(new_value, old_value) -> bool:
     if isinstance(new_value, (dict, list)): return json.dumps(new_value, sort_keys=True) != json.dumps(old_value, sort_keys=True)
     return new_value != old_value
 
-def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optional[bytes]:
+def serialize_field(fid: int, value: Any, equipment_header: int = 13, key: str = "") -> Optional[bytes]:
     w = Writer()
     if fid in (1, 3, 5): w.write_string(value); return w.to_bytes()
     if fid in (2, 4): w.write_int(value or 0); return w.to_bytes()
@@ -394,7 +394,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=(fid == 42)); return w.to_bytes()
+    if key in ("personEquipmentsMale", "personEquipmentsFemale"): w.write_equipment(value, header=equipment_header, extra_byte=(key == "personEquipmentsFemale")); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -421,7 +421,7 @@ def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str,
         if key == "allData" and should_send:
             should_send = isinstance(value, str) and len(value) > 0
         if not should_send: continue
-        raw = serialize_field(fid, value, equipment_header=equipment_header)
+        raw = serialize_field(fid, value, equipment_header=equipment_header, key=key)
         if raw is not None: fields.append((fid, raw))
     parts = [struct.pack("<i", len(fields))]
     for fid, raw in fields: parts.extend([struct.pack("<hi", fid, len(raw)), raw])
@@ -1315,6 +1315,12 @@ class SyncCPMNuker:
         for _kind, _fields, _ver in (("orig_male", {"personEquipmentsMale", "allData"}, 8), ("orig_female", {"personEquipmentsFemale", "allData"}, 8), ("orig_no_alldata", {"personEquipmentsMale", "personEquipmentsFemale"}, 8), ("orig_v9", {"personEquipmentsMale", "personEquipmentsFemale", "allData"}, 9)):
             _r = self._save(uid, _orig_rec, force_fields=_fields, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver)
             diagnostics["attempts"].append({"kind": _kind, "ok": bool(_r.get("ok")), "message": _diag_clean(_r.get("message"), 120)})
+        _orig_mapping = list(FIELD_MAPPING)
+        for _pair in ((17, 19), (39, 40), (49, 50), (51, 52)):
+            FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
+            _r = self._save(uid, _orig_rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            diagnostics["attempts"].append({"kind": "orig_fields_%s_%s" % _pair, "ok": bool(_r.get("ok")), "message": _diag_clean(_r.get("message"), 120)})
+        FIELD_MAPPING[:] = _orig_mapping
         _full_counts = {}
         for _label, _field in (("both", "personEquipmentsMale"),):
             _rec = deepcopy(data)
