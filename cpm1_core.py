@@ -1277,15 +1277,6 @@ class SyncCPMNuker:
         # from each current wardrobe, find a Gender value the server accepts
         # on a no-op save, then merge working-range IDs slot by slot so one
         # invalid slot cannot block the rest.
-        inline_ok = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"})
-        diagnostics["inline_both_save_ok"] = bool(inline_ok)
-        if inline_ok and self.load(uid, force=True):
-            _after = self.get_record(uid, email) or {}
-            _counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-            diagnostics["after_counts"] = _counts
-            diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-            if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
-                return {"ok": True, "message": "All clothes unlocked | DIAG clothes: inline_both=True after_counts=%s headers=%s" % (_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
