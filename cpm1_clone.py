@@ -1661,7 +1661,8 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                 if isinstance(_eq, dict):
                     for _slot in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
                         if isinstance(_eq.get(_slot), list):
-                            _eq[_slot] = sorted({int(v) for v in _eq[_slot] if str(v).lstrip("-").isdigit() and 0 <= int(v) < 200})
+                            _ranges={"hair":set(range(0,21))|{100},"face":{0,1,2,100},"beard":set(range(0,21))|{100},"cap":set(range(0,64))|{100},"mask":set(range(0,9))|{100},"top":set(range(0,109)),"gloves":set(range(0,7))|{100},"bag":set(range(0,102)),"pants":set(range(0,27)),"shoes":set(range(0,32)),"glasses":set(range(0,11))|{100}}
+                            _eq[_slot] = sorted({int(v) for v in _eq[_slot] if str(v).lstrip("-").isdigit() and int(v) in _ranges.get(_slot,set())})
             if isinstance(_equipment.get("personEquipmentsMale"), dict):
                 _equipment["personEquipmentsMale"]["Gender"] = 0
             if isinstance(_equipment.get("personEquipmentsFemale"), dict):
@@ -1681,7 +1682,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                         _trial_rec[_field]["Gender"] = _gender
                     if _selected_label == "selected_none" and isinstance(_trial_rec.get(_field), dict):
                         _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
-                    for _with_all_data in (True, False):
+                    for _with_all_data in (False, True):
                         if _with_all_data and not (isinstance(_trial_rec.get("allData"), str) and _trial_rec.get("allData")):
                             continue
                         _force_fields = {_field} | ({"allData"} if _with_all_data else set())

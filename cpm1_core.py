@@ -1110,6 +1110,10 @@ class SyncCPMNuker:
                 ("encrypted_RatingData_device", {
                     "data": {"data": _encrypted, "deviceId": fuid[:8]}}),
             ])
+        variants.extend([
+            ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
+            ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
+        ])
         rank_url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6"
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
         global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
@@ -1311,7 +1315,7 @@ class SyncCPMNuker:
                 record = deepcopy(data)
                 record[field] = self._normalize_equipment(trial, accepted_gender)
                 force_fields = {field}
-                if isinstance(data.get("allData"), str) and data.get("allData"):
+                if slot != "hair" and isinstance(data.get("allData"), str) and data.get("allData"):
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
