@@ -569,7 +569,7 @@ if(a==='vinyl_one') return promptModal('Transfer vinyl — one car','Source emai
     toast(r.message||r.error||'OK');
   });
 
-  if(a==='overseer') return promptModal('👑 Overseer Panel','Design Sources: Generate button → add / remove ID\n/exportdesigns  /designpic ID | URL\nPromo: /addpromo CODE DAYS LIMIT  /delpromo CODE  /redeemed\nSubs: /approvesub ID DAYS  /givesub  /remsub\nBan: /ban ID  /unban ID\n/maintenance on|off  /clonehistory  /broadcastsubs TEXT  /users  /stats  /broadcast',[],()=>{});
+  if(a==='overseer') return promptModal('👑 Overseer Panel','Design Sources: Generate button → add / remove ID\n/exportdesigns  /designpic ID | URL\nSubscription Requests: users send /requestsub, you approve /approvesub ID DAYS\nPromo Codes: /addpromo CODE DAYS LIMIT  /delpromo CODE  /redeemed\nSubs: /givesub  /remsub\nBan: /ban ID  /unban ID\n/maintenance on|off  /clonehistory  /broadcastsubs TEXT  /users  /stats  /broadcast',[],()=>{});
   if(a==='adminpanel') return promptModal('Admin Panel','/givesub ID plan\n/remsub ID\n/ban ID\n/unban ID',[],()=>{});
   if(a==='requestsub') return promptModal('Request Subscription','Send /requestsub to the bot',[],()=>{});
   if(a==='redeem') return promptModal('Redeem Promo','Send /redeem CODE to the bot',[],()=>{});
