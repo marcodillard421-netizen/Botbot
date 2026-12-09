@@ -89,6 +89,11 @@ _LOGIN_B64 = "PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPGhlYWQ+CjxtZXRhIGNoYX
 _DASH_B64 = ""
 
 
+# Design sources kept in code file so host restart/reset cannot erase them.
+# Add one per line: "Name | Category | Description | email | password",
+DESIGN_SOURCES = [
+]
+
 def db():
     c = sqlite3.connect(DB, check_same_thread=False, timeout=30)
     c.row_factory = sqlite3.Row
@@ -120,6 +125,10 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS expiry_warned (tg_id INTEGER,sub_expires REAL,days INTEGER,PRIMARY KEY(tg_id,sub_expires,days))")
         try: c.execute("ALTER TABLE design_sources ADD COLUMN image_url TEXT")
         except Exception: pass
+        for line in DESIGN_SOURCES:
+            parts=[x.strip() for x in str(line).split("|")]
+            if len(parts)==5 and not c.execute("SELECT id FROM design_sources WHERE email=? AND name=?",(parts[3],parts[0])).fetchone():
+                c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time()))
         c.execute(
             """CREATE TABLE IF NOT EXISTS clone_cooldown (
                 tg_id INTEGER PRIMARY KEY, last_clone REAL)"""
