@@ -562,7 +562,8 @@ async function load(){
     wrap.classList.add('locked');
     lock.style.display = 'block';
   }
-  const sess = await fetch('/api/cpm_session?tg_id=' + encodeURIComponent(TG.id || '')).then(r => r.json());
+  const initData = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp.initData : '';
+  const sess = await fetch('/api/cpm_session?initData=' + encodeURIComponent(initData)).then(r => r.json());
   if(!sess || !sess.ok){ location.href = '/login'; return; }
   CPM_OK = true;
   document.getElementById('cpmEmail').textContent = sess.email || '—';
