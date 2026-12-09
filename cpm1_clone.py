@@ -53,6 +53,9 @@ CPM_FIELD_NAMES = {
     1: 'CarID', 2: 'dataVersion', 3: 'vectors', 4: 'floats', 5: 'gears',
     6: 'typeToInstall', 7: 'BoughtParts', 8: 'texts', 9: 'flagID',
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
+    # Tentative decode-only candidate; clone preflight blocks saving when present
+    # until the game's actual field number and binary encoding are verified.
+    14: 'bodyKitMeshMods',
 }
 
 def cpm1_ios_headers(token):
