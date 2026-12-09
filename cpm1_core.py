@@ -1328,7 +1328,7 @@ class SyncCPMNuker:
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 diagnostics["attempts"].append({
                     "kind": "%s_noop_gender%s" % (label, candidate),
                     "wardrobe": label, "fields": sorted(force_fields),
@@ -1345,7 +1345,7 @@ class SyncCPMNuker:
                 for candidate in (0, gender):
                     trial = deepcopy(_empty); trial["Gender"] = candidate
                     record = deepcopy(data); record[field] = self._normalize_equipment(trial, candidate)
-                    res = self._save(uid, record, force_fields={field}, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                    res = self._save(uid, record, force_fields={field}, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                     diagnostics["attempts"].append({"kind": "%s_noop_empty_gender%s" % (label, candidate), "ok": bool(res.get("ok"))})
                     if res.get("ok"):
                         accepted_gender = candidate; base = record[field]; break
@@ -1369,7 +1369,7 @@ class SyncCPMNuker:
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 diagnostics["attempts"].append({
                     "kind": "%s_slot_%s" % (label, slot),
                     "wardrobe": label, "fields": sorted(force_fields),
@@ -1385,7 +1385,7 @@ class SyncCPMNuker:
                     _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11; _empty["Gender"] = accepted_gender
                     _empty["hair"] = list(target.get("hair") or [])
                     _rec2 = deepcopy(data); _rec2[field] = self._normalize_equipment(_empty, accepted_gender)
-                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                     diagnostics["attempts"].append({"kind": "%s_hair_empty_base" % label, "ok": bool(_res2.get("ok"))})
                     if _res2.get("ok"):
                         base = _rec2[field]; accepted_slots.append(slot); continue
@@ -1397,7 +1397,7 @@ class SyncCPMNuker:
                         record[field] = self._normalize_equipment(trial, accepted_gender)
                         save_diag = []
                         res = self._save(uid, record, force_fields=force_fields,
-                                         equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                                         equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                         diagnostics["attempts"].append({
                             "kind": "%s_hair_id_%s" % (label, hair_id),
                             "wardrobe": label, "fields": sorted(force_fields),
@@ -1420,7 +1420,7 @@ class SyncCPMNuker:
                             trial["SelectedEquipments"] = selected
                             record = deepcopy(data)
                             record[field] = self._normalize_equipment(trial, accepted_gender)
-                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                             if res.get("ok"):
                                 base = record[field]; accepted_hair.append(hair_id); break
                     diagnostics.setdefault("hair_results", {})[label] = {
@@ -1465,7 +1465,7 @@ class SyncCPMNuker:
         try:
             for _pair in ((39, 40), (43, 44), (49, 50), (51, 52)):
                 FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
-                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially9")
+                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 _entry = {"pair": _pair, "ok": bool(_res.get("ok"))}
                 if _res.get("ok") and self.load(uid, force=True):
                     _rec = self.get_record(uid, email) or {}
