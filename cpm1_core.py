@@ -859,29 +859,75 @@ class SyncCPMNuker:
     def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)], "Unlimited Fuel")
     def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)], "Rainbow Smoke")
 
-    def unlock_animations(self, uid: int) -> Dict[str, Any]:
-        if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+
+    def _unlock_id_list(self, uid: int, name: str, field: str,
+                        target_ids, extra_mods=None) -> Dict[str, Any]:
+        """Save an ID list in chunks, verifying persistence after each chunk."""
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
-        data = deepcopy(self.get_record(uid, td.get("email") if td else None))
-        data["animations"] = sorted(set(data.get("animations", []) + list(range(301))))
-        result = self._save(uid, data, force_fields={"animations"})
-        return self._unlock_result(uid, "Animations", result,
-                                   {"animations": list(range(301))})
+        email = td.get("email") if td else None
+        target = sorted(set(int(v) for v in target_ids))
+        attempts = []
+        accepted = []
+        # Try the full list first (with allData, matching the inline bot),
+        # then 25-ID chunks merged into whatever persisted.
+        chunks = [target] + [target[i:i + 25] for i in range(0, len(target), 25)]
+        for index, chunk in enumerate(chunks):
+            if index and set(target) <= set(accepted):
+                break
+            self.load(uid, force=True)
+            data = deepcopy(self.get_record(uid, email) or {})
+            current = sorted(set(data.get(field) or []))
+            trial_ids = sorted(set(current) | set(chunk if index else target))
+            data[field] = trial_ids
+            force_fields = {field}
+            if isinstance(data.get("allData"), str) and data.get("allData"):
+                force_fields.add("allData")
+            if extra_mods:
+                for key, value in extra_mods.items():
+                    if key == "integers":
+                        integers = list(data.get("integers") or [])
+                        while len(integers) < 113:
+                            integers.append(0)
+                        for idx in value:
+                            integers[idx] = 1
+                        data["integers"] = integers
+                        force_fields.add("integers")
+            result = self._save(uid, data, force_fields=force_fields)
+            reload_ok = bool(self.load(uid, force=True))
+            after = self.get_record(uid, email) or {}
+            persisted = sorted(set(after.get(field) or []))
+            accepted = sorted(set(persisted) & set(target))
+            attempts.append({
+                "kind": "full" if index == 0 else "chunk_%d" % index,
+                "chunk_sample": chunk[:5], "chunk_count": len(chunk),
+                "save_ok": bool(result.get("ok")), "reload_ok": reload_ok,
+                "persisted_target_count": len(accepted),
+            })
+            if index == 0 and set(target) <= set(accepted):
+                break
+        missing = sorted(set(target) - set(accepted))
+        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": name,
+                       "save_ok": bool(attempts and attempts[-1]["save_ok"]),
+                       "reload_ok": bool(attempts and attempts[-1]["reload_ok"]),
+                       "verified": not missing, "attempts": attempts,
+                       "checks": {field: {"expected_count": len(target),
+                                          "actual_count": len(accepted),
+                                          "missing_count": len(missing),
+                                          "missing_sample": missing[:20]}}}
+        return {"ok": not missing,
+                "message": "%s %s | DIAG %s: verified=%s persisted=%d/%d attempts=%s" % (
+                    name, "unlocked" if not missing else "not fully persisted",
+                    name, not missing, len(accepted), len(target), attempts),
+                "diagnostics": diagnostics}
+
+    def unlock_animations(self, uid: int) -> Dict[str, Any]:
+        return self._unlock_id_list(uid, "Animations", "animations", range(301))
 
     def unlock_wheels(self, uid: int) -> Dict[str, Any]:
-        if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        td = self.get_token_data(uid)
-        data = deepcopy(self.get_record(uid, td.get("email") if td else None))
-        data["wheels"] = sorted(set(data.get("wheels", []) + list(range(73, 221))))
-        integers = data.get("integers", [])
-        while len(integers) < 113: integers.append(0)
-        for idx in [0, 1, 2, 3, 4, 5, 110, 111, 112]: integers[idx] = 1
-        data["integers"] = integers
-        result = self._save(uid, data, force_fields={"wheels", "integers"})
-        return self._unlock_result(uid, "Wheels", result, {
-            "wheels": list(range(73, 221)),
-            "integers": {idx: 1 for idx in [0, 1, 2, 3, 4, 5, 110, 111, 112]},
-        })
+        return self._unlock_id_list(uid, "Wheels", "wheels", range(73, 221),
+                                    extra_mods={"integers": [0, 1, 2, 3, 4, 5, 110, 111, 112]})
 
     def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)], "Houses")
     def complete_all_levels(self, uid: int) -> Dict[str, Any]:
@@ -928,6 +974,18 @@ class SyncCPMNuker:
         int_fields = {key: int(min(float(value), 2147483647)) for key, value in fields.items()}
         record = self.get_record(uid, td.get("email")) or {}
         local_id = str(record.get("localID") or "")
+        try:
+            all_data = json.loads(record.get("allData") or "{}")
+        except Exception:
+            all_data = {}
+        diagnostics["profile_shape"] = {
+            "allData_keys": sorted(all_data.keys())[:50] if isinstance(all_data, dict) else type(all_data).__name__,
+            "floats_len": len(record.get("floats") or []),
+            "floats_nonzero": {i: v for i, v in enumerate(record.get("floats") or []) if v},
+            "integers_len": len(record.get("integers") or []),
+            "integers_nonzero": {i: v for i, v in enumerate(record.get("integers") or []) if v},
+            "flags_keys": sorted(str(k) for k in (record.get("flags") or {}).keys())[:50],
+        }
         diagnostics["rating_field_count"] = len(fields)
         variants = [
             ("json_RatingData", {"data": json.dumps({"RatingData": fields})}),
@@ -945,6 +1003,8 @@ class SyncCPMNuker:
             ("object_RatingData_string", {"data": {"RatingData": json.dumps(fields)}}),
             ("json_nested_data_string", {"data": json.dumps({
                 "data": json.dumps({"RatingData": fields})})}),
+            ("json_RatingData_string_values", {"data": json.dumps({"RatingData": {
+                key: str(value) for key, value in fields.items()}})}),
         ]
         if fuid:
             variants.extend([
@@ -1172,7 +1232,7 @@ class SyncCPMNuker:
                     accepted_slots.append(slot)
                 elif slot == "hair":
                     accepted_hair, rejected_hair = [], []
-                    for hair_id in sorted(set(target.get(slot) or []) - set(base.get(slot) or [])):
+                    for hair_id in sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])):
                         trial = deepcopy(base)
                         trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
                         record = deepcopy(data)
