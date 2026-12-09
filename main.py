@@ -1245,6 +1245,8 @@ def api_clone():
     if not all([src_email, src_pass, tgt_email, tgt_pass]):
         return jsonify({"ok": False, "error": "need source and target email:pass"})
 
+    if not is_owner(tg_id) and sum(1 for j in list(_jobs.values()) if j.get("status")=="running")>=2:
+        return jsonify({"ok":False,"error":"queue_full","message":"Queue full — try again soon"}),429
     jid = _new_job_id()
 
     def work():
@@ -1408,6 +1410,21 @@ def api_generate_design():
     return jsonify({"ok":True,"job_id":jid,"message":"Generating design account"})
 
 
+def backup_all_bytes():
+    data={}
+    with db() as c:
+        for t in ("users","admins","promo_codes","promo_redemptions","design_sources","banned_users","settings","clone_history"):
+            try: data[t]=[dict(r) for r in c.execute("SELECT * FROM "+t).fetchall()]
+            except Exception: data[t]=[]
+    return json.dumps(data).encode()
+def auto_backup_loop():
+    while True:
+        time.sleep(86400)
+        try:
+            bio=io.BytesIO(backup_all_bytes()); bio.name="bot_backup_all.json"
+            bot.send_document(int(OWNER_ID),bio,caption="Daily backup — restore: send back with caption restoreall")
+        except Exception: pass
+
 def expiry_warning_loop():
     while True:
         try:
@@ -1423,7 +1440,7 @@ def expiry_warning_loop():
                     except Exception: pass
         except Exception: pass
         time.sleep(3600)
-try: threading.Thread(target=expiry_warning_loop,daemon=True).start()
+try: threading.Thread(target=expiry_warning_loop,daemon=True).start(); threading.Thread(target=auto_backup_loop,daemon=True).start()
 except Exception: pass
 
 def start_text(user):
@@ -1456,7 +1473,7 @@ def webapp_kb(tg_id: int | None = None):
     url = (WEBAPP_URL or "").rstrip("/") + "/login"
     if url.startswith("http"):
         kb.add(types.InlineKeyboardButton("🚀 Open App", web_app=types.WebAppInfo(url=url)))
-    if tg_id is not None and is_admin(tg_id):
+    if tg_id is not None and is_owner(tg_id):
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
             types.InlineKeyboardButton("👑 Overseer Panel", callback_data="ov_panel"),
@@ -1511,6 +1528,9 @@ if bot:
         "/adddesign Name | Category | Description | email | password\n"
         "/deldesign ID — remove design source\n"
         "/exportdesigns — backup design sources txt\n"
+        "/backupall — full backup (owner)\n"
+        "/errors — error log (owner)\n"
+        "/toggledesign ID — design on/off (owner)\n"
         "/designpic ID | image URL — design picture\n"
         "/delpromo CODE — disable promo code\n\n"
         "<b>Owner</b>\n"
@@ -1518,7 +1538,8 @@ if bot:
         "/remadmin ID or /deladmin ID — remove admin\n\n"
         "<b>Send to bot</b>\n"
         "Photo caption: designpic ID — set design picture\n"
-        "Backup txt caption: restoredesigns — restore design sources")
+        "Backup txt caption: restoredesigns — restore design sources\n"
+        "Full backup caption: restoreall — restore everything")
         bot.reply_to(message,text,parse_mode="HTML")
     @bot.message_handler(commands=["start", "Start", "menu"])
     def cmd_start(message):
@@ -1617,7 +1638,18 @@ if bot:
     @bot.message_handler(content_types=["document"])
     def restore_designs_file(message):
         if not is_admin(message.from_user.id): return
-        if "restoredesigns" not in (message.caption or "").lower(): return
+        cap=(message.caption or "").lower()
+        if "restoreall" in cap:
+            if not is_owner(message.from_user.id): return
+            info=bot.get_file(message.document.file_id); data=json.loads(bot.download_file(info.file_path).decode("utf-8","ignore"))
+            with db() as c:
+                for t,rows in data.items():
+                    if t not in ("users","admins","promo_codes","promo_redemptions","design_sources","banned_users","settings","clone_history"): continue
+                    for r in rows:
+                        cols=list(r.keys()); c.execute("INSERT OR REPLACE INTO %s (%s) VALUES (%s)"%(t,",".join(cols),",".join("?"*len(cols))),[r[k] for k in cols])
+                c.commit()
+            load_admins(); bot.reply_to(message,"✅ Full backup restored"); return
+        if "restoredesigns" not in cap: return
         info=bot.get_file(message.document.file_id); raw=bot.download_file(info.file_path).decode("utf-8","ignore")
         added=0
         with db() as c:
@@ -1628,6 +1660,23 @@ if bot:
                 c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); added+=1
             c.commit()
         bot.reply_to(message,"✅ Restored %d design sources"%added)
+    @bot.message_handler(commands=["backupall"])
+    def cmd_backupall(message):
+        if not is_owner(message.from_user.id): return
+        bio=io.BytesIO(backup_all_bytes()); bio.name="bot_backup_all.json"
+        bot.send_document(message.chat.id,bio,caption="Full backup — keep private. Restore: send back with caption restoreall")
+    @bot.message_handler(commands=["errors"])
+    def cmd_errors(message):
+        if not is_owner(message.from_user.id): return
+        with db() as c: rows=c.execute("SELECT * FROM clone_history WHERE status LIKE '%error%' ORDER BY id DESC LIMIT 20").fetchall()
+        bot.reply_to(message,"\n".join("%s %s %s"%(r["tg_id"],r["kind"],r["status"]) for r in rows) or "No errors logged")
+    @bot.message_handler(commands=["toggledesign"])
+    def cmd_toggledesign(message):
+        if not is_owner(message.from_user.id): return
+        parts=(message.text or "").split()
+        if len(parts)<2 or not parts[1].isdigit(): bot.reply_to(message,"Usage: /toggledesign ID"); return
+        with db() as c: c.execute("UPDATE design_sources SET active=1-active WHERE id=?",(parts[1],)); c.commit(); r=c.execute("SELECT active FROM design_sources WHERE id=?",(parts[1],)).fetchone()
+        bot.reply_to(message,"Design %s %s"%(parts[1],"ON" if r and r[0] else "OFF"))
     @bot.message_handler(commands=["exportdesigns"])
     def cmd_exportdesigns(message):
         if not is_admin(message.from_user.id): return
@@ -1681,7 +1730,7 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data in ("ov_ban_ask","ov_unban_ask","ov_maint","ov_history","ov_bcast_subs"))
     def cb_new_admin(call):
         uid=call.from_user.id
-        if not is_admin(uid): bot.answer_callback_query(call.id,"Admin only",show_alert=True); return
+        if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
         if call.data=="ov_maint":
             if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
             val="0" if maintenance_on() else "1"
@@ -2032,7 +2081,7 @@ if bot:
     @bot.message_handler(commands=["admin", "overseer"])
     def cmd_admin(message):
         uid = message.from_user.id
-        if not is_admin(uid):
+        if not is_owner(uid):
             return
         _ov_states.pop(uid, None)
         bot.send_message(
@@ -2086,8 +2135,8 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("ov_"))
     def cb_overseer(call):
         uid = call.from_user.id
-        if not is_admin(uid):
-            bot.answer_callback_query(call.id, "Admin only", show_alert=True)
+        if not is_owner(uid):
+            bot.answer_callback_query(call.id, "Owner only", show_alert=True)
             return
         bot.answer_callback_query(call.id)
         data = call.data
