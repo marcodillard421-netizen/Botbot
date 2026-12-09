@@ -1066,9 +1066,6 @@ class SyncCPMNuker:
             "flags_keys": sorted(str(k) for k in (record.get("flags") or {}).keys())[:50], "record_keys": sorted(record.keys())[:60], "name_present": bool(record.get("Name")), "money": record.get("money"), "localID_present": bool(record.get("localID")), "is_blank_seeded": record.get("money")==25000 and not any(record.get("floats") or []) and not any(record.get("integers") or []),
         }
         diagnostics["rating_field_count"] = len(fields)
-        if diagnostics["profile_shape"].get("is_blank_seeded"):
-            diagnostics["conclusion"] = "blank seeded account; login with real king account to test rank"
-            return {"ok": False, "message": "Blank account - login with king account for King rank | DIAG rank: " + diagnostics["conclusion"], "diagnostics": diagnostics}
         variants = [
             ("json_data_RatingData_callback", {"data": json.dumps({"data":{"RatingData":fields},"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
             ("json_data_fields_callback", {"data": json.dumps({"data":fields,"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
