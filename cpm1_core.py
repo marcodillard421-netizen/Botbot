@@ -1310,7 +1310,7 @@ class SyncCPMNuker:
                 base["SelectedEquipments"] = [-1] * 11
                 base["Gender"] = gender
             gender_candidates = []
-            for candidate in (0, base.get("Gender"), gender, 1 - gender, 1, 2):
+            for candidate in (1, 0, base.get("Gender"), gender, 2):
                 try:
                     candidate = int(candidate)
                 except Exception:
