@@ -24,7 +24,7 @@ from flask import Flask, jsonify, redirect, request
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9044250719:AAFhfNj8OjL2qx7fL8Xg6XyfH3tAIqPE_-Q")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 _ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "8387050494").split(",") if x.strip()]
 ADMIN_IDS = set(_ADMIN_RAW)
 OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else 8387050494
