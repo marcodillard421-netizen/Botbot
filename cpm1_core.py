@@ -1278,8 +1278,8 @@ class SyncCPMNuker:
         # on a no-op save, then merge working-range IDs slot by slot so one
         # invalid slot cannot block the rest.
         wardrobe_results = {}
-        slots = ("face", "beard", "cap", "mask", "top",
-                 "gloves", "bag", "pants", "shoes", "glasses", "hair")
+        slots = ("hair", "face", "beard", "cap", "mask", "top",
+                 "gloves", "bag", "pants", "shoes", "glasses")
         for label, field, gender in (("male", "personEquipmentsMale", 0),
                                      ("female", "personEquipmentsFemale", 1)):
             target = deepcopy(data[field])
