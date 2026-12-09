@@ -113,7 +113,7 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
         <div class="subline" id="subLine">Subscription —</div>
       </div>
     </div>
-    <div class="stats">
+    <button type="button" id="btnEye" title="Account Details" style="float:right;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">👁</button><div class="stats">
       <div class="stat"><div class="l">Gmail</div><div class="v" id="cpmEmail">—</div></div>
       <div class="stat"><div class="l">CPM Name</div><div class="v" id="cpmName">—</div></div>
       <div class="stat"><div class="l">CPM ID</div><div class="v" id="cpmId">—</div></div>
@@ -212,6 +212,7 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
 </div>
 
 <div class="bulk-sheet-bg" id="carSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseCars">×</button><div class="clone-title">CarIDs</div><input class="c-in" id="carSearch" placeholder="Search by name or ID..."/><div id="carCount" style="text-align:right;color:var(--muted);margin:10px 0"></div><div id="carList"></div><button type="button" class="c-btn-rb" id="btnCloseCars2">CLOSE</button></div></div>
+<div class="bulk-sheet-bg" id="detailsSheetBg"><div class="bulk-sheet" style="border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box"><button type="button" class="sheet-x" id="btnCloseDetails">×</button><div class="clone-title">Account Details</div><div class="clone-sub">Comprehensive view of account data and services status.</div><div id="detailsBody">Loading…</div><button type="button" class="c-btn-rb" id="btnCloseDetails2">CLOSE</button></div></div>
 <div class="modal-bg" id="modal">
   <div class="modal">
     <h3 id="mTitle">Input</h3>
@@ -596,6 +597,8 @@ let CARS=[];
 async function loadCars(){const r=await api('/api/car_ids',{});CARS=r.cars||[];renderCars()}
 function renderCars(){const q=document.getElementById('carSearch').value.toLowerCase();const list=CARS.filter(c=>!q||String(c.id).includes(q)||(c.name+' '+c.company+' '+c.type+' '+c.region).toLowerCase().includes(q));document.getElementById('carCount').textContent=list.length+' / '+CARS.length+' cars';document.getElementById('carList').innerHTML=list.map(c=>'<div class="car-card"><b>'+c.name+'</b><div style="color:var(--muted)">'+[c.company,c.type,c.region].filter(Boolean).join(' · ')+'</div><button class="c-btn-rb" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+c.id+'\');toast(\'Copied ID '+c.id+'\')">ID '+c.id+' ⧉</button></div>').join('')||'<p>No cars found</p>'}
 document.getElementById('carSearch').oninput=renderCars;
+document.getElementById('btnEye').onclick=async()=>{document.getElementById('detailsSheetBg').classList.add('show');document.getElementById('detailsBody').textContent='Loading…';const r=await api('/api/action',{action:'acc_check'});if(!r.ok||!r.details){document.getElementById('detailsBody').textContent=r.message||'Login first';return}const d=r.details;document.getElementById('detailsBody').innerHTML='<div class="car-card"><b>'+(d.name||'-')+'</b><div>ID '+(d.id||'-')+'</div><div>Money '+(d.money??'-')+' · Coins '+(d.coin??'-')+'</div><div>Total Cars '+d.cars+' cars</div></div>'+d.services.map(x=>'<div class="car-card"><b>'+x[0]+'</b><div style="color:var(--muted)">'+x[1]+'</div><div style="float:right;font-size:22px">'+(x[2]?'✅':'❌')+'</div></div>').join('')};
+document.getElementById('btnCloseDetails').onclick=document.getElementById('btnCloseDetails2').onclick=()=>document.getElementById('detailsSheetBg').classList.remove('show');
 document.getElementById('btnOpenCarIds').onclick=async()=>{document.getElementById('carSheetBg').classList.add('show');await loadCars()};
 document.getElementById('btnCloseCars').onclick=document.getElementById('btnCloseCars2').onclick=()=>document.getElementById('carSheetBg').classList.remove('show');
 document.getElementById('btnOpenDesign').onclick=async()=>{document.getElementById('designSheetBg').classList.add('show');await loadDesign()};

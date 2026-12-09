@@ -957,7 +957,21 @@ def api_action():
             from cpm1_clone import cpm1_fetch_cars_v2
             fr=cpm1_fetch_cars_v2(lr["auth"]); cars=fr.get("cars") or [] if fr.get("success") else []
             msg="✅ Account OK\nName: %s\nCars: %d\nMoney: %s\nCoins: %s"%(rec.get("Name") or "-",len(cars),rec.get("money","-"),rec.get("coin","-"))
-            return jsonify({"ok":True,"message":msg})
+            fl=rec.get("floats") or []; ints=rec.get("integers") or []
+            def fv(i): return len(fl)>i and float(fl[i] or 0)>=1
+            def iv(i): return len(ints)>i and int(ints[i] or 0)>=1
+            details={"name":rec.get("Name"),"id":rec.get("localID"),"money":rec.get("money"),"coin":rec.get("coin"),"cars":len(cars),"services":[
+             ["All Cars Unlocked","All standard and premium cars are unlocked",len(cars)>=210],
+             ["W16 Engine","W16 engine for all cars",fv(32)],["Unlimited Fuel","Fuel never runs out",fv(3)],
+             ["Disable Damage","Vehicles do not take damage",fv(34)],["Colored Smoke","Colored smoke from wheels",fv(33)],
+             ["All Horns","All premium horns",all(fv(i) for i in range(27,32))],
+             ["All Houses","All houses on the map",all(iv(i) for i in (8,110,111,112))],
+             ["Police Lights","Police lights for all cars",bool(rec.get("boughtPoliceLights"))],
+             ["Police Sirens","Police siren sounds",bool(rec.get("boughtPoliceSirens"))],
+             ["Animations","All animations unlocked",len(rec.get("animations") or [])>=301],
+             ["Wheels","All wheels unlocked",len(rec.get("favouriteWheels") or [])>=148],
+             ["All Levels","All levels completed",len(rec.get("LevelsDoneTime") or [])>=110]]}
+            return jsonify({"ok":True,"message":msg,"details":details})
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
