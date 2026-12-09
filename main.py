@@ -112,6 +112,8 @@ def init_db():
                 plan TEXT, status TEXT DEFAULT 'pending', created_at REAL,
                 decided_by INTEGER, granted_days INTEGER)"""
         )
+        c.execute("""CREATE TABLE IF NOT EXISTS promo_codes (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER DEFAULT 0, uses INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_by INTEGER, created_at REAL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS promo_redemptions (code TEXT, tg_id INTEGER, redeemed_at REAL, PRIMARY KEY(code,tg_id))""")
         c.execute(
             """CREATE TABLE IF NOT EXISTS clone_cooldown (
                 tg_id INTEGER PRIMARY KEY, last_clone REAL)"""
@@ -354,6 +356,23 @@ def notify_sub_request(rid,tg_id,username,plan):
     for aid in ADMIN_IDS:
         try: bot.send_message(aid,text,reply_markup=request_kb(rid),parse_mode="HTML")
         except Exception: pass
+
+
+_promo_states={}
+def create_promo(code,days,created_by,max_uses=0):
+    code=code.strip().upper()
+    with db() as c:
+        c.execute("INSERT INTO promo_codes (code,days,max_uses,uses,active,created_by,created_at) VALUES (?,?,?,0,1,?,?) ON CONFLICT(code) DO UPDATE SET days=excluded.days,max_uses=excluded.max_uses,active=1",(code,int(days),int(max_uses),created_by,time.time())); c.commit()
+    return code
+def redeem_promo(tg_id,code):
+    code=(code or "").strip().upper()
+    with db() as c:
+        r=c.execute("SELECT * FROM promo_codes WHERE code=? AND active=1",(code,)).fetchone()
+        if not r: return False,"Invalid promo code"
+        if r["max_uses"] and r["uses"]>=r["max_uses"]: return False,"Promo code used up"
+        if c.execute("SELECT 1 FROM promo_redemptions WHERE code=? AND tg_id=?",(code,tg_id)).fetchone(): return False,"Already redeemed"
+        c.execute("INSERT INTO promo_redemptions VALUES (?,?,?)",(code,tg_id,time.time())); c.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?",(code,)); c.commit(); days=int(r["days"])
+    upsert_user(tg_id); set_subscription_days(tg_id,days); return True,"✅ Promo redeemed: %d days free access"%days
 
 
 def clear_subscription(tg_id):
@@ -1322,6 +1341,7 @@ def webapp_kb(tg_id: int | None = None):
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
             types.InlineKeyboardButton("💎 Request Subscription", callback_data="sub_plans"),
+            types.InlineKeyboardButton("🎟️ Redeem Promo", callback_data="redeem_promo"),
         )
     return kb
 
@@ -1428,6 +1448,27 @@ if bot:
         bot.send_message(call.message.chat.id,"✅ Gave %d days to <code>%s</code>"%(days,row["tg_id"]),parse_mode="HTML")
         try: bot.send_message(row["tg_id"],"✅ Subscription approved: %d days"%days)
         except Exception: pass
+
+
+    @bot.callback_query_handler(func=lambda c: c.data=="redeem_promo")
+    def cb_redeem(call):
+        bot.answer_callback_query(call.id); _promo_states[call.from_user.id]=True
+        bot.send_message(call.message.chat.id,"🎟️ Send your promo code:")
+    @bot.message_handler(commands=["delpromo"])
+    def cmd_delpromo(message):
+        if not is_admin(message.from_user.id): return
+        parts=(message.text or "").split()
+        if len(parts)<2: bot.reply_to(message,"Usage: /delpromo CODE"); return
+        with db() as c: c.execute("UPDATE promo_codes SET active=0 WHERE code=?",(parts[1].upper(),)); c.commit()
+        bot.reply_to(message,"✅ Promo disabled")
+    @bot.message_handler(commands=["redeem"])
+    def cmd_redeem(message):
+        parts=(message.text or "").split()
+        if len(parts)<2: _promo_states[message.from_user.id]=True; bot.reply_to(message,"🎟️ Send your promo code:"); return
+        ok,msg=redeem_promo(message.from_user.id,parts[1]); bot.reply_to(message,msg)
+    @bot.message_handler(func=lambda m: bool(m.from_user and m.from_user.id in _promo_states and m.text and not m.text.startswith("/")))
+    def on_promo_input(message):
+        _promo_states.pop(message.from_user.id,None); ok,msg=redeem_promo(message.from_user.id,message.text); bot.reply_to(message,msg)
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("receipt_"))
     def cb_receipt(call):
@@ -1673,7 +1714,7 @@ if bot:
 
     def _ov_main_kb(uid: int):
         kb = types.InlineKeyboardMarkup(row_width=2)
-        kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"))
+        kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"),types.InlineKeyboardButton("🎟️ Promo Codes", callback_data="ov_promo"))
         kb.row(
             types.InlineKeyboardButton("➕ Grant Sub", callback_data="ov_grant_pick"),
             types.InlineKeyboardButton("➖ Revoke Sub", callback_data="ov_revoke_ask"),
@@ -1833,6 +1874,20 @@ if bot:
                 bot.send_message(chat_id,"#%d @%s (<code>%s</code>) requested <b>%s</b>"%(r["id"],r["username"] or "-",r["tg_id"],PLANS.get(r["plan"],{}).get("label",r["plan"])),reply_markup=request_kb(r["id"]),parse_mode="HTML")
             return
 
+
+        if data=="ov_promo":
+            kb=types.InlineKeyboardMarkup(row_width=2)
+            kb.row(types.InlineKeyboardButton("➕ Create Promo",callback_data="ov_promo_create"),types.InlineKeyboardButton("📋 List Promos",callback_data="ov_promo_list"))
+            kb.row(types.InlineKeyboardButton("🔙 Back",callback_data="ov_panel"))
+            _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>",kb); return
+        if data=="ov_promo_create":
+            _ov_states[uid]={"mode":"promo_code","msg_id":msg_id}
+            _send_or_edit_ov(chat_id,msg_id,"🎟️ Send promo code text (example FREE7):",_ov_cancel_kb()); return
+        if data=="ov_promo_list":
+            with db() as c: rows=c.execute("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 25").fetchall()
+            lines=["<code>%s</code> · %dd · uses %d%s"%(r["code"],r["days"],r["uses"],("/"+str(r["max_uses"])) if r["max_uses"] else "") for r in rows]
+            _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>\n"+("\n".join(lines) or "None"),_ov_main_kb(uid)); return
+
         if data == "ov_stats":
             now = time.time()
             with db() as c:
@@ -1972,6 +2027,17 @@ if bot:
             except Exception: pass
             return
 
+        if mode=="promo_code":
+            _ov_states[uid]={"mode":"promo_days","code":raw.strip().upper(),"msg_id":st_data.get("msg_id")}
+            bot.reply_to(message,"How many days for code %s? Send number:"%raw.strip().upper()); return
+        if mode=="promo_days":
+            if not raw.isdigit() or int(raw)<1: bot.reply_to(message,"Send days number"); return
+            _ov_states[uid]={"mode":"promo_limit","code":st_data["code"],"days":int(raw)}
+            bot.reply_to(message,"How many people can redeem it? Send limit number, or 0 for unlimited:"); return
+        if mode=="promo_limit":
+            if not raw.isdigit(): bot.reply_to(message,"Send limit number, or 0 unlimited"); return
+            code=create_promo(st_data["code"],st_data["days"],uid,max_uses=int(raw))
+            bot.reply_to(message,"✅ Promo created: <code>%s</code> = %d days · limit %s\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
         if mode == "broadcast":
             with db() as c:
                 rows = c.execute("SELECT tg_id FROM users").fetchall()
