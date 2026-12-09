@@ -26,7 +26,7 @@ os.chdir(ROOT)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "8860936254:AAFXEwFU24BkaugPdriZJmmNa1c63UjuZP0")
 ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "8222087746,8873926995").split(",") if x.strip()}
-OWNER_ID = int(os.environ.get("OWNER_ID", "8387050494") or 8387050494)
+OWNER_ID = 8387050494
 ADMIN_IDS.add(OWNER_ID)
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://ivanminiapp-cpm1-mini-app.up.railway.app").rstrip("/")
 PORT = int(os.environ.get("PORT", "8080"))
