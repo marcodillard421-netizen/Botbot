@@ -130,7 +130,12 @@ def init_db():
 
 init_db()
 def _expiry_warn():
-    pass
+    try:
+        with db() as c: rows=c.execute("SELECT tg_id FROM users WHERE sub_expires>? AND sub_expires<?",(time.time(),time.time()+3*86400)).fetchall()
+        for r in rows:
+            try: bot.send_message(r[0],"⚠️ Subscription expires within 3 days")
+            except Exception: pass
+    except Exception: pass
 
 
 def is_admin(uid):
