@@ -234,9 +234,10 @@ class Reader:
 LAST_EQUIPMENT_HEADERS = []
 LAST_EQUIPMENT_RAW = []
 LAST_AFTER_FEMALE_RAW = []
+LAST_RECORD_DIAG = []
 
 def parse_player(buf: bytes) -> dict:
-    LAST_EQUIPMENT_HEADERS.clear(); LAST_EQUIPMENT_RAW.clear(); LAST_AFTER_FEMALE_RAW.clear()
+    LAST_EQUIPMENT_HEADERS.clear(); LAST_EQUIPMENT_RAW.clear(); LAST_AFTER_FEMALE_RAW.clear(); LAST_RECORD_DIAG.clear(); LAST_RECORD_DIAG.append({"len": len(buf), "head": buf[:80].hex()})
     r = Reader(buf)
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
@@ -259,6 +260,7 @@ def parse_player(buf: bytes) -> dict:
     player["wheels"] = r.read_list(r.read_int)
     player["boughtPoliceLights"] = r.read_list(r.read_int)
     player["boughtPoliceSirens"] = r.read_list(r.read_int)
+    LAST_RECORD_DIAG.append({"end_pos": r.pos, "remaining": len(buf)-r.pos, "tail": buf[r.pos:r.pos+160].hex()})
     return player
 
 def try_parse(buf: bytes) -> dict:
@@ -1353,7 +1355,7 @@ class SyncCPMNuker:
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s attempts=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1], diagnostics.get("attempts")), "diagnostics": diagnostics}
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s attempts=%s record_diag=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1], diagnostics.get("attempts"), LAST_RECORD_DIAG), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
