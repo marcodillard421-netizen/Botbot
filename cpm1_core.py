@@ -218,12 +218,16 @@ class Reader:
         count = self.read_int()
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
-    def read_equipment(self):
+    def read_equipment(self, extra_byte=False):
         _start = self.pos
         header = self.read_byte()
         LAST_EQUIPMENT_HEADERS.append(header)
         if header == 0: return None
-        _eq = {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]} | {"Gender": self.read_int()}
+        _eq = {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]}
+        _n = self.read_int()
+        if extra_byte: self.read_byte()
+        _eq["SelectedEquipments"] = [self.read_int() for _ in range(max(0, min(_n, 100)))]
+        _eq["Gender"] = self.read_int()
         LAST_EQUIPMENT_RAW.append(self.buf[_start:self.pos][-90:].hex())
         return _eq
 
@@ -236,7 +240,7 @@ def parse_player(buf: bytes) -> dict:
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
     player["FriendsID"] = r.read_list(lambda: (r.read_byte(), {"id": r.read_string(), "Name": r.read_string(), "accountID": r.read_string()})[1])
-    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment()})
+    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment(extra_byte=True)})
     if r.read_byte() == 0: player["platesData"] = None
     else:
         def read_vinyl(): r.read_byte(); return {"vectors": r.read_list(lambda: {"x": r.read_float(), "y": r.read_float(), "z": r.read_float()}), "v": r.read_list(r.read_string), "floats": r.read_list(r.read_float), "text": r.read_string()}
@@ -385,7 +389,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=False); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=(fid == 42)); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -1264,8 +1268,14 @@ class SyncCPMNuker:
         }
         eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6,21)) + [100], "cap": list(range(3,64)), "face": [0,1,2,100], "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100], "hair": list(range(3,20)) + [100], "mask": list(range(3,9)) + [100], "pants": list(range(26)), "shoes": list(range(31)), "top": list(range(2,109)), "SelectedEquipments": [-1,10,19,41,100,4,20,9,22,21,74]}
         eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
-        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+        for _eq, _orig in ((eq_male, original_equipment.get("male")), (eq_female, original_equipment.get("female"))):
+            if isinstance(_orig, dict):
+                for _k in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
+                    _eq[_k] = sorted(set(_eq.get(_k) or []) | set(_orig.get(_k) or []))
+                _eq["SelectedEquipments"] = list(_orig.get("SelectedEquipments") or _eq.get("SelectedEquipments") or [])
+                _eq["Gender"] = _orig.get("Gender", _eq.get("Gender", 0))
+        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
+        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
         diagnostics["target_counts"] = {
             "male": _equipment_counts(data["personEquipmentsMale"]),
             "female": _equipment_counts(data["personEquipmentsFemale"]),
@@ -1303,8 +1313,8 @@ class SyncCPMNuker:
                 _after = self.get_record(uid, email) or {}
                 _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
                 data = deepcopy(_after)
-                data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
-                data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+                data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
+                data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
