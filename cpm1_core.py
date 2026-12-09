@@ -1058,7 +1058,7 @@ class SyncCPMNuker:
             "floats_nonzero": {i: v for i, v in enumerate(record.get("floats") or []) if v},
             "integers_len": len(record.get("integers") or []),
             "integers_nonzero": {i: v for i, v in enumerate(record.get("integers") or []) if v},
-            "flags_keys": sorted(str(k) for k in (record.get("flags") or {}).keys())[:50],
+            "flags_keys": sorted(str(k) for k in (record.get("flags") or {}).keys())[:50], "record_keys": sorted(record.keys())[:60], "name_present": bool(record.get("Name")), "money": record.get("money"), "localID_present": bool(record.get("localID")),
         }
         diagnostics["rating_field_count"] = len(fields)
         variants = [

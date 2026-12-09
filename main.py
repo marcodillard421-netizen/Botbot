@@ -562,17 +562,9 @@ def api_cpm_login():
         lr = nuker.login(email, password)
         if not lr.get("ok"):
             return jsonify({"ok": False, "error": lr.get("message", "login_failed")})
-        uid_key = abs(hash("web_%s" % tg_id)) % (10**9)
+        uid_key = int(__import__("hashlib").sha256(("web_%s" % tg_id).encode()).hexdigest()[:8],16) % (10**9)
         nuker.save_token(uid_key, lr["auth"], email, password, lr.get("refresh_token", ""), lr.get("firebase_uid", ""))
-        if not nuker.load(uid_key, force=True):
-            seed = nuker.seed_blank_profile(lr["auth"], lr.get("firebase_uid", ""), email)
-            nuker.save_token(uid_key, lr["auth"], email, password, lr.get("refresh_token", ""), lr.get("firebase_uid", ""))
-            if not nuker.load(uid_key, force=True) and seed.get("ok"):
-                nuker.set_record(uid_key, {
-                    "Name": "Player", "money": 25000, "coin": 0,
-                    "localID": seed.get("localID") or "00000001",
-                    "allData": '{"cars":[]}',
-                }, email)
+        nuker.load(uid_key, force=True)
         _cpm_sessions[tg_id] = {"email": email, "password": password, "auth": lr["auth"], "fuid": lr.get("firebase_uid", ""), "uid_key": uid_key}
         return jsonify({"ok": True, "email": email})
     except Exception as e:
@@ -614,7 +606,7 @@ def api_cpm_register():
                 fuid = lr3.get("firebase_uid") or fuid
                 lr = lr3
                 seed = nuker.seed_blank_profile(auth, fuid, email)
-        uid_key = abs(hash("web_%s" % tg_id)) % (10**9)
+        uid_key = int(__import__("hashlib").sha256(("web_%s" % tg_id).encode()).hexdigest()[:8],16) % (10**9)
         nuker.save_token(uid_key, auth, email, password, lr.get("refresh_token", ""), fuid)
         loaded = nuker.load(uid_key, force=True)
         if not loaded:
@@ -666,7 +658,7 @@ def api_cpm_session():
     profile = None
     try:
         from cpm1_core import nuker
-        uid_key = sess.get("uid_key") or abs(hash("web_%s" % tg_id)) % (10**9)
+        uid_key = sess.get("uid_key") or int(__import__("hashlib").sha256(("web_%s" % tg_id).encode()).hexdigest()[:8],16) % (10**9)
         nuker.save_token(uid_key, sess["auth"], sess["email"], sess["password"], "", sess.get("fuid", ""))
         nuker.load(uid_key, force=True)
         info = nuker.get_account_info(uid_key, force_refresh=True)
@@ -746,7 +738,7 @@ def api_action():
     value = body.get("value")
     try:
         from cpm1_core import nuker
-        uid = sess.get("uid_key") or abs(hash("web_%s" % tg_id)) % (10**9)
+        uid = sess.get("uid_key") or int(__import__("hashlib").sha256(("web_%s" % tg_id).encode()).hexdigest()[:8],16) % (10**9)
         nuker.save_token(uid, sess["auth"], sess["email"], sess["password"], "", sess.get("fuid", ""))
 
         if action == "acc_id":
