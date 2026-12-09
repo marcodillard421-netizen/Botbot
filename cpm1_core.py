@@ -1481,7 +1481,7 @@ class SyncCPMNuker:
             _ad_obj = json.loads(_ad) if isinstance(_ad, str) and _ad else _ad
         except Exception:
             _ad_obj = None
-        diagnostics["alldata_diag"] = {"type": type(_ad).__name__, "len": len(_ad) if isinstance(_ad, (str, dict, list)) else None, "keys": sorted(_ad_obj.keys())[:30] if isinstance(_ad_obj, dict) else None, "list_counts": {k: len(data.get(k) or []) for k in ("animations", "emojiPacks", "wheels", "boughtPoliceLights", "boughtPoliceSirens", "floats", "integers", "favouriteEmojis", "favouriteWheels")}}
+        diagnostics["alldata_diag"] = {"type": type(_ad).__name__, "len": len(_ad) if isinstance(_ad, (str, dict, list)) else None, "keys": sorted(_ad_obj.keys())[:30] if isinstance(_ad_obj, dict) else None, "list_counts": {k: len(data.get(k) or []) for k in ("animations", "emojiPacks", "wheels", "boughtPoliceLights", "boughtPoliceSirens", "floats", "integers", "favouriteEmojis", "favouriteWheels")}, "integers_nonzero": {i: v for i, v in enumerate(data.get("integers") or []) if v}, "floats_nonzero": {i: v for i, v in enumerate(data.get("floats") or []) if v}, "flags": data.get("flags")}
         load_probe = []
         for _ver in (4, 5, 6):
             _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
