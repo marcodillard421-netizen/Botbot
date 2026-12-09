@@ -986,6 +986,13 @@ def _bodykit_fields_match(current, expected):
         if _trim(want) != _trim(got):
             return False
     # Custom bodykit-editor deformations must come back identical.
+    for field in ("Vynils","WindowVinyls"):
+        exp=expected.get(field); cur=current.get(field)
+        def _vinyl_sig(v):
+            items=v.get("allVynils") if isinstance(v,dict) else v
+            if not isinstance(items,list): return None
+            return [(str(x.get("text","")),int(x.get("color") or 0),int(x.get("packedData") or 0)) if isinstance(x,dict) else str(x) for x in items]
+        if exp is not None and _vinyl_sig(exp)!=_vinyl_sig(cur): return False
     if expected.get("bodyKitMeshMods") is not None:
         def _norm(v):
             return json.dumps(v, sort_keys=True, default=str)
@@ -1221,7 +1228,7 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                     by_id[cid] = car
                 except Exception:
                     continue
-            v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=3, expected_cars=prepared)
+            v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=2, expected_cars=prepared)
             for recovery in range(2):
                 missing = set(v.get("missing") or []) | set(v.get("bodykit_mismatch") or [])
                 if not missing:
@@ -1235,7 +1242,7 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                     car = by_id.get(cid)
                     if car is not None:
                         cpm1_save_car_encrypted_v2(tgt_token, car, tgt_uid, retries=4, normalize=not preserve_bodykits)
-                v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=3, expected_cars=prepared)
+                v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=2, expected_cars=prepared)
             result["verified"] = v
             prep_failed = [f for f in result["failed"] if f.get("stage") == "PREPARE"]
             remaining = set(v.get("missing") or []) | set(v.get("bodykit_mismatch") or [])
@@ -1368,7 +1375,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                 seed_ok, seed_msg = nuker._send(lr["auth"], blank, lr["firebase_uid"])
                 task_diagnostics["seed_profile"] = {"ok": bool(seed_ok),
                                                     "message": _clone_diag_clean(seed_msg)}
-            time.sleep(0.6)
+            time.sleep(0.15)
     except Exception as exc:
         task_diagnostics["seed_profile"] = {"ok": False, "message": _clone_diag_clean(exc)}
         pass
@@ -1383,7 +1390,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
             pass
     if isinstance(cres, dict):
         cres_diag = cres.get("diagnostics") if isinstance(cres.get("diagnostics"), dict) else {}
-        cres_diag["account_create"] = task_diagnostics
+        cres_diag.pop("source",None); cres_diag.pop("prepared_summary",None); cres_diag["account_create"] = task_diagnostics
         cres["diagnostics"] = cres_diag
     if res_list is not None:
         res_list.append(cres)

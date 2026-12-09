@@ -134,7 +134,7 @@ GAME_HEADERS = {
     "X-Unity-Version": "2022.3.62f2",
 }
 http_session = requests.Session()
-adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=400, max_retries=3)
+adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=60, max_retries=3)
 http_session.mount("https://", adapter)
 
 USE_MONGO = False
