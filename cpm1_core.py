@@ -625,7 +625,7 @@ class SyncCPMNuker:
                 if k in value: return self._ok(value[k])
         return False
 
-    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None) -> Tuple[bool, str]:
+    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None, save_url: Optional[str] = None) -> Tuple[bool, str]:
         diag = {
             "version": DIAGNOSTIC_VERSION,
             "endpoint": "europe-west1/SavePlayerRecordsPartially8",
@@ -641,7 +641,7 @@ class SyncCPMNuker:
         try:
             payload = build_payload(record, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
             diag["encoded_payload_chars"] = len(payload)
-            res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
+            res = self._post(save_url or SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
             diag["response"] = _diag_response(res)
             if res and self._ok(res):
                 diag["accepted"] = True
@@ -667,7 +667,7 @@ class SyncCPMNuker:
             diag["exception"] = _diag_clean(e)
             return False, str(e)
 
-    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None) -> Dict[str, Any]:
+    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None, save_url: Optional[str] = None) -> Dict[str, Any]:
         save_diag = diagnostics if diagnostics is not None else []
         ok, msg, auth = self.get_auth(uid)
         if not ok:
@@ -679,7 +679,7 @@ class SyncCPMNuker:
         email = td.get("email", "") if td else ""
         original = self.get_record(uid, email) or None
         ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields,
-                               equipment_header=equipment_header, diagnostics=save_diag)
+                               equipment_header=equipment_header, diagnostics=save_diag, save_url=save_url)
         if ok2:
             self.set_record(uid, data, email)
             return {"ok": True, "message": "OK", "diagnostics": save_diag}
@@ -1277,6 +1277,22 @@ class SyncCPMNuker:
         # from each current wardrobe, find a Gender value the server accepts
         # on a no-op save, then merge working-range IDs slot by slot so one
         # invalid slot cannot block the rest.
+        save_probe = []
+        for _ver in (9, 10, 11):
+            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver
+            _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url=_url)
+            _entry = {"version": _ver, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 120)}
+            if _res.get("ok") and self.load(uid, force=True):
+                _after = self.get_record(uid, email) or {}
+                _counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
+                _entry["after_counts"] = _counts
+                save_probe.append(_entry)
+                if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
+                    diagnostics["save_probe"] = save_probe
+                    return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
+            else:
+                save_probe.append(_entry)
+        diagnostics["save_probe"] = save_probe
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
@@ -1444,7 +1460,7 @@ class SyncCPMNuker:
                         diagnostics["target_counts"]["female"]["total_items"],
                         diagnostics["conclusion"]),
                     "diagnostics": diagnostics}
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"))
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
