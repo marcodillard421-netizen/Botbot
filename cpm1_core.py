@@ -1152,9 +1152,8 @@ class SyncCPMNuker:
             for _k in build_aes_keys(fuid):
                 _e=base64.b64encode(AES.new(_k[:16],AES.MODE_CBC,b"\x00"*16).encrypt(pad(_c,16))).decode()
                 variants.append(("aes_RatingData_realistic",{"data":{"data":_e,"deviceId":fuid[:8]}}))
-        variants.append(("probe_SetUserRating7",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7"))
-        variants.append(("probe_SetUserRating9",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating9"))
-        variants.append(("probe_SetUserRating8",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating8"))
+        for _rv in (8, 9, 10, 11):
+            variants.insert(0, ("probe_SetUserRating%d" % _rv, {"data": json.dumps({"RatingData": fields, "callback": fields})}, "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating%d" % _rv))
         rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
         rank_url = rank_urls[0]
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
@@ -1332,6 +1331,25 @@ class SyncCPMNuker:
                         _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
                         diagnostics["attempts"].append({"kind": "slot_%s_%s" % (_label, _slot), "ok": bool(_r.get("ok")), "count": _full_counts[_label].get(_slot)})
                         data = deepcopy(_after)
+        _orig_mapping = list(FIELD_MAPPING)
+        for _fid in list(range(17, 71)):
+            if _fid in (18, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52):
+                continue
+            FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key != "personEquipmentsMale"] + [(_fid, "personEquipmentsMale")]
+            _rec = deepcopy(data)
+            _cur = deepcopy(_rec.get("personEquipmentsMale") or {})
+            _cur["hair"] = sorted(set(_cur.get("hair") or []) | set(eq_male.get("hair") or []))
+            _rec["personEquipmentsMale"] = self._normalize_equipment(_cur, _cur.get("Gender", 0))
+            _r = self._save(uid, _rec, force_fields={"personEquipmentsMale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            if self.load(uid, force=True):
+                _after = self.get_record(uid, email) or {}
+                _hc = _equipment_counts(_after.get("personEquipmentsMale")).get("hair")
+                diagnostics["attempts"].append({"kind": "field_%d" % _fid, "ok": bool(_r.get("ok")), "hair": _hc})
+                if _hc and _hc > 9:
+                    _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
+                    data = deepcopy(_after)
+                    break
+        FIELD_MAPPING[:] = _orig_mapping
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
