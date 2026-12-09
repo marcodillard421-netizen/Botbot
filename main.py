@@ -454,6 +454,7 @@ _cpm_sessions = {}
 _pending_receipt = {}
 
 _jobs = {}
+_cancelled_jobs=set()
 _job_lock = threading.Lock()
 _JOBS_DIR = Path(os.environ.get("JOBS_DIR") or (Path(__file__).resolve().parent / "jobs_data"))
 try:
@@ -1269,6 +1270,7 @@ def api_bulk_clone():
 
     def work():
         def on_progress(i, total, msg, pct=None):
+            if jid in _cancelled_jobs: raise RuntimeError("Cancelled by admin")
             if pct is None:
                 pct = int(100 * int(i) / max(1, int(total)))
             job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=min(20, count))
@@ -1305,6 +1307,11 @@ def api_bulk_clone():
 
     set_last_clone(tg_id)
     start_job("bulk_clone", work, job_id=jid)
+    if bot:
+        load_admins(); kb=types.InlineKeyboardMarkup(); kb.add(types.InlineKeyboardButton("🛑 Cancel Bulk Clone",callback_data="canceljob_%s"%jid))
+        for aid in ADMIN_IDS:
+            try: bot.send_message(aid,"🚀 Bulk clone started\nUser ID: <code>%s</code>\nCount: %d\nSource: %s"%(tg_id,count,src_email),reply_markup=kb,parse_mode="HTML")
+            except Exception: pass
     _send_tg(tg_id, "⏳ Bulk clone (%d) running on server.\nYou can close the Mini App — file will still be sent here when done." % count)
     return jsonify({"ok": True, "job_id": jid, "message": "Bulk clone started", "count": count})
 
@@ -1527,6 +1534,15 @@ if bot:
     @bot.message_handler(func=lambda m: bool(m.from_user and m.from_user.id in _promo_states and m.text and not m.text.startswith("/")))
     def on_promo_input(message):
         _promo_states.pop(message.from_user.id,None); ok,msg=redeem_promo(message.from_user.id,message.text,message.from_user.username or ""); bot.reply_to(message,msg)
+
+
+    @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("canceljob_"))
+    def cb_canceljob(call):
+        if not is_admin(call.from_user.id):
+            bot.answer_callback_query(call.id,"Admin only",show_alert=True); return
+        jid=call.data[len("canceljob_"):]; _cancelled_jobs.add(jid); job_set(jid,status="cancelled",message="Cancelled by admin")
+        bot.answer_callback_query(call.id,"Cancelling")
+        bot.send_message(call.message.chat.id,"🛑 Bulk clone cancel requested")
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("receipt_"))
     def cb_receipt(call):
