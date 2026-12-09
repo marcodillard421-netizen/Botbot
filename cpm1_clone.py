@@ -1680,6 +1680,8 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                     _trial_rec = _dc(_rec)
                     if isinstance(_trial_rec.get(_field), dict):
                         _trial_rec[_field]["Gender"] = _gender
+                    if isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
                     if _selected_label == "selected_none" and isinstance(_trial_rec.get(_field), dict):
                         _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
                     for _with_all_data in (False, True):

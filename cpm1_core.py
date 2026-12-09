@@ -1110,6 +1110,11 @@ class SyncCPMNuker:
                 ("encrypted_RatingData_device", {
                     "data": {"data": _encrypted, "deviceId": fuid[:8]}}),
             ])
+        if local_id:
+            _rj=json.dumps({"RatingData": fields}).encode("utf-8")
+            _comp=brotli.compress(_rj) if HAS_BROTLI else zlib.compress(_rj)
+            _enc=base64.b64encode(xor_bytes(_comp, make_xor_key(local_id))).decode("ascii")
+            variants.extend([("encrypted_RatingData_localID", {"data": _enc}), ("encrypted_RatingData_localID_device", {"data": {"data": _enc, "deviceId": local_id[:8]}})])
         variants.extend([
             ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
             ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
@@ -1255,6 +1260,7 @@ class SyncCPMNuker:
                 base = self._normalize_equipment(original, original.get("Gender", gender))
                 for _slot in slots:
                     base[_slot] = sorted(set(base.get(_slot) or []) & set(target.get(_slot) or []))
+                base["SelectedEquipments"] = [-1] * 11
             else:
                 base = {slot: [] for slot in slots}
                 base["SelectedEquipments"] = [-1] * 11
