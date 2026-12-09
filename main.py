@@ -107,6 +107,12 @@ def init_db():
                 key TEXT PRIMARY KEY, value TEXT)"""
         )
         c.execute(
+            """CREATE TABLE IF NOT EXISTS sub_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER, username TEXT,
+                plan TEXT, status TEXT DEFAULT 'pending', created_at REAL,
+                decided_by INTEGER, granted_days INTEGER)"""
+        )
+        c.execute(
             """CREATE TABLE IF NOT EXISTS clone_cooldown (
                 tg_id INTEGER PRIMARY KEY, last_clone REAL)"""
         )
@@ -313,6 +319,41 @@ def set_subscription(tg_id, plan_key):
             )
         c.commit()
     return True
+
+
+def set_subscription_days(tg_id, days):
+    days=max(1,int(days)); expires=time.time()+days*86400
+    label="lifetime" if days>=36500 else "%dday"%days
+    with db() as c:
+        c.execute("UPDATE users SET sub_plan=?, sub_expires=? WHERE tg_id=?",(label,expires,tg_id))
+        if c.total_changes==0:
+            c.execute("INSERT INTO users (tg_id,username,sub_plan,sub_expires,joined_at,last_seen) VALUES (?,?,?,?,?,?)",(tg_id,"",label,expires,time.time(),time.time()))
+        c.commit()
+    return expires
+
+def create_sub_request(tg_id,username,plan):
+    with db() as c:
+        row=c.execute("SELECT id FROM sub_requests WHERE tg_id=? AND status='pending' ORDER BY id DESC LIMIT 1",(tg_id,)).fetchone()
+        if row: return int(row["id"]),False
+        cur=c.execute("INSERT INTO sub_requests (tg_id,username,plan,status,created_at) VALUES (?,?,?,'pending',?)",(tg_id,username or "",plan,time.time())); c.commit(); return int(cur.lastrowid),True
+
+def pending_sub_requests():
+    with db() as c: rows=c.execute("SELECT * FROM sub_requests WHERE status='pending' ORDER BY id DESC LIMIT 25").fetchall()
+    return [dict(r) for r in rows]
+
+def request_kb(rid):
+    kb=types.InlineKeyboardMarkup(row_width=3)
+    kb.row(*[types.InlineKeyboardButton("%dd"%d,callback_data="subreq_%d_%d"%(rid,d)) for d in (1,3,10)])
+    kb.row(*[types.InlineKeyboardButton("%dd"%d,callback_data="subreq_%d_%d"%(rid,d)) for d in (30,90,365)])
+    kb.row(types.InlineKeyboardButton("Lifetime",callback_data="subreq_%d_36500"%rid),types.InlineKeyboardButton("Custom days",callback_data="subreq_%d_custom"%rid),types.InlineKeyboardButton("Deny",callback_data="subreq_%d_deny"%rid))
+    return kb
+
+def notify_sub_request(rid,tg_id,username,plan):
+    if not bot: return
+    load_admins(); text="📩 <b>Subscription request #%d</b>\nUser: @%s (<code>%s</code>)\nRequested: <b>%s</b>\nPick days to give:"%(rid,username or "-",tg_id,PLANS.get(plan,{}).get("label",plan))
+    for aid in ADMIN_IDS:
+        try: bot.send_message(aid,text,reply_markup=request_kb(rid),parse_mode="HTML")
+        except Exception: pass
 
 
 def clear_subscription(tg_id):
@@ -1118,12 +1159,9 @@ def api_select_plan():
     if plan not in PLANS:
         return jsonify({"ok": False, "error": "Invalid plan"})
     p = PLANS[plan]
-    return jsonify({
-        "ok": False,
-        "error": "payments_disabled",
-        "message": "Payments are off. Send your Telegram ID (%s) to admin for %s." % (tg_id, p["label"]),
-        "plan": plan,
-    })
+    rid,created=create_sub_request(tg_id,"",plan)
+    if created: notify_sub_request(rid,tg_id,"",plan)
+    return jsonify({"ok": True,"message": "Request sent to overseer for %s."%p["label"],"plan":plan,"request_id":rid})
 
 
 @flask_app.route("/api/clone", methods=["POST"])
@@ -1283,6 +1321,7 @@ def webapp_kb(tg_id: int | None = None):
     else:
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
+            types.InlineKeyboardButton("💎 Request Subscription", callback_data="sub_plans"),
         )
     return kb
 
@@ -1291,7 +1330,7 @@ def plans_kb():
     kb = types.InlineKeyboardMarkup()
     for key, p in PLANS.items():
         kb.add(types.InlineKeyboardButton(
-            "%s (Admin ID Add)" % p["label"],
+            "Request %s" % p["label"],
             callback_data="plan_%s" % key,
         ))
     kb.add(types.InlineKeyboardButton("Back", callback_data="back_start"))
@@ -1346,11 +1385,9 @@ if bot:
         bot.answer_callback_query(call.id)
         if not plan:
             return
-        text = (
-            "<b>Plan: %s</b>\n\n"
-            "Payments & Stars are currently disabled.\n"
-            "Send your Telegram ID (<code>%s</code>) to admin to be added manually."
-        ) % (plan["label"], call.from_user.id)
+        rid,created=create_sub_request(call.from_user.id,call.from_user.username or "",key)
+        if created: notify_sub_request(rid,call.from_user.id,call.from_user.username or "",key)
+        text = "<b>Request sent: %s</b>\n\nOverseer will pick your days." % plan["label"]
         try:
             bot.edit_message_text(
                 text,
@@ -1361,6 +1398,36 @@ if bot:
             )
         except Exception:
             bot.send_message(call.message.chat.id, text, reply_markup=plan_receipt_kb(key), parse_mode="HTML")
+
+
+    @bot.callback_query_handler(func=lambda c: c.data=="sub_plans")
+    def cb_sub_plans(call):
+        bot.answer_callback_query(call.id)
+        bot.send_message(call.message.chat.id,"<b>Request subscription</b>\nPick a plan:",reply_markup=plans_kb(),parse_mode="HTML")
+
+    @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("subreq_"))
+    def cb_subreq(call):
+        if not is_admin(call.from_user.id):
+            bot.answer_callback_query(call.id,"Admin only",show_alert=True); return
+        parts=call.data.split("_"); rid=int(parts[1]); action=parts[2]
+        with db() as c: row=c.execute("SELECT * FROM sub_requests WHERE id=?",(rid,)).fetchone()
+        if not row or row["status"]!="pending":
+            bot.answer_callback_query(call.id,"Already handled",show_alert=True); return
+        if action=="custom":
+            _ov_states[call.from_user.id]={"mode":"subreq_custom","rid":rid,"msg_id":call.message.message_id}
+            bot.answer_callback_query(call.id); bot.send_message(call.message.chat.id,"Send amount of days to give:"); return
+        bot.answer_callback_query(call.id)
+        if action=="deny":
+            with db() as c: c.execute("UPDATE sub_requests SET status='denied',decided_by=? WHERE id=?",(call.from_user.id,rid)); c.commit()
+            bot.send_message(call.message.chat.id,"❌ Request #%d denied"%rid)
+            try: bot.send_message(row["tg_id"],"❌ Subscription request denied.")
+            except Exception: pass
+            return
+        days=int(action); upsert_user(row["tg_id"]); set_subscription_days(row["tg_id"],days)
+        with db() as c: c.execute("UPDATE sub_requests SET status='approved',decided_by=?,granted_days=? WHERE id=?",(call.from_user.id,days,rid)); c.commit()
+        bot.send_message(call.message.chat.id,"✅ Gave %d days to <code>%s</code>"%(days,row["tg_id"]),parse_mode="HTML")
+        try: bot.send_message(row["tg_id"],"✅ Subscription approved: %d days"%days)
+        except Exception: pass
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("receipt_"))
     def cb_receipt(call):
@@ -1606,6 +1673,7 @@ if bot:
 
     def _ov_main_kb(uid: int):
         kb = types.InlineKeyboardMarkup(row_width=2)
+        kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"))
         kb.row(
             types.InlineKeyboardButton("➕ Grant Sub", callback_data="ov_grant_pick"),
             types.InlineKeyboardButton("➖ Revoke Sub", callback_data="ov_revoke_ask"),
@@ -1755,6 +1823,16 @@ if bot:
             _send_or_edit_ov(chat_id, msg_id, _ov_dashboard_text(uid), _ov_main_kb(uid))
             return
 
+
+        if data=="ov_subreqs":
+            reqs=pending_sub_requests()
+            if not reqs:
+                _send_or_edit_ov(chat_id,msg_id,"📩 <b>SUB REQUESTS</b>\nNone pending.",_ov_main_kb(uid)); return
+            _send_or_edit_ov(chat_id,msg_id,"📩 <b>SUB REQUESTS</b>\nPick days for each:",_ov_main_kb(uid))
+            for r in reqs:
+                bot.send_message(chat_id,"#%d @%s (<code>%s</code>) requested <b>%s</b>"%(r["id"],r["username"] or "-",r["tg_id"],PLANS.get(r["plan"],{}).get("label",r["plan"])),reply_markup=request_kb(r["id"]),parse_mode="HTML")
+            return
+
         if data == "ov_stats":
             now = time.time()
             with db() as c:
@@ -1881,6 +1959,18 @@ if bot:
         mode = st_data.get("mode")
         raw = (message.text or "").strip()
         chat_id = message.chat.id
+        if mode=="subreq_custom":
+            if not raw.isdigit() or int(raw)<1:
+                bot.reply_to(message,"Send a number of days, like 14"); return
+            rid=st_data["rid"]; days=int(raw)
+            with db() as c: row=c.execute("SELECT * FROM sub_requests WHERE id=? AND status='pending'",(rid,)).fetchone()
+            if not row: bot.reply_to(message,"Already handled"); return
+            upsert_user(row["tg_id"]); set_subscription_days(row["tg_id"],days)
+            with db() as c: c.execute("UPDATE sub_requests SET status='approved',decided_by=?,granted_days=? WHERE id=?",(uid,days,rid)); c.commit()
+            bot.reply_to(message,"✅ Gave %d days"%days)
+            try: bot.send_message(row["tg_id"],"✅ Subscription approved: %d days"%days)
+            except Exception: pass
+            return
 
         if mode == "broadcast":
             with db() as c:
