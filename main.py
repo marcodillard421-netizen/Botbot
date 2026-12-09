@@ -1300,6 +1300,7 @@ def api_bulk_clone():
     jid = _new_job_id()
 
     def work():
+        started=time.time()
         def on_progress(i, total, msg, pct=None):
             pass # stop handled between accounts, ready accounts still sent
             if pct is None:
