@@ -106,13 +106,7 @@ def db():
     return c
 
 
-def init_db()
-def _expiry_warn():
-    try:
-        with db() as c: rows=c.execute("SELECT tg_id,sub_expires FROM users WHERE sub_expires>? AND sub_expires<?",(time.time(),time.time()+3*86400)).fetchall()
-        for r in rows:
-            try: bot.send_message(r[0],"⚠️ Subscription expires soon")
-            except Exception: pass
+def init_db():
     except Exception: pass:
     with db() as c:
         c.execute(
