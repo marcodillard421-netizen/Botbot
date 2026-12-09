@@ -652,8 +652,15 @@ def api_cpm_logout():
 
 @flask_app.route("/api/cpm_session")
 def api_cpm_session():
-    tg_id = request.args.get("tg_id", type=int)
-    if not tg_id or tg_id not in _cpm_sessions:
+    # Session lookup must be tied to Telegram-signed initData, not a guessable tg_id.
+    user = validate_init_data(request.args.get("initData", ""))
+    if not isinstance(user, dict) or user.get("id") is None:
+        return jsonify({"ok": False, "error": "telegram_auth_required"}), 401
+    try:
+        tg_id = int(user["id"])
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "telegram_auth_required"}), 401
+    if tg_id not in _cpm_sessions:
         return jsonify({"ok": False})
     sess = _cpm_sessions[tg_id]
     profile = None
