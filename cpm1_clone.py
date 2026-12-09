@@ -55,7 +55,7 @@ CPM_FIELD_NAMES = {
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
     # Tentative decode-only candidate; clone preflight blocks saving when present
     # until the game's actual field number and binary encoding are verified.
-    14: 'bodyKitMeshMods',
+    14: 'bodyKitMeshMods', 15: 'installedTrims',
 }
 
 DIAGNOSTIC_VERSION = "diag-v1"
@@ -491,7 +491,7 @@ def cpm1_prepare_car(stock_car, cpm_id, preserve_bodykits=True):
     _preserve_fields = (
         "typeToInstall", "BoughtParts", "fsoData", "installedPoliceLights",
         "vectors", "floats", "gears", "Vynils", "WindowVinyls",
-        "bodyKitMeshMods", "flagID", "dataVersion",
+        "bodyKitMeshMods", "installedTrims", "flagID", "dataVersion",
     )
     snapshot = {
         field: json.loads(json.dumps(car_copy[field]))
@@ -623,7 +623,7 @@ def cpm1_sanitize_car_for_encoding(car):
                 x, y, z = _car_vector_xyz(vec)
                 out.append({'x': x, 'y': y, 'z': z})
             clean[key] = out
-        elif key in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights'):
+        elif key in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights', 'installedTrims'):
             arr = _car_value_as_list(value)
             out = []
             for v in arr:
@@ -739,7 +739,7 @@ def cpm1_encode_field_value_binary(name, value):
             except: f = 0.0
             buf += struct.pack("<f", f)
         return buf
-    if name in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights'):
+    if name in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights', 'installedTrims'):
         if not isinstance(value, list): value = []
         buf = struct.pack("<i", len(value))
         for v in value:
@@ -1667,9 +1667,9 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                 if _field not in _equipment:
                     continue
                 _accepted = False
-                _gender_candidates = [0, 1, 2] if _label == "male" else [0, 1]
+                _gender_candidates = [0]
                 for _gender in _gender_candidates:
-                 for _selected_label in ("source_selected", "selected_none"):
+                 for _selected_label in ("source_selected",):
                     _trial_rec = _dc(_rec)
                     if isinstance(_trial_rec.get(_field), dict):
                         _trial_rec[_field]["Gender"] = _gender

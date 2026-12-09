@@ -928,7 +928,7 @@ class SyncCPMNuker:
         td = self.get_token_data(uid); email = td.get("email") if td else None
         ids = list(range(301)); attempts = []; best = 0
         combos = [("animations_with_allData", True), ("animations_without_allData", False),
-                  ("animations_emojiPacks_with_allData", True)]
+                  ("animations_emojiPacks_with_allData", True), ("favouriteEmojis_with_allData", True)]
         for kind, with_all in combos:
             self.load(uid, force=True)
             data = deepcopy(self.get_record(uid, email) or {})
@@ -937,12 +937,15 @@ class SyncCPMNuker:
             if "emojiPacks" in kind:
                 data["emojiPacks"] = sorted(set(data.get("emojiPacks") or []) | set(ids))
                 force_fields.add("emojiPacks")
+            if "favouriteEmojis" in kind:
+                data["favouriteEmojis"] = sorted(set(data.get("favouriteEmojis") or []) | set(ids))
+                force_fields.add("favouriteEmojis")
             if with_all and isinstance(data.get("allData"), str) and data.get("allData"):
                 force_fields.add("allData")
             result = self._save(uid, data, force_fields=force_fields)
             reload_ok = bool(self.load(uid, force=True))
             after = self.get_record(uid, email) or {}
-            persisted = len(set(after.get("animations") or []) & set(ids))
+            persisted = max(len(set(after.get("animations") or []) & set(ids)), len(set(after.get("favouriteEmojis") or []) & set(ids)))
             best = max(best, persisted)
             attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
                              "reload_ok": reload_ok, "persisted": persisted,
@@ -1241,6 +1244,8 @@ class SyncCPMNuker:
             original = original_equipment.get(label)
             if isinstance(original, dict):
                 base = self._normalize_equipment(original, original.get("Gender", gender))
+                for _slot in slots:
+                    base[_slot] = sorted(set(base.get(_slot) or []) & set(target.get(_slot) or []))
             else:
                 base = {slot: [] for slot in slots}
                 base["SelectedEquipments"] = [-1] * 11

@@ -135,7 +135,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",syste
       <div class="prog-bar-bg"><div class="prog-bar" id="jobBar"></div></div>
       <div class="prog-stats">
         <div class="prog-stat"><span>Ready</span><b id="jobReady">0 / 0</b></div>
-        <div class="prog-stat"><span>Workers</span><b id="jobWorkers">20</b></div>
+        <div class="prog-stat"><span>Workers</span><b id="jobWorkers">-</b></div>
         <div class="prog-stat"><span>Status</span><b id="jobStatus">Waiting</b></div>
         <div class="prog-stat"><span>Elapsed</span><b id="jobElapsed">0s</b></div>
       </div>
@@ -539,7 +539,7 @@ function pollJob(jobId, requestedCount){
       parts.push(elapsed + 's');
       metaEl.textContent = parts.join(' · ');
       document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
-      document.getElementById('jobWorkers').textContent=String(r.workers||20);
+      document.getElementById('jobWorkers').textContent=String(r.workers||document.getElementById('bulkCount').value||'-');
       document.getElementById('jobStatus').textContent=r.status||'running';
       document.getElementById('jobElapsed').textContent=elapsed+'s';
       if (r.status === 'done' || r.status === 'error') {
