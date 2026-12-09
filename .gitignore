@@ -1,0 +1,17 @@
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime databases (may contain account credentials/tokens)
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime job files and Python artifacts
+jobs_data/
+__pycache__/
+*.py[cod]
+*.log
