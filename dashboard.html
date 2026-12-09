@@ -39,6 +39,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",syste
 .ico svg{width:19px;height:19px;stroke:#111114;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .locked #menu,.locked .clone-card{opacity:.45;pointer-events:none}
 .clone-card{border-radius:26px;padding:20px;margin-bottom:16px}
+.bulk-sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);z-index:50;display:none;align-items:flex-end;justify-content:center;padding:12px}
+.bulk-sheet-bg.show{display:flex}
+.bulk-sheet{background:#fff;border-radius:28px;padding:22px;width:100%;max-width:460px;max-height:92vh;overflow:auto;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+.bulk-sheet::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;background:var(--rainbow);background-size:300% 300%;animation:rbShift 8s linear infinite;-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.sheet-x{position:absolute;top:14px;right:16px;border:0;background:#f2f2f4;width:34px;height:34px;border-radius:50%;font-size:18px;cursor:pointer}
+.prog-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.prog-stat{background:#f2f2f4;border-radius:16px;padding:11px 13px;display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--muted)}
+.prog-stat b{color:var(--text)}
 .clone-title{font-size:1.28rem;font-weight:850;letter-spacing:-.025em;margin-bottom:6px;color:var(--text)}
 .clone-sub{color:var(--muted);font-size:.9rem;line-height:1.4;margin-bottom:16px}
 .c-label{font-size:.82rem;font-weight:700;margin:12px 2px 7px;color:#2c2c2e}
@@ -98,7 +106,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",syste
     </div>
   </div>
 
-  <div class="clone-card rb-border" id="cloneBox">
+  <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
+  <div class="bulk-sheet-bg" id="bulkSheetBg"><div class="bulk-sheet" id="cloneBox">
+    <button type="button" class="sheet-x" id="btnCloseBulk">×</button>
     <div class="clone-title">Bulk Clone Accounts</div>
     <div class="clone-sub">Create new accounts automatically and clone your profile + cars into all of them.</div>
     <div class="c-label">Source account</div>
@@ -123,8 +133,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",syste
       </div>
       <div class="prog-meta" id="jobMeta"></div>
       <div class="prog-bar-bg"><div class="prog-bar" id="jobBar"></div></div>
+      <div class="prog-stats">
+        <div class="prog-stat"><span>Ready</span><b id="jobReady">0 / 0</b></div>
+        <div class="prog-stat"><span>Workers</span><b id="jobWorkers">20</b></div>
+        <div class="prog-stat"><span>Status</span><b id="jobStatus">Waiting</b></div>
+        <div class="prog-stat"><span>Elapsed</span><b id="jobElapsed">0s</b></div>
+      </div>
     </div>
-  </div>
+  </div></div>
 
   <div class="lock" id="lock">No subscription — contact admin to be added by Telegram ID.</div>
   <div id="menu">
@@ -522,6 +538,10 @@ function pollJob(jobId, requestedCount){
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
       metaEl.textContent = parts.join(' · ');
+      document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
+      document.getElementById('jobWorkers').textContent=String(r.workers||20);
+      document.getElementById('jobStatus').textContent=r.status||'running';
+      document.getElementById('jobElapsed').textContent=elapsed+'s';
       if (r.status === 'done' || r.status === 'error') {
         clearInterval(_jobPollTimer);
         _jobPollTimer = null;
@@ -530,9 +550,12 @@ function pollJob(jobId, requestedCount){
     } catch(e){}
   };
   tick();
-  _jobPollTimer = setInterval(tick, 1800);
+  _jobPollTimer = setInterval(tick, 800);
 }
 
+document.getElementById('btnOpenBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.add('show');
+document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
+document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});
 document.getElementById('btnCloneOne').onclick = async () => {
   if(!SUB.active){ toast('Subscription required'); return; }
   const src_email = document.getElementById('srcEmail').value.trim();

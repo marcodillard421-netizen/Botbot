@@ -1212,7 +1212,7 @@ def api_bulk_clone():
 
         try:
             from cpm1_clone import web_bulk_clone
-            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=min(lim, 12), max_limit=lim)
+            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=20, max_limit=lim)
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})

@@ -15,7 +15,7 @@ import time
 
 # Parallel cloning
 CLONE_WORKERS = 20          # bulk account workers
-CAR_CLONE_WORKERS = 10      # maximum parallel car saves per account
+CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300

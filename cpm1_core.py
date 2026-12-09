@@ -926,8 +926,47 @@ class SyncCPMNuker:
         return self._unlock_id_list(uid, "Animations", "animations", range(301))
 
     def unlock_wheels(self, uid: int) -> Dict[str, Any]:
-        return self._unlock_id_list(uid, "Wheels", "wheels", range(73, 221),
-                                    extra_mods={"integers": [0, 1, 2, 3, 4, 5, 110, 111, 112]})
+        """Wheels field 48 is stripped on reload; probe field/range combos."""
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        td = self.get_token_data(uid); email = td.get("email") if td else None
+        attempts = []
+        combos = [
+            ("wheels+favouriteWheels_73_220", ["wheels", "favouriteWheels"], list(range(73, 221))),
+            ("favouriteWheels_73_220", ["favouriteWheels"], list(range(73, 221))),
+            ("wheels+favouriteWheels_0_147", ["wheels", "favouriteWheels"], list(range(148))),
+            ("wheels_0_220", ["wheels"], list(range(221))),
+        ]
+        best = 0
+        for kind, fields, ids in combos:
+            self.load(uid, force=True)
+            data = deepcopy(self.get_record(uid, email) or {})
+            for field in fields:
+                data[field] = sorted(set(data.get(field) or []) | set(ids))
+            integers = list(data.get("integers") or [])
+            while len(integers) < 113: integers.append(0)
+            for idx in [0,1,2,3,4,5,110,111,112]: integers[idx] = 1
+            data["integers"] = integers
+            force_fields = set(fields) | {"integers"}
+            if isinstance(data.get("allData"), str) and data.get("allData"):
+                force_fields.add("allData")
+            result = self._save(uid, data, force_fields=force_fields)
+            reload_ok = bool(self.load(uid, force=True))
+            after = self.get_record(uid, email) or {}
+            counts = {f: len(set(after.get(f) or []) & set(ids)) for f in fields}
+            best = max(best, max(counts.values()) if counts else 0)
+            attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
+                             "reload_ok": reload_ok, "persisted": counts})
+            if best >= len(ids):
+                break
+        verified = best >= 148
+        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Wheels",
+                       "verified": verified, "attempts": attempts,
+                       "checks": {"wheels": {"expected_count": 148, "actual_count": best}}}
+        return {"ok": verified,
+                "message": "Wheels %s | DIAG Wheels: verified=%s persisted=%d/148 attempts=%s" % (
+                    "unlocked" if verified else "not fully persisted", verified, best, attempts),
+                "diagnostics": diagnostics}
 
     def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)], "Houses")
     def complete_all_levels(self, uid: int) -> Dict[str, Any]:
@@ -1005,6 +1044,10 @@ class SyncCPMNuker:
                 "data": json.dumps({"RatingData": fields})})}),
             ("json_RatingData_string_values", {"data": json.dumps({"RatingData": {
                 key: str(value) for key, value in fields.items()}})}),
+            ("json_RatingData_with_localID", {"data": json.dumps({
+                "RatingData": fields, "localID": local_id})}),
+            ("json_RatingData_with_uid", {"data": json.dumps({
+                "RatingData": fields, "uid": fuid})}),
         ]
         if fuid:
             variants.extend([
@@ -1252,6 +1295,19 @@ class SyncCPMNuker:
                             accepted_hair.append(hair_id)
                         else:
                             rejected_hair.append(hair_id)
+                    if not accepted_hair:
+                        for hair_id in range(31):
+                            trial = deepcopy(base)
+                            trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
+                            selected = list(trial.get("SelectedEquipments") or [])
+                            while len(selected) < 11: selected.append(0)
+                            selected[0] = hair_id
+                            trial["SelectedEquipments"] = selected
+                            record = deepcopy(data)
+                            record[field] = self._normalize_equipment(trial, accepted_gender)
+                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13)
+                            if res.get("ok"):
+                                base = record[field]; accepted_hair.append(hair_id); break
                     diagnostics.setdefault("hair_results", {})[label] = {
                         "accepted_ids": accepted_hair,
                         "rejected_ids": rejected_hair,
