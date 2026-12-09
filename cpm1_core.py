@@ -1444,7 +1444,7 @@ class SyncCPMNuker:
                         diagnostics["target_counts"]["female"]["total_items"],
                         diagnostics["conclusion"]),
                     "diagnostics": diagnostics}
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"))
+        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"))
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
