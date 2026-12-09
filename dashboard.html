@@ -288,7 +288,7 @@ async function pollJob(jobId){
   let last=null;
   for(let i=0;i<1200;i++){
     try{
-      const r=await fetch('/api/job/'+encodeURIComponent(jobId)+'?_='+Date.now(), {cache:'no-store'});
+      const _b=location.pathname.includes('/hosted/')?location.pathname.split('/app-')[0]+'/':''; const r=await fetch(_b+'api/job/'+encodeURIComponent(jobId)+'?_='+Date.now(), {cache:'no-store'});
       const j=await r.json();
       last=j;
       if(j && j.ok){
@@ -343,7 +343,7 @@ function tgPayload(){
 }
 
 async function api(path, body){
-  const res = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...tgPayload(), ...body }) });
+  const _base=location.pathname.includes('/hosted/')?location.pathname.split('/app-')[0]+'/':''; const res = await fetch(_base+path.replace(/^\//,''), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...tgPayload(), ...body }) });
   return res.json();
 }
 
