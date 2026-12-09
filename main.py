@@ -1961,7 +1961,14 @@ if bot:
         if data=="ov_design":
             with db() as c: rows=c.execute("SELECT id,name,category FROM design_sources WHERE active=1 ORDER BY id").fetchall()
             lines=["%d. %s [%s]"%(r["id"],r["name"],r["category"]) for r in rows]
-            _send_or_edit_ov(chat_id,msg_id,"🎨 <b>DESIGN SOURCES</b>\n"+("\n".join(lines) or "None yet")+"\n\nAdd:\n<code>/adddesign Name | Category | Description | email | password</code>\nDelete: <code>/deldesign ID</code>",_ov_main_kb(uid)); return
+            kb=types.InlineKeyboardMarkup(row_width=2)
+            kb.row(types.InlineKeyboardButton("➕ Add One",callback_data="ov_design_add"),types.InlineKeyboardButton("📋 Add Many",callback_data="ov_design_many"))
+            kb.row(types.InlineKeyboardButton("🔙 Back",callback_data="ov_panel"))
+            _send_or_edit_ov(chat_id,msg_id,"🎨 <b>DESIGN SOURCES</b>\n"+("\n".join(lines) or "None yet"),kb); return
+        if data=="ov_design_add":
+            _ov_states[uid]={"mode":"design_name"}; _send_or_edit_ov(chat_id,msg_id,"🎨 Send design name:",_ov_cancel_kb()); return
+        if data=="ov_design_many":
+            _ov_states[uid]={"mode":"design_many"}; _send_or_edit_ov(chat_id,msg_id,"📋 Paste one per line:\nName | Category | Description | email | password",_ov_cancel_kb()); return
 
         if data == "ov_stats":
             now = time.time()
@@ -2113,6 +2120,27 @@ if bot:
             if not raw.isdigit(): bot.reply_to(message,"Send limit number, or 0 unlimited"); return
             code=create_promo(st_data["code"],st_data["days"],uid,max_uses=int(raw))
             bot.reply_to(message,"✅ Promo created: <code>%s</code> = %d days · limit %s\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
+
+        if mode=="design_name":
+            _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
+        if mode=="design_category":
+            _ov_states[uid]={"mode":"design_desc","name":st_data["name"],"category":raw}; bot.reply_to(message,"Send description:"); return
+        if mode=="design_desc":
+            _ov_states[uid]={"mode":"design_email","name":st_data["name"],"category":st_data["category"],"description":raw}; bot.reply_to(message,"Send source email:"); return
+        if mode=="design_email":
+            _ov_states[uid]={"mode":"design_pass","name":st_data["name"],"category":st_data["category"],"description":st_data["description"],"email":raw}; bot.reply_to(message,"Send source password:"); return
+        if mode=="design_pass":
+            with db() as c: cur=c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(st_data["name"],st_data["category"],st_data["description"],st_data["email"],raw,time.time())); c.commit()
+            bot.reply_to(message,"✅ Design source added #%d %s"%(cur.lastrowid,st_data["name"])); return
+        if mode=="design_many":
+            added=0
+            with db() as c:
+                for line in raw.splitlines():
+                    parts=[x.strip() for x in line.split("|")]
+                    if len(parts)==5:
+                        c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); added+=1
+                c.commit()
+            bot.reply_to(message,"✅ Added %d design sources"%added); return
         if mode == "broadcast":
             with db() as c:
                 rows = c.execute("SELECT tg_id FROM users").fetchall()
