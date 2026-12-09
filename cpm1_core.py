@@ -226,7 +226,7 @@ class Reader:
         _eq = {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]}
         _n = self.read_int()
         if extra_byte: self.read_byte()
-        _eq["SelectedEquipments"] = [self.read_int() for _ in range(max(0, min(_n, 100)))]
+        _eq["SelectedEquipments"] = [self.read_int() for _ in range(max(0, min(_n, 100)) - (1 if extra_byte else 0))] + ([self.read_byte()] if extra_byte and _n else [])
         _eq["Gender"] = self.read_byte() if extra_byte else self.read_int()
         LAST_EQUIPMENT_RAW.append(self.buf[_start:self.pos][-90:].hex())
         return _eq
@@ -336,7 +336,8 @@ class Writer:
                 clean = clean[:15]
             if key == "SelectedEquipments" and extra_byte:
                 self.write_int(len(clean)); self.write_byte(0)
-                for v in clean: self.write_int(v)
+                for v in clean[:-1]: self.write_int(v)
+                if clean: self.write_byte(clean[-1])
             else:
                 self.write_list(clean, self.write_int)
         try:
