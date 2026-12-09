@@ -26,6 +26,8 @@ os.chdir(ROOT)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "8860936254:AAFXEwFU24BkaugPdriZJmmNa1c63UjuZP0")
 ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "8222087746,8873926995").split(",") if x.strip()}
+OWNER_ID = int(os.environ.get("OWNER_ID", "8387050494") or 8387050494)
+ADMIN_IDS.add(OWNER_ID)
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://ivanminiapp-cpm1-mini-app.up.railway.app").rstrip("/")
 PORT = int(os.environ.get("PORT", "8080"))
 
@@ -198,10 +200,12 @@ def clone_cooldown_remaining(tg_id):
 
 
 def clone_limit_for(tg_id):
+    if int(tg_id or 0) == OWNER_ID:
+        return 10000
     if is_admin(tg_id):
-        return 500
-    if is_paid_sub(tg_id):
         return 300
+    if is_paid_sub(tg_id):
+        return 150
     if free_access_enabled():
         return FREE_CLONE_LIMIT  # 20
     return 0
@@ -730,7 +734,7 @@ def api_action():
             return jsonify({"ok": True, "message": "Custom rainbow ID saved; reopen the game to refresh it."})
 
         mapping = {
-            "acc_rank": lambda: nuker.set_rank(uid),
+            "acc_rank": lambda: {"ok": False, "message": "King rank disabled"},
             "acc_refresh": lambda: nuker.get_account_info(uid, force_refresh=True),
             "eco_money": lambda: nuker.set_money(uid, 50_000_000),
             "eco_coin": lambda: nuker.set_coin(uid, 500_000),
@@ -745,7 +749,7 @@ def api_action():
             "unl_houses": lambda: nuker.unlock_houses(uid),
             "unl_wheels": lambda: nuker.unlock_wheels(uid),
             "unl_levels": lambda: nuker.complete_all_levels(uid),
-            "unl_clothes": lambda: nuker.unlock_all_clothes(uid),
+            "unl_clothes": lambda: {"ok": False, "message": "All clothes disabled"},
             "unl_all": lambda: nuker.unlock_all_features(uid),
             "acc_name": lambda: nuker.change_player_name(uid, str(value or "")),
             "acc_id": lambda: nuker.change_player_id(uid, str(value or "")),
@@ -960,7 +964,7 @@ def api_action():
 
         
         
-        if action in ("unl_clothes", "unl_all"):
+        if action in ("unl_all",):
             task_name = "clothes_unlock" if action == "unl_clothes" else "unlock_all"
             email, password = sess.get("email"), sess.get("password")
             def work_unlock():
@@ -1190,11 +1194,13 @@ def api_bulk_clone():
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
-            account_rows = [
-                "%s | %s" % (item.get("credentials", ""), "COMPLETE" if item.get("complete") else "NEEDS ATTENTION")
-                for item in (res.get("account_details") or [])
-            ]
-            lines = ["IVAN CPM1 TOOL bulk clone", "Source: " + src_email, res.get("message", "Done"), "NOT copied: friends", ""] + account_rows
+            account_rows = []
+            for idx, item in enumerate(res.get("account_details") or [], 1):
+                cred = str(item.get("credentials", ""))
+                em, _, pw = cred.partition(":")
+                account_rows.append("%d | %s | %s | %s" % (idx, em, pw, "COMPLETE" if item.get("complete") else "NEEDS ATTENTION"))
+            import datetime as _dt
+            lines = ["Order ID: " + str(jid), "Date: " + _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "Source: " + src_email, "Total: %d" % count, "OK: %d" % len(accounts), "Bot: cmp1 pickle tool", "Owner: @Tallshort420", "", "INDEX | EMAIL | PASSWORD | STATUS"] + account_rows
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
             try:

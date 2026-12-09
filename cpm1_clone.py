@@ -15,8 +15,8 @@ import time
 # Parallel cloning
 CLONE_WORKERS = 20          # bulk account workers
 CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
-BULK_CLONE_LIMIT_USER = 300
-BULK_CLONE_LIMIT_ADMIN = 500
+BULK_CLONE_LIMIT_USER = 150
+BULK_CLONE_LIMIT_ADMIN = 10000
 
 SOURCE_ACCOUNT = ('vssesg1790117265x5ja@gmail.com', 'AB31cx18wW96tA')
 
@@ -27,6 +27,7 @@ CPM_FIELD_NAMES = {
     1: 'CarID', 2: 'dataVersion', 3: 'vectors', 4: 'floats', 5: 'gears',
     6: 'typeToInstall', 7: 'BoughtParts', 8: 'texts', 9: 'flagID',
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
+    14: 'bodyKitMeshMods', 15: 'installedTrims',
 }
 
 def cpm1_ios_headers(token):
