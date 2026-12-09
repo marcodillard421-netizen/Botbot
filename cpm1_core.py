@@ -727,13 +727,20 @@ class SyncCPMNuker:
                     continue  # wrong region/function name: try the next URL
                 return last_failure
             if isinstance(result, dict) and (result.get("ok") is False or result.get("error")):
-                return {"ok": False, "message": (detail or "rank API rejected request")[:200]}
-            # A 200 with {"result": 0/false} is a rejection, not a success.
-            if isinstance(result, dict) and "result" in result and not self._ok(result):
-                return {"ok": False, "message": ("Rank API result=%r %s" % (result.get("result"), detail)).strip()[:200]}
+                last_failure = {"ok": False, "message": (detail or "rank API rejected request")[:200]}
+                if status == 404:
+                    continue
+                return last_failure
+            # A successful HTTP status is not proof that the game accepted the rank.
+            # Require an explicit positive result/ok/success field from the API.
+            if isinstance(result, dict) and any(k in result for k in ("result", "ok", "success")) and self._ok(result):
+                return {"ok": True, "message": "Rank API explicitly accepted request; in-game rank still needs verification"}
             if status is None and isinstance(result, dict) and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
-                return {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
-            return {"ok": True, "message": "Rank API accepted request"}
+                last_failure = {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
+                continue
+            last_failure = {"ok": False, "message": ("Rank API returned HTTP %s without explicit success confirmation %s" % (status or "unknown", detail)).strip()[:200]}
+            if status == 404:
+                continue
         return last_failure
 
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
