@@ -1344,8 +1344,6 @@ class SyncCPMNuker:
                     continue
                 trial = deepcopy(base)
                 trial[slot] = merged
-                if slot == "hair" and merged:
-                    _sel=list(trial.get("SelectedEquipments") or [-1]*11); _sel[0]=merged[0]; trial["SelectedEquipments"]=_sel
                 record = deepcopy(data)
                 record[field] = self._normalize_equipment(trial, accepted_gender)
                 force_fields = {field}
