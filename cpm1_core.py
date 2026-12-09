@@ -696,7 +696,56 @@ class SyncCPMNuker:
             data[k] = v
         return self._save(uid, data, force_fields=set(force_fields or mods.keys()))
 
-    def _set_floats(self, uid: int, indices_values: List[Tuple[int, float]]) -> Dict[str, Any]:
+
+    def _unlock_result(self, uid: int, name: str, result: Dict[str, Any],
+                       expected: Dict[str, Any]) -> Dict[str, Any]:
+        """Reload the profile and verify an unlock actually persisted."""
+        td = self.get_token_data(uid)
+        email = td.get("email") if td else None
+        reload_ok = bool(self.load(uid, force=True)) if result.get("ok") else False
+        record = self.get_record(uid, email) or {}
+        checks = {}
+        verified = bool(result.get("ok") and reload_ok)
+        for field, want in expected.items():
+            actual = record.get(field)
+            if field in ("floats", "integers"):
+                actual_map = {}
+                for idx, value in want.items():
+                    got = actual[idx] if isinstance(actual, list) and idx < len(actual) else None
+                    actual_map[idx] = got
+                    if got != value:
+                        verified = False
+                checks[field] = {"expected": want, "actual": actual_map}
+            elif field in ("animations", "wheels"):
+                actual_set = set(actual or [])
+                missing = sorted(set(want) - actual_set)
+                checks[field] = {"expected_count": len(want),
+                                 "actual_count": len(actual_set),
+                                 "missing_count": len(missing),
+                                 "missing_sample": missing[:20]}
+                if missing:
+                    verified = False
+            elif field == "LevelsDoneTime":
+                actual_list = actual if isinstance(actual, list) else []
+                checks[field] = {"expected_count": len(want),
+                                 "actual_count": len(actual_list),
+                                 "nonzero_count": sum(1 for v in actual_list if v)}
+                if actual_list != want:
+                    verified = False
+            else:
+                checks[field] = {"expected": want, "actual": actual}
+                if actual != want:
+                    verified = False
+        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": name,
+                       "save_ok": bool(result.get("ok")), "reload_ok": reload_ok,
+                       "verified": verified, "checks": checks}
+        message = str(result.get("message") or ("OK" if result.get("ok") else "FAILED"))
+        message += " | DIAG %s: save_ok=%s reload_ok=%s verified=%s checks=%s" % (
+            name, diagnostics["save_ok"], reload_ok, verified, checks)
+        return {"ok": bool(result.get("ok") and verified),
+                "message": message[:2500], "diagnostics": diagnostics}
+
+    def _set_floats(self, uid: int, indices_values: List[Tuple[int, float]], name: str = "floats") -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
@@ -706,9 +755,11 @@ class SyncCPMNuker:
         while len(floats) <= max_idx: floats.append(0.0)
         for idx, val in indices_values: floats[idx] = float(val)
         data["floats"] = floats
-        return self._save(uid, data, force_fields={"floats"})
+        result = self._save(uid, data, force_fields={"floats"})
+        return self._unlock_result(uid, name, result,
+                                   {"floats": {idx: float(val) for idx, val in indices_values}})
 
-    def _set_integers(self, uid: int, indices_values: List[Tuple[int, int]]) -> Dict[str, Any]:
+    def _set_integers(self, uid: int, indices_values: List[Tuple[int, int]], name: str = "integers") -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
@@ -718,7 +769,9 @@ class SyncCPMNuker:
         while len(integers) <= max_idx: integers.append(0)
         for idx, val in indices_values: integers[idx] = int(val)
         data["integers"] = integers
-        return self._save(uid, data, force_fields={"integers"})
+        result = self._save(uid, data, force_fields={"integers"})
+        return self._unlock_result(uid, name, result,
+                                   {"integers": {idx: int(val) for idx, val in indices_values}})
 
     def set_money(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"money": min(int(amount), MAX_MONEY)}, force_fields={"money"})
     def set_coin(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"coin": min(int(amount), MAX_COIN)}, force_fields={"coin"})
@@ -800,18 +853,20 @@ class SyncCPMNuker:
             return {"ok": True, "message": "Password updated", "auth": updated_auth}
         return {"ok": False, "message": "PASSWORD_CHANGE_FAILED"}
 
-    def unlock_w16(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(32, 1.0)])
-    def unlock_horns(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(27, 1.0), (28, 1.0), (29, 1.0), (30, 1.0), (31, 1.0)])
-    def disable_damage(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(34, 1.0)])
-    def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)])
-    def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)])
+    def unlock_w16(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(32, 1.0)], "W16 Engine")
+    def unlock_horns(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(27, 1.0), (28, 1.0), (29, 1.0), (30, 1.0), (31, 1.0)], "Horns")
+    def disable_damage(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(34, 1.0)], "No Damage")
+    def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)], "Unlimited Fuel")
+    def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)], "Rainbow Smoke")
 
     def unlock_animations(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
         data["animations"] = sorted(set(data.get("animations", []) + list(range(301))))
-        return self._save(uid, data, force_fields={"animations"})
+        result = self._save(uid, data, force_fields={"animations"})
+        return self._unlock_result(uid, "Animations", result,
+                                   {"animations": list(range(301))})
 
     def unlock_wheels(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
@@ -822,10 +877,17 @@ class SyncCPMNuker:
         while len(integers) < 113: integers.append(0)
         for idx in [0, 1, 2, 3, 4, 5, 110, 111, 112]: integers[idx] = 1
         data["integers"] = integers
-        return self._save(uid, data, force_fields={"wheels", "integers"})
+        result = self._save(uid, data, force_fields={"wheels", "integers"})
+        return self._unlock_result(uid, "Wheels", result, {
+            "wheels": list(range(73, 221)),
+            "integers": {idx: 1 for idx in [0, 1, 2, 3, 4, 5, 110, 111, 112]},
+        })
 
-    def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)])
-    def complete_all_levels(self, uid: int) -> Dict[str, Any]: return self._modify(uid, {"LevelsDoneTime": [0] + [120 if i == 43 else 1 for i in range(1, 110)]}, force_fields={"LevelsDoneTime"})
+    def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)], "Houses")
+    def complete_all_levels(self, uid: int) -> Dict[str, Any]:
+        levels = [0] + [120 if i == 43 else 1 for i in range(1, 110)]
+        result = self._modify(uid, {"LevelsDoneTime": levels}, force_fields={"LevelsDoneTime"})
+        return self._unlock_result(uid, "All Levels", result, {"LevelsDoneTime": levels})
 
     def set_rank(self, uid: int) -> Dict[str, Any]:
         """Set king rank through the live europe-west1/SetUserRating6 API.
@@ -1181,7 +1243,9 @@ class SyncCPMNuker:
                 feature_diagnostics[name] = res.get("diagnostics")
             if res.get("ok"): results.append(name)
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
-        msg = f"Unlocked {len(results)}/{len(feature_calls)} features"
+        verified = [name for name, diag in feature_diagnostics.items()
+                    if isinstance(diag, dict) and diag.get("verified")]
+        msg = f"Unlocked {len(results)}/{len(feature_calls)} features; verified after reload: {verified}"
         if failed:
             msg += "; failed: " + "; ".join(failed)
         return {"ok": not failed, "message": msg[:3000],
