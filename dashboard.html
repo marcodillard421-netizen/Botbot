@@ -203,12 +203,14 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
     <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Copy Vinyl (1 Car)</button>
     <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Copy Vinyl (All Cars)</button>
     <div class="sec">Clone</div>
+  <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
   <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
   <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   </div>
 </div>
 
+<div class="bulk-sheet-bg" id="carSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseCars">×</button><div class="clone-title">CarIDs</div><input class="c-in" id="carSearch" placeholder="Search by name or ID..."/><div id="carCount" style="text-align:right;color:var(--muted);margin:10px 0"></div><div id="carList"></div><button type="button" class="c-btn-rb" id="btnCloseCars2">CLOSE</button></div></div>
 <div class="modal-bg" id="modal">
   <div class="modal">
     <h3 id="mTitle">Input</h3>
@@ -589,6 +591,12 @@ function renderDesign(){
  document.querySelectorAll('[data-design]').forEach(b=>b.onclick=async()=>{if(!SUB.active){toast('Subscription required');return} toast('Generating…'); const r=await api('/api/generate_design',{source_id:Number(b.dataset.design)}); toast(r.message||r.error); if(r.ok&&r.job_id){document.getElementById('designSheetBg').classList.remove('show');document.getElementById('bulkSheetBg').classList.add('show');pollJob(r.job_id,1)}});
 }
 document.getElementById('designSearch').oninput=renderDesign;
+let CARS=[];
+async function loadCars(){const r=await api('/api/car_ids',{});CARS=r.cars||[];renderCars()}
+function renderCars(){const q=document.getElementById('carSearch').value.toLowerCase();const list=CARS.filter(c=>!q||String(c.id).includes(q)||(c.name+' '+c.company+' '+c.type+' '+c.region).toLowerCase().includes(q));document.getElementById('carCount').textContent=list.length+' / '+CARS.length+' cars';document.getElementById('carList').innerHTML=list.map(c=>'<div style="border:1px solid #2a3a55;border-radius:18px;padding:14px;margin:10px 0"><b>'+c.name+'</b><div style="color:var(--muted)">'+[c.company,c.type,c.region].filter(Boolean).join(' · ')+'</div><button class="c-btn-rb" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+c.id+'\');toast(\'Copied ID '+c.id+'\')">ID '+c.id+' ⧉</button></div>').join('')||'<p>No cars found</p>'}
+document.getElementById('carSearch').oninput=renderCars;
+document.getElementById('btnOpenCarIds').onclick=async()=>{document.getElementById('carSheetBg').classList.add('show');await loadCars()};
+document.getElementById('btnCloseCars').onclick=document.getElementById('btnCloseCars2').onclick=()=>document.getElementById('carSheetBg').classList.remove('show');
 document.getElementById('btnOpenDesign').onclick=async()=>{document.getElementById('designSheetBg').classList.add('show');await loadDesign()};
 document.getElementById('btnCloseDesign').onclick=document.getElementById('btnCloseDesign2').onclick=()=>document.getElementById('designSheetBg').classList.remove('show');
 document.getElementById('btnHideProg').onclick=()=>document.getElementById('cloneProgBg').classList.remove('show');

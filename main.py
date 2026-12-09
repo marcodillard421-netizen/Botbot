@@ -122,6 +122,9 @@ def init_db():
         c.execute("""CREATE TABLE IF NOT EXISTS promo_codes (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER DEFAULT 0, uses INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_by INTEGER, created_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS promo_redemptions (code TEXT, tg_id INTEGER, redeemed_at REAL, PRIMARY KEY(code,tg_id))""")
         c.execute("""CREATE TABLE IF NOT EXISTS design_sources (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,category TEXT,description TEXT,email TEXT,password TEXT,active INTEGER DEFAULT 1,created_at REAL)""")
+        c.execute("CREATE TABLE IF NOT EXISTS car_ids (id INTEGER PRIMARY KEY,name TEXT,company TEXT,type TEXT,region TEXT)")
+        for row in [(0,"BMW M3 E36","BMW","Sports Sedan","Europe"),(1,"BMW 135i","BMW","Hatchback","Europe"),(2,"Volkswagen Scirocco","Volkswagen","Coupe","Europe"),(3,"BMW M5 F10","BMW","Sports Sedan","Europe")]:
+            c.execute("INSERT OR IGNORE INTO car_ids VALUES(?,?,?,?,?)",row)
         c.execute("CREATE TABLE IF NOT EXISTS banned_users (tg_id INTEGER PRIMARY KEY, banned_by INTEGER, created_at REAL)")
         c.execute("CREATE TABLE IF NOT EXISTS clone_history (id INTEGER PRIMARY KEY AUTOINCREMENT,tg_id INTEGER,kind TEXT,count INTEGER,status TEXT,created_at REAL)")
         c.execute("CREATE TABLE IF NOT EXISTS expiry_warned (tg_id INTEGER,sub_expires REAL,days INTEGER,PRIMARY KEY(tg_id,sub_expires,days))")
@@ -1381,6 +1384,10 @@ def api_bulk_clone():
     return jsonify({"ok": True, "job_id": jid, "message": "Bulk clone started", "count": count})
 
 
+@flask_app.route("/api/car_ids",methods=["GET","POST"])
+def api_car_ids():
+    with db() as c: rows=c.execute("SELECT * FROM car_ids ORDER BY id").fetchall()
+    return jsonify({"ok":True,"cars":[dict(r) for r in rows]})
 @flask_app.route("/api/design_sources",methods=["GET","POST"])
 def api_design_sources():
     with db() as c: rows=c.execute("SELECT id,name,category,description,image_url FROM design_sources WHERE active=1 ORDER BY id").fetchall()
@@ -1656,6 +1663,16 @@ if bot:
     def restore_designs_file(message):
         if not is_admin(message.from_user.id): return
         cap=(message.caption or "").lower()
+        if "importcars" in cap:
+            if not is_owner(message.from_user.id): return
+            info=bot.get_file(message.document.file_id); raw=bot.download_file(info.file_path).decode("utf-8","ignore"); added=0
+            with db() as c:
+                for line in raw.splitlines():
+                    parts=[x.strip() for x in line.replace(",","|").split("|")]
+                    if len(parts)>=2 and parts[0].isdigit():
+                        c.execute("INSERT OR REPLACE INTO car_ids VALUES(?,?,?,?,?)",(int(parts[0]),parts[1],parts[2] if len(parts)>2 else "",parts[3] if len(parts)>3 else "",parts[4] if len(parts)>4 else "")); added+=1
+                c.commit()
+            bot.reply_to(message,"✅ Imported %d car IDs"%added); return
         if "restoreall" in cap:
             if not is_owner(message.from_user.id): return
             info=bot.get_file(message.document.file_id); data=json.loads(bot.download_file(info.file_path).decode("utf-8","ignore"))
