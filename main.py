@@ -2260,8 +2260,18 @@ if bot:
             with db() as c: rows=c.execute("SELECT id,name,category FROM design_sources WHERE active=1 ORDER BY id").fetchall()
             lines=["%d. %s [%s]"%(r["id"],r["name"],r["category"]) for r in rows]
             kb=types.InlineKeyboardMarkup(row_width=2)
+            for r in rows: kb.row(types.InlineKeyboardButton("🗑 Remove %s. %s"%(r[0],r[1]),callback_data="ov_design_del_%s"%r[0]))
             kb.row(types.InlineKeyboardButton("➕ Add One",callback_data="ov_design_add"),types.InlineKeyboardButton("📋 Add Many",callback_data="ov_design_many"))
             kb.row(types.InlineKeyboardButton("🔙 Back",callback_data="ov_panel"))
+            _send_or_edit_ov(chat_id,msg_id,"🎨 <b>DESIGN SOURCES</b>\n"+("\n".join(lines) or "None yet"),kb); return
+        if data.startswith("ov_design_del_"):
+            with db() as c: c.execute("UPDATE design_sources SET active=0 WHERE id=?",(data.rsplit("_",1)[1],)); c.commit()
+            bot.answer_callback_query(call.id,"Removed"); data="ov_design"
+            with db() as c: rows=c.execute("SELECT id,name,category FROM design_sources WHERE active=1 ORDER BY id").fetchall()
+            kb=types.InlineKeyboardMarkup(); lines=["%s. %s [%s]"%tuple(r) for r in rows]
+            for r in rows: kb.row(types.InlineKeyboardButton("🗑 Remove %s. %s"%(r[0],r[1]),callback_data="ov_design_del_%s"%r[0]))
+            kb.row(types.InlineKeyboardButton("➕ Add One",callback_data="ov_design_add"),types.InlineKeyboardButton("📋 Add Many",callback_data="ov_design_many"))
+            kb.row(types.InlineKeyboardButton("⬅️ Back",callback_data="ov_panel"))
             _send_or_edit_ov(chat_id,msg_id,"🎨 <b>DESIGN SOURCES</b>\n"+("\n".join(lines) or "None yet"),kb); return
         if data=="ov_design_add":
             _ov_states[uid]={"mode":"design_name"}; _send_or_edit_ov(chat_id,msg_id,"🎨 Send design name:",_ov_cancel_kb()); return

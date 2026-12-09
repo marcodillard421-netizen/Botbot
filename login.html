@@ -158,12 +158,12 @@ document.getElementById('form').onsubmit = async (e) => {
   if (!u.initData && !u.tg_id) { err.textContent = 'Open from Telegram bot → Open App'; return; }
   err.textContent = mode === 'login' ? 'Signing in…' : 'Creating account…';
   try {
-    const res = await fetch(mode === 'login' ? '/api/cpm_login' : '/api/cpm_register', {
+    const BASE=location.pathname.replace(/\/(app|login)(\/.*)?$/,''); const res = await fetch(BASE+(mode === 'login' ? '/api/cpm_login' : '/api/cpm_register'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, ...u })
     });
     const data = await res.json();
-    if (data.ok) location.href = '/app';
+    if (data.ok) location.href = BASE+'/app';
     else err.textContent = data.error || data.message || 'Failed';
   } catch (ex) { err.textContent = String(ex); }
 };

@@ -287,8 +287,9 @@ function tgPayload(){
   return b;
 }
 
+const BASE=location.pathname.replace(/\/(app|login)(\/.*)?$/,'');
 async function api(path, body){
-  const res = await fetch(path, {
+  const res = await fetch(BASE+path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...tgPayload(), ...body })
@@ -478,7 +479,7 @@ async function load(){
     lock.style.display = 'block';
   }
   const initData = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp.initData : '';
-  const sess = await fetch('/api/cpm_session?initData=' + encodeURIComponent(initData)).then(r => r.json());
+  const sess = await fetch(BASE+'/api/cpm_session?initData=' + encodeURIComponent(initData)).then(r => r.json());
   if(!sess || !sess.ok){ location.href = '/login'; return; }
   CPM_OK = true;
   document.getElementById('cpmEmail').textContent = sess.email || '—';
@@ -548,10 +549,10 @@ function pollJob(jobId, requestedCount){
   const msgEl = document.getElementById('jobMsg');
   const metaEl = document.getElementById('jobMeta');
   const startedAt = Date.now();
-  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch('/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
+  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch(BASE+'/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
   let misses=0; const tick = async () => {
     try {
-      const r = await fetch('/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
+      const r = await fetch(BASE+'/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
       if (!r || !r.ok) { if(++misses>=5){clearInterval(_jobPollTimer);_jobPollTimer=null;msgEl.textContent='Server restarted — job lost, start again';document.getElementById('wpOrder').textContent='Server restarted — job lost, start again';} return; } misses=0;
       const pct = Math.max(0, Math.min(100, Number(r.percent || 0)));
       const done = r.done != null ? Number(r.done) : null;
