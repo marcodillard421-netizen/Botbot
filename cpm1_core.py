@@ -949,7 +949,7 @@ class SyncCPMNuker:
             best = max(best, persisted)
             attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
                              "reload_ok": reload_ok, "persisted": persisted,
-                             "emojiPacks_count": len(after.get("emojiPacks") or [])})
+                             "emojiPacks_count": len(after.get("emojiPacks") or []), "list_counts": {k: len(after.get(k) or []) for k in ("animations","emojiPacks","favouriteEmojis","favouriteWheels","wheels","boughtPoliceLights","boughtPoliceSirens")}})
             if best >= 301: break
         verified = best >= 301
         diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Animations",
@@ -1019,7 +1019,7 @@ class SyncCPMNuker:
         stop on an explicit positive result. Attempts are serialised/cached
         so bulk clone does not repeat rejected probes for every account.
         """
-        load_ok = bool(self.load(uid))
+        load_ok = bool(self.load(uid, force=True))
         ok, msg, auth = self.get_auth(uid)
         td = self.get_token_data(uid) or {}
         fuid = td.get("firebase_uid", "") if isinstance(td, dict) else ""
@@ -1311,6 +1311,14 @@ class SyncCPMNuker:
                     base = record[field]
                     accepted_slots.append(slot)
                 elif slot == "hair":
+                    # Bulk/new accounts accept hair from an empty base; retry that way.
+                    _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11; _empty["Gender"] = accepted_gender
+                    _empty["hair"] = list(target.get("hair") or [])
+                    _rec2 = deepcopy(data); _rec2[field] = self._normalize_equipment(_empty, accepted_gender)
+                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13)
+                    diagnostics["attempts"].append({"kind": "%s_hair_empty_base" % label, "ok": bool(_res2.get("ok"))})
+                    if _res2.get("ok"):
+                        base = _rec2[field]; accepted_slots.append(slot); continue
                     accepted_hair, rejected_hair = [], []
                     for hair_id in (sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])) if probe_hair else []):
                         trial = deepcopy(base)

@@ -1656,6 +1656,11 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             from copy import deepcopy as _dc
             _rec = _dc(nuker.get_record(tgt_hash, tgt_email) or {})
             _equipment = _dc(equipment_mods)
+            for _eq in _equipment.values():
+                if isinstance(_eq, dict):
+                    for _slot in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
+                        if isinstance(_eq.get(_slot), list):
+                            _eq[_slot] = sorted({int(v) for v in _eq[_slot] if str(v).lstrip("-").isdigit() and 0 <= int(v) < 200})
             if isinstance(_equipment.get("personEquipmentsMale"), dict):
                 _equipment["personEquipmentsMale"]["Gender"] = 0
             if isinstance(_equipment.get("personEquipmentsFemale"), dict):
