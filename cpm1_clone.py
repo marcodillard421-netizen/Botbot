@@ -1087,7 +1087,13 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     result["cpm_id"] = cpm_id
 
     prepared = []
+    _seen_car_ids=set()
     for car in src_cars_to_clone:
+        try:
+            _cid=int(car.get("CarID"))
+            if _cid in _seen_car_ids: continue
+            _seen_car_ids.add(_cid)
+        except Exception: pass
         try:
             c2 = json.loads(json.dumps(car))
             if src_uid:
@@ -1156,17 +1162,17 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         for recovery in range(3):
             with token_lock:
                 tok, uid_ = state["token"], state["uid"]
-            sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=3, normalize=not preserve_bodykits)
+            sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=1, normalize=not preserve_bodykits)
             if not sr.get("success") and isinstance(car, dict) and car.get("bodyKitMeshMods") is not None:
                 stripped = dict(car)
                 stripped.pop("bodyKitMeshMods", None)
-                sr2 = cpm1_save_car_encrypted_v2(tok, stripped, uid_, retries=2, normalize=not preserve_bodykits)
+                sr2 = cpm1_save_car_encrypted_v2(tok, stripped, uid_, retries=1, normalize=not preserve_bodykits)
                 if sr2.get("success"):
                     sr = sr2
                     sr["bodykit_dropped"] = True
             if sr.get("success"):
                 break
-            if recovery >= 2:
+            if recovery >= 1 or not sr.get("auth"):
                 break
             if sr.get("auth"):
                 lr = nuker.login(tgt_email, tgt_password)
@@ -2375,29 +2381,29 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
     nuker.load(th, force=True)
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
+    def _has_vinyl(car):
+        for k in ("Vynils","WindowVinyls"):
+            v=car.get(k)
+            if isinstance(v,dict) and v.get("allVynils"): return True
+            if isinstance(v,list) and v: return True
+        return False
+    common=[cid for cid in common if _has_vinyl(src_map[cid])]
     ok = fail = 0
     total = len(common)
-    token = tgt_lr["auth"]
-    for i, cid in enumerate(common):
-        merged = _copy_vinyl_fields(src_map[cid], tgt_map[cid])
-        if su and tu:
-            merged = cpm1_replace_uid_in_value(merged, su, tu)
-        car = cpm1_prepare_car(merged, cpm_id)
-        sr = cpm1_save_car_encrypted_v2(token, car, tu, retries=2)
-        if not sr.get("success") and sr.get("auth"):
-            lr = nuker.login(tgt_email, tgt_pass)
-            if lr.get("ok"):
-                token, tu = lr["auth"], lr.get("firebase_uid")
-                sr = cpm1_save_car_encrypted_v2(token, car, tu, retries=2)
-        if sr.get("success"):
-            ok += 1
-        else:
-            fail += 1
-        if progress_cb:
-            try:
-                progress_cb(i + 1, total)
-            except Exception:
-                pass
+    if not total:
+        return {"ok":True,"message":"No vinyl designs to copy","ok_n":0,"fail_n":0}
+    def _one_vinyl(cid):
+        merged=_copy_vinyl_fields(src_map[cid],tgt_map[cid])
+        if su and tu: merged=cpm1_replace_uid_in_value(merged,su,tu)
+        car=cpm1_prepare_car(merged,cpm_id)
+        return cpm1_save_car_encrypted_v2(token,car,tu,retries=1).get("success")
+    with ThreadPoolExecutor(max_workers=min(10,total)) as pool:
+        for i,success in enumerate(pool.map(_one_vinyl,common),1):
+            if success: ok+=1
+            else: fail+=1
+            if progress_cb:
+                try: progress_cb(i,total)
+                except Exception: pass
     return {
         "ok": ok > 0,
         "message": "Vinyl copied: %d ok, %d fail (matched %d cars)" % (ok, fail, total),
