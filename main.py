@@ -1581,6 +1581,14 @@ if bot:
 
 
 
+
+    @bot.message_handler(commands=["designpic"])
+    def cmd_designpic(message):
+        if not is_admin(message.from_user.id): return
+        parts=[x.strip() for x in message.text.split(None,1)[1].split("|",1)] if len(message.text.split(None,1))>1 else []
+        if len(parts)!=2 or not parts[0].isdigit(): bot.reply_to(message,"Usage: /designpic ID | image URL"); return
+        with db() as c: c.execute("UPDATE design_sources SET image_url=? WHERE id=?",(parts[1],int(parts[0]))); c.commit()
+        bot.reply_to(message,"✅ Design picture saved")
     @bot.callback_query_handler(func=lambda c: c.data in ("ov_ban_ask","ov_unban_ask","ov_maint","ov_history","ov_bcast_subs"))
     def cb_new_admin(call):
         uid=call.from_user.id
