@@ -1148,10 +1148,10 @@ class SyncCPMNuker:
             elif _RANK_REJECT_ATTEMPTS and len(_RANK_REJECT_ATTEMPTS)>=len(variants) and time.time() < _RANK_REJECT_CACHE_UNTIL:
                 diagnostics["attempts"] = list(_RANK_REJECT_ATTEMPTS)
                 diagnostics["cached_rejection"] = True
-                diagnostics["conclusion"] = ("europe-west1/SetUserRating6 exists but rejected every payload variant "
+                diagnostics["conclusion"] = ("europe-west1/SetUserRating7 exists but rejected every payload variant "
                                               "with result=0 (cached); payload/validation needs the game's current format")
                 return {"ok": False,
-                        "message": "Rank API europe-west1/SetUserRating6 rejected payload variants (cached) | DIAG rank: " + diagnostics["conclusion"],
+                        "message": "Rank API europe-west1/SetUserRating7 rejected payload variants (cached) | DIAG rank: " + diagnostics["conclusion"],
                         "diagnostics": diagnostics}
             for _item in variants:
                 variant, payload = _item[0], _item[1]
@@ -1169,9 +1169,9 @@ class SyncCPMNuker:
                     _WORKING_RANK_VARIANT = variant
                     _RANK_REJECT_CACHE_UNTIL = 0.0
                     _RANK_REJECT_ATTEMPTS = []
-                    diagnostics["conclusion"] = "SetUserRating6 explicitly accepted variant %s; in-game rank still needs verification" % variant
+                    diagnostics["conclusion"] = "SetUserRating7 explicitly accepted variant %s; in-game rank still needs verification" % variant
                     return {"ok": True,
-                            "message": "King rank accepted by europe-west1/SetUserRating6 (%s) | DIAG rank: %s" % (variant, diagnostics["conclusion"]),
+                            "message": "King rank accepted by europe-west1/SetUserRating7 (%s) | DIAG rank: %s" % (variant, diagnostics["conclusion"]),
                             "diagnostics": diagnostics}
                 if status == 404 and _url == rank_url:
                     break
@@ -1179,15 +1179,15 @@ class SyncCPMNuker:
             if attempts and all(a.get("http_status") == 200 for a in attempts):
                 _RANK_REJECT_ATTEMPTS = list(attempts)
                 _RANK_REJECT_CACHE_UNTIL = time.time() + 300
-                diagnostics["conclusion"] = ("europe-west1/SetUserRating6 exists but rejected every payload variant "
+                diagnostics["conclusion"] = ("europe-west1/SetUserRating7 exists but rejected every payload variant "
                                               "with result=0; payload/validation needs the game's current format")
                 return {"ok": False,
-                        "message": "Rank API europe-west1/SetUserRating6 HTTP 200 result=0 for %d payload variants | DIAG rank: %s profile_shape=%s" % (len(attempts), diagnostics["conclusion"], diagnostics.get("profile_shape")),
+                        "message": "Rank API europe-west1/SetUserRating7 HTTP 200 result=0 for %d payload variants | DIAG rank: %s profile_shape=%s" % (len(attempts), diagnostics["conclusion"], diagnostics.get("profile_shape")),
                         "diagnostics": diagnostics}
-            diagnostics["conclusion"] = "SetUserRating6 did not return an explicit success response"
+            diagnostics["conclusion"] = "SetUserRating7 did not return an explicit success response"
             return {"ok": False,
-                    "message": "Rank API europe-west1/SetUserRating6 failed | DIAG rank: attempts=%s; %s" % (
-                        [(a.get("variant"), a.get("http_status")) for a in attempts], diagnostics["conclusion"]),
+                    "message": "Rank API europe-west1/SetUserRating7 failed | DIAG rank: attempts=%s; %s" % (
+                        [(a.get("variant"), a.get("http_status"), a.get("response")) for a in attempts[:6]], diagnostics["conclusion"]),
                     "diagnostics": diagnostics}
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
         list_fields = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]
