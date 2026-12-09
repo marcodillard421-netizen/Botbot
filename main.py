@@ -2604,6 +2604,11 @@ if __name__ == "__main__":
             bot.remove_webhook()
             me = bot.get_me()
             print("Bot OK @%s" % me.username)
+            try:
+                bot.set_chat_menu_button(menu_button=types.MenuButtonWebApp(type="web_app", text="Open", web_app=types.WebAppInfo(url=WEBAPP_URL.rstrip("/")+"/login")))
+                print("Menu button set to", WEBAPP_URL)
+            except Exception as e:
+                print("menu button", e)
         except Exception as e:
             print("Bot token issue:", e)
     threading.Thread(target=run_flask, daemon=True).start()
