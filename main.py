@@ -114,6 +114,7 @@ def init_db():
         )
         c.execute("""CREATE TABLE IF NOT EXISTS promo_codes (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER DEFAULT 0, uses INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_by INTEGER, created_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS promo_redemptions (code TEXT, tg_id INTEGER, redeemed_at REAL, PRIMARY KEY(code,tg_id))""")
+        c.execute("""CREATE TABLE IF NOT EXISTS design_sources (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,category TEXT,description TEXT,email TEXT,password TEXT,active INTEGER DEFAULT 1,created_at REAL)""")
         c.execute(
             """CREATE TABLE IF NOT EXISTS clone_cooldown (
                 tg_id INTEGER PRIMARY KEY, last_clone REAL)"""
@@ -1308,6 +1309,40 @@ def api_bulk_clone():
     return jsonify({"ok": True, "job_id": jid, "message": "Bulk clone started", "count": count})
 
 
+@flask_app.route("/api/design_sources",methods=["GET","POST"])
+def api_design_sources():
+    with db() as c: rows=c.execute("SELECT id,name,category,description FROM design_sources WHERE active=1 ORDER BY id").fetchall()
+    return jsonify({"ok":True,"sources":[dict(r) for r in rows]})
+
+@flask_app.route("/api/generate_design",methods=["POST"])
+def api_generate_design():
+    body=request.get_json(silent=True) or {}; tg_id,_=resolve_tg(body)
+    if not tg_id: return jsonify({"ok":False,"error":"telegram_required"}),401
+    if not require_sub(tg_id): return jsonify({"ok":False,"error":"subscription_required"}),403
+    cd=clone_cooldown_remaining(tg_id)
+    if cd>0: return jsonify({"ok":False,"error":"cooldown","message":"Clone cooldown: wait %d min %d sec"%(cd//60,cd%60)}),429
+    with db() as c: src=c.execute("SELECT * FROM design_sources WHERE id=? AND active=1",(body.get("source_id"),)).fetchone()
+    if not src: return jsonify({"ok":False,"error":"source_not_found"})
+    jid=_new_job_id()
+    def work():
+        def on_progress(i,total,msg,pct=None):
+            job_set(jid,percent=int(pct or 1),message=str(msg),status="running",done=int(i),total=1,workers=1)
+        try:
+            from cpm1_clone import web_bulk_clone
+            res=web_bulk_clone(src["email"],src["password"],1,progress_cb=on_progress,workers=1,max_limit=1)
+            accounts=res.get("accounts") or []
+            job_set(jid,status="done" if res.get("ok") else "error",percent=100,message=res.get("message","Done"),workers=1)
+            rows=[]
+            for item in (res.get("account_details") or []): rows.append("%s | %s"%(item.get("credentials",""),"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
+            bio=io.BytesIO(("\n".join(["Generate Account with Design: "+src["name"],res.get("message",""),""]+rows)).encode()); bio.name="design_account.txt"
+            try: bot.send_document(int(tg_id),bio,caption=str(res.get("message") or "Design account")[:1024])
+            except Exception: _send_tg(tg_id,"\n".join(rows) or res.get("message","Done"))
+        except Exception as e:
+            job_set(jid,status="error",percent=100,message=str(e)[:200]); _send_tg(tg_id,"❌ Generate design error: %s"%str(e)[:200])
+    set_last_clone(tg_id); start_job("generate_design",work,job_id=jid)
+    return jsonify({"ok":True,"job_id":jid,"message":"Generating design account"})
+
+
 def start_text(user):
     if is_owner(user.id):
         sub = "👑 Owner · Unlimited (No cooldown · 1,000 limit)"
@@ -1460,6 +1495,23 @@ if bot:
     def cb_redeem(call):
         bot.answer_callback_query(call.id); _promo_states[call.from_user.id]=True
         bot.send_message(call.message.chat.id,"🎟️ Send your promo code:")
+
+    @bot.message_handler(commands=["adddesign"])
+    def cmd_adddesign(message):
+        if not is_admin(message.from_user.id): return
+        raw=(message.text or "").split(" ",1)[1] if " " in (message.text or "") else ""
+        parts=[x.strip() for x in raw.split("|")]
+        if len(parts)!=5: bot.reply_to(message,"Usage: /adddesign Name | Category | Description | email | password"); return
+        with db() as c: cur=c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); c.commit()
+        bot.reply_to(message,"✅ Design source added #%d %s"%(cur.lastrowid,parts[0]))
+    @bot.message_handler(commands=["deldesign"])
+    def cmd_deldesign(message):
+        if not is_admin(message.from_user.id): return
+        parts=(message.text or "").split()
+        if len(parts)<2: bot.reply_to(message,"Usage: /deldesign ID"); return
+        with db() as c: c.execute("UPDATE design_sources SET active=0 WHERE id=?",(parts[1],)); c.commit()
+        bot.reply_to(message,"✅ Design source removed")
+
     @bot.message_handler(commands=["delpromo"])
     def cmd_delpromo(message):
         if not is_admin(message.from_user.id): return
@@ -1721,6 +1773,7 @@ if bot:
     def _ov_main_kb(uid: int):
         kb = types.InlineKeyboardMarkup(row_width=2)
         kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"),types.InlineKeyboardButton("🎟️ Promo Codes", callback_data="ov_promo"))
+        kb.row(types.InlineKeyboardButton("🎨 Design Sources", callback_data="ov_design"))
         kb.row(
             types.InlineKeyboardButton("➕ Grant Sub", callback_data="ov_grant_pick"),
             types.InlineKeyboardButton("➖ Revoke Sub", callback_data="ov_revoke_ask"),
@@ -1903,6 +1956,12 @@ if bot:
         if data=="ov_promo_clear":
             with db() as c: c.execute("DELETE FROM promo_redemptions"); c.execute("UPDATE promo_codes SET uses=0"); c.commit()
             _send_or_edit_ov(chat_id,msg_id,"🧹 Redeemed list cleared. Promo uses reset.",_ov_main_kb(uid)); return
+
+
+        if data=="ov_design":
+            with db() as c: rows=c.execute("SELECT id,name,category FROM design_sources WHERE active=1 ORDER BY id").fetchall()
+            lines=["%d. %s [%s]"%(r["id"],r["name"],r["category"]) for r in rows]
+            _send_or_edit_ov(chat_id,msg_id,"🎨 <b>DESIGN SOURCES</b>\n"+("\n".join(lines) or "None yet")+"\n\nAdd:\n<code>/adddesign Name | Category | Description | email | password</code>\nDelete: <code>/deldesign ID</code>",_ov_main_kb(uid)); return
 
         if data == "ov_stats":
             now = time.time()
