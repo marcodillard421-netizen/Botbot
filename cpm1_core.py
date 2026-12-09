@@ -1312,6 +1312,9 @@ class SyncCPMNuker:
         _orig_rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
         _orig_res = self._save(uid, _orig_rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
         diagnostics["attempts"].append({"kind": "original_unchanged", "ok": bool(_orig_res.get("ok")), "message": _diag_clean(_orig_res.get("message"), 180)})
+        for _kind, _fields, _ver in (("orig_male", {"personEquipmentsMale", "allData"}, 8), ("orig_female", {"personEquipmentsFemale", "allData"}, 8), ("orig_no_alldata", {"personEquipmentsMale", "personEquipmentsFemale"}, 8), ("orig_v9", {"personEquipmentsMale", "personEquipmentsFemale", "allData"}, 9)):
+            _r = self._save(uid, _orig_rec, force_fields=_fields, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver)
+            diagnostics["attempts"].append({"kind": _kind, "ok": bool(_r.get("ok")), "message": _diag_clean(_r.get("message"), 120)})
         _full_counts = {}
         for _label, _field in (("both", "personEquipmentsMale"),):
             _rec = deepcopy(data)
