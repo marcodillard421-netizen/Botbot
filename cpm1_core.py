@@ -1471,7 +1471,7 @@ class SyncCPMNuker:
                     _rec = self.get_record(uid, email) or {}
                     _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
                 field_probe.append(_entry)
-                if _entry.get("counts", {}).get("male", 0) >= 300:
+                if _entry.get("counts", {}).get("male", 0) >= 300 and _entry.get("counts", {}).get("female", 0) >= 100:
                     break
         finally:
             FIELD_MAPPING[:] = _orig_mapping
