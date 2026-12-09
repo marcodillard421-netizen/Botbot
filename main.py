@@ -1384,14 +1384,11 @@ def api_generate_design():
             res=web_bulk_clone(src["email"],src["password"],1,progress_cb=on_progress,workers=1,max_limit=1)
             accounts=res.get("accounts") or []
             job_set(jid,status="done" if res.get("ok") else "error",percent=100,message=res.get("message","Done"),workers=1)
-            rows=[]
-            for item in (res.get("account_details") or []): rows.append("%s | %s"%(item.get("credentials",""),"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
-            bio=io.BytesIO(("\n".join(["Generate Account with Design: "+src["name"],res.get("message",""),""]+rows)).encode()); bio.name="design_account.txt"
-            try: bot.send_document(int(tg_id),bio,caption=str(res.get("message") or "Design account")[:1024])
-            except Exception: _send_tg(tg_id,"\n".join(rows) or res.get("message","Done"))
+            item=(res.get("account_details") or [{}])[0]
+            _send_tg(tg_id,"✅ <b>Designed account generated</b>\nSource: %s (%s)\n%s\nStatus: %s"%(src["name"],src["id"],item.get("credentials",""),"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
         except Exception as e:
             job_set(jid,status="error",percent=100,message=str(e)[:200]); _send_tg(tg_id,"❌ Generate design error: %s"%str(e)[:200])
-    log_clone(tg_id,"design",1); set_last_clone(tg_id); start_job("generate_design",work,job_id=jid)
+    log_clone(tg_id,"design",1); set_last_clone(tg_id); _send_tg(tg_id,"⏳ Your designed account is being generated. I'll send the credentials here when it's ready."); start_job("generate_design",work,job_id=jid)
     return jsonify({"ok":True,"job_id":jid,"message":"Generating design account"})
 
 
