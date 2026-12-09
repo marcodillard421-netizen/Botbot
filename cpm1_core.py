@@ -1307,6 +1307,11 @@ class SyncCPMNuker:
                 save_probe.append(_entry)
         diagnostics["save_probe"] = save_probe
         # Full-profile save is the only path that persisted male 505; slot saves revert.
+        _orig_rec = deepcopy(data)
+        _orig_rec["personEquipmentsMale"] = deepcopy(original_equipment.get("male"))
+        _orig_rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
+        _orig_res = self._save(uid, _orig_rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+        diagnostics["attempts"].append({"kind": "original_unchanged", "ok": bool(_orig_res.get("ok")), "message": _diag_clean(_orig_res.get("message"), 180)})
         _full_counts = {}
         for _label, _field in (("both", "personEquipmentsMale"),):
             _rec = deepcopy(data)
@@ -1323,7 +1328,7 @@ class SyncCPMNuker:
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1]), "diagnostics": diagnostics}
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s attempts=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1], diagnostics.get("attempts")), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
