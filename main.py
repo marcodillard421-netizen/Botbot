@@ -25,9 +25,9 @@ ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
-_ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "8387050494").split(",") if x.strip()]
+_ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "").split(",") if x.strip()]
 ADMIN_IDS = set(_ADMIN_RAW)
-OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else 8387050494
+OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else None
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://lmol62j1bm.apps.bot-hosting.cloud").rstrip("/")
 PORT = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or "26039")
 
@@ -359,25 +359,16 @@ def validate_init_data(init_data: str):
 
 
 def resolve_tg(body):
+    """Only trust Telegram-signed Mini App initData; never trust a client-supplied tg_id."""
     body = body or {}
     init_data = body.get("initData") or body.get("init_data") or ""
     user = validate_init_data(init_data) if init_data else None
-    if user and user.get("id") is not None:
+    if not isinstance(user, dict) or user.get("id") is None:
+        return None, None
+    try:
         return int(user["id"]), user
-    tid = body.get("tg_id") or body.get("telegram_id")
-    if tid is not None and str(tid).strip() != "":
-        try:
-            tid = int(tid)
-            return tid, {
-                "id": tid,
-                "username": body.get("username") or "",
-                "first_name": body.get("first_name") or "User",
-                "last_name": body.get("last_name") or "",
-                "photo_url": body.get("photo_url") or "",
-            }
-        except Exception:
-            pass
-    return None, None
+    except (TypeError, ValueError):
+        return None, None
 
 
 def require_sub(tg_id):
@@ -391,7 +382,7 @@ def require_sub(tg_id):
 
 
 flask_app = Flask(__name__)
-flask_app.secret_key = os.environ.get("SECRET_KEY", "cmp1-pickle-tool")
+flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 _cpm_sessions = {}
 _pending_receipt = {}
 
