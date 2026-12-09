@@ -24,8 +24,8 @@ from flask import Flask, jsonify, redirect, request
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "8860936254:AAFXEwFU24BkaugPdriZJmmNa1c63UjuZP0")
-ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "8222087746,8873926995").split(",") if x.strip()}
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "").split(",") if x.strip()}
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://ivanminiapp-cpm1-mini-app.up.railway.app").rstrip("/")
 PORT = int(os.environ.get("PORT", "8080"))
 
@@ -295,25 +295,16 @@ def validate_init_data(init_data: str):
 
 
 def resolve_tg(body):
+    """Only trust Telegram-signed Mini App initData; never trust a client-supplied tg_id."""
     body = body or {}
     init_data = body.get("initData") or body.get("init_data") or ""
     user = validate_init_data(init_data) if init_data else None
-    if user and user.get("id") is not None:
+    if not isinstance(user, dict) or user.get("id") is None:
+        return None, None
+    try:
         return int(user["id"]), user
-    tid = body.get("tg_id") or body.get("telegram_id")
-    if tid is not None and str(tid).strip() != "":
-        try:
-            tid = int(tid)
-            return tid, {
-                "id": tid,
-                "username": body.get("username") or "",
-                "first_name": body.get("first_name") or "User",
-                "last_name": body.get("last_name") or "",
-                "photo_url": body.get("photo_url") or "",
-            }
-        except Exception:
-            pass
-    return None, None
+    except (TypeError, ValueError):
+        return None, None
 
 
 def require_sub(tg_id):
@@ -328,7 +319,7 @@ def require_sub(tg_id):
 
 # ---------- Flask ----------
 flask_app = Flask(__name__)
-flask_app.secret_key = os.environ.get("SECRET_KEY", "primo-cpm")
+flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 _cpm_sessions = {}
 _pending_receipt = {}  # tg_id -> plan_key
 
