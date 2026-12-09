@@ -8,6 +8,7 @@ import hmac
 import io
 import json
 import os
+import pathlib
 import re
 import secrets
 import sqlite3
@@ -31,7 +32,8 @@ OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else None
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://lmol62j1bm.apps.bot-hosting.cloud").rstrip("/")
 PORT = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or "26039")
 
-DB = str(ROOT / "miniapp.db")
+_DATA_DIR = os.environ.get("DATA_DIR") or next((d for d in ("/var/data","/data") if os.path.isdir(d) and os.access(d,os.W_OK)), "")
+DB = os.environ.get("DB_PATH") or (str(pathlib.Path(_DATA_DIR)/"miniapp.db") if _DATA_DIR else str(ROOT / "miniapp.db"))
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML") if BOT_TOKEN else None
 
 PLANS = {
@@ -942,6 +944,17 @@ def api_action():
             "unl_all": lambda: nuker.unlock_all_features(uid),
             "acc_name": lambda: nuker.change_player_name(uid, str(value or "")),
         }
+        if action == "acc_check":
+            email,password=sess["email"],sess["password"]
+            lr=nuker.login(email,password)
+            if not lr.get("ok"): return jsonify({"ok":False,"message":"❌ Login failed"})
+            th=abs(hash(email+":check"))%(10**9)
+            nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),lr.get("firebase_uid",""))
+            nuker.load(th,force=True); rec=nuker.get_record(th,email) or {}
+            from cpm1_clone import cpm1_fetch_cars_v2
+            fr=cpm1_fetch_cars_v2(lr["auth"]); cars=fr.get("cars") or [] if fr.get("success") else []
+            msg="✅ Account OK\nName: %s\nCars: %d\nMoney: %s\nCoins: %s"%(rec.get("Name") or "-",len(cars),rec.get("money","-"),rec.get("coin","-"))
+            return jsonify({"ok":True,"message":msg})
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
@@ -1190,6 +1203,7 @@ def api_job_status(job_id):
         "message": j.get("message") or "",
         "error": j.get("error"),
         "result": j.get("result"),
+        "queue_position": ([x.get("id") for x in sorted(_jobs.values(),key=lambda x:x.get("created_at") or 0) if x.get("status")=="running"].index(job_id)+1) if j.get("status")=="running" and job_id in [x.get("id") for x in _jobs.values() if x.get("status")=="running"] else 0,
     })
 
 
