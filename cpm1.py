@@ -1,3 +1,4 @@
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 import uuid, re, struct, base64, zlib
@@ -43,7 +44,7 @@ def resolve_bulk_clone_limit(role=None, max_limit=None):
             pass
     return base_cap
 
-SOURCE_ACCOUNT = ('vssesg1790117265x5ja@gmail.com', 'AB31cx18wW96tA')
+SOURCE_ACCOUNT = (os.environ.get('SOURCE_EMAIL', '').strip(), os.environ.get('SOURCE_PASSWORD', ''))
 
 CPM_CARS_FETCH_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetAllCars2"
 CPM_CARS_SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SaveCarsPartially8"
@@ -1603,6 +1604,8 @@ def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
     Applies physics normalize (no forced siren).
     """
     src_email, src_pass = SOURCE_ACCOUNT
+    if not src_email or not src_pass:
+        return {"ok": False, "message": "Source account is not configured. Set SOURCE_EMAIL and SOURCE_PASSWORD in Render environment variables.", "ok_n": 0, "total": 0}
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": "Source login failed: %s" % msg, "ok_n": 0, "total": 0}
