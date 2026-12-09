@@ -1344,7 +1344,21 @@ def api_bulk_clone():
 @flask_app.route("/api/design_sources",methods=["GET","POST"])
 def api_design_sources():
     with db() as c: rows=c.execute("SELECT id,name,category,description,image_url FROM design_sources WHERE active=1 ORDER BY id").fetchall()
-    return jsonify({"ok":True,"sources":[dict(r) for r in rows]})
+    out=[]
+    for r in rows:
+        d=dict(r)
+        if str(d.get("image_url") or "").startswith("tgfile:"): d["image_url"]="/api/design_image/%d"%d["id"]
+        out.append(d)
+    return jsonify({"ok":True,"sources":out})
+
+@flask_app.route("/api/design_image/<int:sid>")
+def api_design_image(sid):
+    with db() as c: r=c.execute("SELECT image_url FROM design_sources WHERE id=?",(sid,)).fetchone()
+    if not r or not str(r["image_url"] or "").startswith("tgfile:"): return "not found",404
+    try:
+        f=bot.get_file(r["image_url"][7:]); data=bot.download_file(f.file_path)
+        return flask_app.response_class(data,mimetype="image/jpeg")
+    except Exception: return "error",500
 
 @flask_app.route("/api/generate_design",methods=["POST"])
 def api_generate_design():
@@ -1582,6 +1596,16 @@ if bot:
 
 
 
+
+    @bot.message_handler(content_types=["photo"])
+    def design_photo(message):
+        cap=(message.caption or "").strip()
+        if not is_admin(message.from_user.id) or not cap.lower().startswith("designpic"): return
+        parts=cap.split()
+        if len(parts)!=2 or not parts[1].isdigit(): bot.reply_to(message,"Caption photo: designpic ID"); return
+        fid=message.photo[-1].file_id
+        with db() as c: c.execute("UPDATE design_sources SET image_url=? WHERE id=?",("tgfile:"+fid,int(parts[1]))); c.commit()
+        bot.reply_to(message,"✅ Design picture saved")
     @bot.message_handler(commands=["designpic"])
     def cmd_designpic(message):
         if not is_admin(message.from_user.id): return
