@@ -1338,7 +1338,7 @@ class SyncCPMNuker:
                 continue
             accepted_slots, rejected_slots = [], []
             for slot in slots:
-                merged = sorted(set(base.get(slot) or []) | set(target.get(slot) or []))
+                merged = sorted(set(target.get(slot) or [])) if slot=="hair" else sorted(set(base.get(slot) or []) | set(target.get(slot) or []))
                 if merged == sorted(set(base.get(slot) or [])):
                     accepted_slots.append(slot)
                     continue
