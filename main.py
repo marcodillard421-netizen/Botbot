@@ -589,7 +589,14 @@ def api_cpm_register():
         if not lr.get("ok"):
             msg = str(lr.get("message") or "")
             if "EMAIL_EXISTS" in msg.upper():
-                return jsonify({"ok": False, "error": "Email already used — switch to Login"})
+                lr = nuker.login(email, password)
+                if not lr.get("ok"):
+                    return jsonify({"ok": False, "error": "Email already used — switch to Login"})
+                uid_key = int(__import__("hashlib").sha256(("web_%s" % tg_id).encode()).hexdigest()[:8],16) % (10**9)
+                nuker.save_token(uid_key, lr["auth"], email, password, lr.get("refresh_token", ""), lr.get("firebase_uid", ""))
+                nuker.load(uid_key, force=True)
+                _cpm_sessions[tg_id] = {"email": email, "password": password, "auth": lr["auth"], "fuid": lr.get("firebase_uid", ""), "uid_key": uid_key}
+                return jsonify({"ok": True, "email": email, "existing_login": True})
             return jsonify({"ok": False, "error": lr.get("message", "register_failed")})
         lr2 = nuker.login(email, password)
         if lr2.get("ok"):

@@ -1438,6 +1438,7 @@ def load_source_profile(src_email, src_pass):
     rec = nuker.get_record(src_uid_hash, src_email) or {}
     diagnostics["record_fields_present"] = sorted(str(k) for k, v in rec.items() if v is not None)
     diagnostics["record_field_count"] = len(diagnostics["record_fields_present"])
+    diagnostics["source_money"] = rec.get("money"); diagnostics["source_coin"] = rec.get("coin")
     diagnostics["source_equipment_counts"] = {
         "male": _equipment_total(rec.get("personEquipmentsMale")),
         "female": _equipment_total(rec.get("personEquipmentsFemale")),
@@ -2067,14 +2068,14 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
     source_cars_diag = source_diag.get("cars") or {}
     diagnostic_report = [
         "DIAGNOSTICS %s (credentials/tokens omitted)" % DIAGNOSTIC_VERSION,
-        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s" % (
+        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s money=%s coin=%s" % (
             source_diag.get("login_ok"), source_diag.get("profile_load_ok"),
             source_diag.get("cars_fetch_ok"), source_cars_diag.get("cars"),
             source_cars_diag.get("bodykit_cars"),
             ",".join(source_cars_diag.get("unknown_fields") or []) or "none",
             (source_diag.get("source_equipment_counts") or {}).get("male"),
             (source_diag.get("source_equipment_counts") or {}).get("female"),
-            source_diag.get("equipment_headers_on_load")),
+            source_diag.get("equipment_headers_on_load"), source_diag.get("source_money"), source_diag.get("source_coin")),
         "Source conclusion: %s" % _clone_diag_clean(source_diag.get("conclusion") or ""),
     ]
     stage_counts = {}
