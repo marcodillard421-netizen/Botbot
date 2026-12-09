@@ -157,6 +157,9 @@ def is_admin(uid):
         return False
 
 
+def owner_alert(actor,action):
+    try: _send_tg(int(OWNER_ID),"🚨 <b>Owner protection</b>\n%s tried to %s you."%(actor,action))
+    except Exception: pass
 def _ensure_admins_table():
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS admins (tg_id INTEGER PRIMARY KEY)")
@@ -1473,10 +1476,10 @@ def webapp_kb(tg_id: int | None = None):
     url = (WEBAPP_URL or "").rstrip("/") + "/login"
     if url.startswith("http"):
         kb.add(types.InlineKeyboardButton("🚀 Open App", web_app=types.WebAppInfo(url=url)))
-    if tg_id is not None and is_owner(tg_id):
+    if tg_id is not None and is_admin(tg_id):
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
-            types.InlineKeyboardButton("👑 Overseer Panel", callback_data="ov_panel"),
+            types.InlineKeyboardButton("👑 Overseer Panel" if is_owner(tg_id) else "🛡️ Admin Panel", callback_data="ov_panel"),
         )
     else:
         kb.row(
@@ -1730,7 +1733,7 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data in ("ov_ban_ask","ov_unban_ask","ov_maint","ov_history","ov_bcast_subs"))
     def cb_new_admin(call):
         uid=call.from_user.id
-        if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
+        if not is_admin(uid) or (call.data not in ("ov_ban_ask","ov_unban_ask") and not is_owner(uid)): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
         if call.data=="ov_maint":
             if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
             val="0" if maintenance_on() else "1"
@@ -1960,6 +1963,9 @@ if bot:
             tid = int(parts[1])
         except Exception:
             return
+        if tid==int(OWNER_ID) and not is_owner(message.from_user.id):
+            owner_alert("@%s (<code>%s</code>)"%(message.from_user.username or "-",message.from_user.id),"remove")
+            bot.reply_to(message,"🚨 You cannot remove the owner. Owner has been notified."); return
         clear_subscription(tid)
         bot.reply_to(message, "Removed <code>%s</code>" % tid)
 
@@ -1995,6 +2001,11 @@ if bot:
 
     def _ov_main_kb(uid: int):
         kb = types.InlineKeyboardMarkup(row_width=2)
+        if not is_owner(uid):
+            kb.row(types.InlineKeyboardButton("➕ Add Person",callback_data="ov_grant_pick"),types.InlineKeyboardButton("➖ Remove Person",callback_data="ov_revoke_ask"))
+            kb.row(types.InlineKeyboardButton("🚫 Ban User",callback_data="ov_ban_ask"),types.InlineKeyboardButton("✅ Unban User",callback_data="ov_unban_ask"))
+            kb.row(types.InlineKeyboardButton("🔙 Main Menu",callback_data="back_start"))
+            return kb
         kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"),types.InlineKeyboardButton("🎟️ Promo Codes", callback_data="ov_promo"))
         kb.row(types.InlineKeyboardButton("🎨 Design Sources", callback_data="ov_design"),types.InlineKeyboardButton("🧾 Clone History", callback_data="ov_history"))
         kb.row(types.InlineKeyboardButton("🚫 Ban User",callback_data="ov_ban_ask"),types.InlineKeyboardButton("✅ Unban User",callback_data="ov_unban_ask"))
@@ -2081,7 +2092,7 @@ if bot:
     @bot.message_handler(commands=["admin", "overseer"])
     def cmd_admin(message):
         uid = message.from_user.id
-        if not is_owner(uid):
+        if not is_admin(uid):
             return
         _ov_states.pop(uid, None)
         bot.send_message(
@@ -2135,7 +2146,7 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("ov_"))
     def cb_overseer(call):
         uid = call.from_user.id
-        if not is_owner(uid):
+        if not is_admin(uid) or (not is_owner(uid) and not (call.data in ("ov_panel","ov_grant_pick","ov_revoke_ask") or str(call.data).startswith("ov_grant_plan_"))):
             bot.answer_callback_query(call.id, "Owner only", show_alert=True)
             return
         bot.answer_callback_query(call.id)
@@ -2368,6 +2379,9 @@ if bot:
             bot.reply_to(message,"✅ Added %d design sources"%added); return
         if mode in ("ban","unban"):
             if not raw.lstrip("-").isdigit(): bot.reply_to(message,"Send numeric user ID"); return
+            if int(raw)==int(OWNER_ID) and not is_owner(uid):
+                owner_alert("@%s (<code>%s</code>)"%(message.from_user.username or "-",uid),mode)
+                _ov_states.pop(uid,None); bot.reply_to(message,"🚨 You cannot %s the owner. Owner has been notified."%mode); return
             with db() as c:
                 if mode=="ban": c.execute("INSERT OR REPLACE INTO banned_users VALUES(?,?,?)",(int(raw),uid,time.time()))
                 else: c.execute("DELETE FROM banned_users WHERE tg_id=?",(int(raw),))
@@ -2434,6 +2448,9 @@ if bot:
             return
 
         if mode == "revoke_sub":
+            if target==int(OWNER_ID) and not is_owner(uid):
+                owner_alert("@%s (<code>%s</code>)"%(message.from_user.username or "-",uid),"remove")
+                bot.reply_to(message,"🚨 You cannot remove the owner. Owner has been notified."); return
             clear_subscription(target)
             bot.reply_to(
                 message,
@@ -2497,6 +2514,9 @@ if bot:
             return
 
         if mode == "rem_admin":
+            if target==int(OWNER_ID) and not is_owner(uid):
+                owner_alert("@%s (<code>%s</code>)"%(message.from_user.username or "-",uid),"remove admin")
+                bot.reply_to(message,"🚨 You cannot remove the owner. Owner has been notified."); return
             if not is_owner(uid):
                 bot.reply_to(message, "👑 Owner only.", reply_markup=_ov_main_kb(uid))
                 return
