@@ -1510,6 +1510,8 @@ def _ensure_king_rank(uid_hash, auth=None, fuid=None, email=None, password=None)
                 if attempts and all(a.get("http_status") == 404 for a in attempts):
                     # Retrying cannot create a missing Cloud Function.
                     break
+                if "rejected every payload variant" in str(rank_diag.get("conclusion") or ""):
+                    break
         except Exception as exc:
             last = {"ok": False, "message": str(exc)[:160]}
         time.sleep(0.25 * (attempt + 1))
@@ -1644,26 +1646,38 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
         res = {"ok": False, "message": "No profile fields"}
         diagnostics["profile_save"] = {"ok": False, "message": "No profile fields"}
         notes.append("profile:empty")
-    # Equipment gets its own save (both header encodings) so a clothes
-    # rejection cannot fail the rest of the profile copy above.
+    # Equipment gets its own save so a clothes rejection cannot fail the
+    # rest of the profile copy. The working inline bot uses header 13,
+    # male Gender=0 / female Gender=1, and sends allData with equipment.
     if equipment_mods:
         clothes_ok = False
         clothes_err = ""
         try:
             from copy import deepcopy as _dc
             _rec = _dc(nuker.get_record(tgt_hash, tgt_email) or {})
-            _rec.update(equipment_mods)
-            for _header in (13, 1):
+            _equipment = _dc(equipment_mods)
+            if isinstance(_equipment.get("personEquipmentsMale"), dict):
+                _equipment["personEquipmentsMale"]["Gender"] = 0
+            if isinstance(_equipment.get("personEquipmentsFemale"), dict):
+                _equipment["personEquipmentsFemale"]["Gender"] = 1
+            _rec.update(_equipment)
+            _attempts = []
+            if isinstance(_rec.get("allData"), str) and _rec.get("allData"):
+                _attempts.append(("source_equipment_copy_with_allData",
+                                  set(_equipment.keys()) | {"allData"}))
+            _attempts.append(("source_equipment_copy_without_allData",
+                              set(_equipment.keys())))
+            for _kind, _force_fields in _attempts:
                 _eq_diag = []
                 _eq_res = nuker._save(
                     tgt_hash, _rec,
-                    force_fields=set(equipment_mods.keys()),
-                    equipment_header=_header,
+                    force_fields=_force_fields,
+                    equipment_header=13,
                     diagnostics=_eq_diag,
                 )
                 diagnostics["equipment_attempts"].append({
-                    "kind": "source_equipment_copy", "equipment_header": _header,
-                    "fields": sorted(equipment_mods.keys()),
+                    "kind": _kind, "equipment_header": 13,
+                    "fields": sorted(_force_fields),
                     "ok": bool(_eq_res.get("ok")),
                     "message": _clone_diag_clean(_eq_res.get("message") or ""),
                     "save": _eq_diag[-1] if _eq_diag else {},
