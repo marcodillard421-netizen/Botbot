@@ -1152,6 +1152,277 @@ def api_clone():
 
 
 
+
+CAR_IDS = [line.split("|") for line in """0|BMW M3 E36|BMW|Sports Sedan|Europe
+1|BMW 135i|BMW|Hatchback|Europe
+2|Volkswagen Scirocco|Volkswagen|Coupe|Europe
+3|BMW M5 F10|BMW|Sports Sedan|Europe
+4|Mercedes G63|Mercedes-Benz|SUV|Europe
+5|Chevrolet Camaro|Chevrolet|Muscle Car|North America
+6|Subaru BRZ|Subaru|Sports Coupe|Asia
+7|Lexus LFA|Lexus|Supercar|Asia
+8|Infinity G37|Infiniti|Coupe|Asia
+9|Subaru Impreza WRX STI|Subaru|Sports Sedan|Asia
+10|Ferrari F12 Berlinetta|Ferrari|Supercar|Europe
+11|Nissan Skyline R34|Nissan|Sports Coupe|Asia
+12|Mitsubishi Evo X v3|Mitsubishi|Sports Sedan|Asia
+13|Honda Civic Redesign|Honda|Sedan|Asia
+14|Nissan GTR R35|Nissan|Supercar|Asia
+15|Audi RS6 C7 v3|Audi|Wagon|Europe
+17|Mercedes C63 AMG C204|Mercedes-Benz|Coupe|Europe
+18|Lamborghini Huracan|Lamborghini|Supercar|Europe
+19|Mercedes AMG GT|Mercedes-Benz|Sports Car|Europe
+20|Audi TTRS|Audi|Coupe|Europe
+21|Jeep Wrangler|Jeep|Off-road|North America
+22|BMW M6 F12|BMW|Sports Sedan|Europe
+23|Hyundai Veloster|Hyundai|Hatchback|Asia
+24|Porsche Panamera Turbo S|Porsche|Sedan|Europe
+27|Bugatti Chiron v3|Bugatti|Hypercar|Europe
+28|Porsche Cayenne Turbo S|Porsche|SUV|Europe
+29|Honda Civic|Honda|Sedan|Asia
+30|BMW M5 E39|BMW|Sports Sedan|Europe
+31|BMW M3 E60|BMW|Sports Sedan|Europe
+32|Koenigsegg Agera R|Koenigsegg|Hypercar|Europe
+35|Ford Mustang Boss 302|Ford|Muscle Car|North America
+37|Ford Transit|Ford|Van|North America
+39|Dodge Charger|Dodge|Sedan|North America
+40|Chevrolet Corvette ZR1 C7|Chevrolet|Sports Car|North America
+41|McLaren P1|McLaren|Hypercar|Europe
+43|Lexus GS350|Lexus|Sedan|Asia
+44|Lamborghini Veneno|Lamborghini|Hypercar|Europe
+45|BMW E34 540i|BMW|Sedan|Europe
+47|Honda S2000|Honda|Roadster|Asia
+48|Mazda RX8|Mazda|Sports Coupe|Asia
+49|Toyota Supra A80|Toyota|Sports Coupe|Asia
+51|Ferrari 250 GT California|Ferrari|Classic|Europe
+53|Nissan Skyline 2000GTR|Nissan|Classic|Asia
+54|BMW M535i E28|BMW|Sedan|Europe
+55|Hummer H1|Hummer|SUV|North America
+56|BMW M3 E92|BMW|Sports Coupe|Europe
+57|Cadillac CTV|Cadillac|Sedan|North America
+58|Ferrari 458 Italia|Ferrari|Supercar|Europe
+59|Smart Fortwo|Smart|City Car|Europe
+60|Cadillac Escalade|Cadillac|SUV|North America
+61|Mercedes W221 AMG S65|Mercedes-Benz|Sedan|Europe
+62|Dodge Charger SRT|Dodge|Sedan|North America
+65|Lamborghini Gallardo Spyder|Lamborghini|Supercar|Europe
+66|Chrysler 300|Chrysler|Sedan|North America
+70|Scania R730|Scania|Truck|Europe
+74|Peugeot 308|Peugeot|Hatchback|Europe
+76|BMW Z4 E89|BMW|Roadster|Europe
+77|Mini Cooper|Mini|Hatchback|Europe
+82|Mitsubishi Evo 9|Mitsubishi|Sports Sedan|Asia
+85|Ford F150 Raptor|Ford|Pickup|North America
+86|BMW X5M E73|BMW|SUV|Europe
+87|Mercedes CL65|Mercedes-Benz|Coupe|Europe
+88|BMW M3 E46|BMW|Sports Coupe|Europe
+89|Hudson Hornet|Hudson|Classic|North America
+99|LADA Priora|Lada|Sedan|Europe
+100|Tofas Sahin|Tofaş|Sedan|Asia
+102|LADA 2114|Lada|Hatchback|Europe
+103|BMW M4 F82|BMW|Sports Coupe|Europe
+104|BMW M5 F90|BMW|Sports Sedan|Europe
+105|Dodge Challenger Hellcat|Dodge|Muscle Car|North America
+106|Mercedes 190Evo|Mercedes-Benz|Sedan|Europe
+107|Audi R8 v3|Audi|Supercar|Europe
+108|Audi Quattro|Audi|Coupe|Europe
+109|Porsche 911 991|Porsche|Sports Car|Europe
+110|Land Rover Range Rover Sport|Land Rover|SUV|Europe
+111|Acura NSX|Acura|Supercar|Asia
+112|Mercedes S600 W140|Mercedes-Benz|Sedan|Europe
+113|Volkswagen Mk7 TSI|Volkswagen|Hatchback|Europe
+114|Mercedes W213 AMG E63|Mercedes-Benz|Sedan|Europe
+116|Mustang GT500|Ford|Muscle Car|North America
+117|Audi RS5|Audi|Coupe|Europe
+118|BMW X6M F86|BMW|SUV|Europe
+120|Toyota Camry 0|Toyota|Sedan|Asia
+121|Toyota Land Cruiser 200|Toyota|SUV|Asia
+123|Mercedes GLE 63S|Mercedes-Benz|SUV|Europe
+124|Rolls Royce Dawn|Rolls-Royce|Convertible|Europe
+125|Lamborghini Urus|Lamborghini|SUV|Europe
+126|GMC Sierra Double Cab|GMC|Pickup|North America
+127|BMW M2 F87|BMW|Coupe|Europe
+128|Nissan Silvia S15|Nissan|Sports Coupe|Asia
+129|Mazda RX7|Mazda|Sports Coupe|Asia
+130|Ford GT|Ford|Supercar|North America
+132|LADA 2107|Lada|Sedan|Europe
+133|Perodua Mywi|Perodua|Hatchback|Asia
+134|Toyota Mark2|Toyota|Sedan|Asia
+135|Audi RS6 C8|Audi|Wagon|Europe
+136|Mercedes W222 S63|Mercedes-Benz|Sedan|Europe
+138|BMW i8|BMW|Plug-in Hybrid|Europe
+139|Ford Crown Victoria|Ford|Sedan|North America
+140|Toyota AE86 Trueno|Toyota|Coupe|Asia
+141|Dodge Viper ACR|Dodge|Sports Car|North America
+142|Mercedes GT63s|Mercedes-Benz|Sedan|Europe
+143|Mercedes G63 W463|Mercedes-Benz|SUV|Europe
+144|BMW M8 F92|BMW|Sports Sedan|Europe
+145|Nissan 350Z|Nissan|Sports Coupe|Asia
+146|LADA Niva|Lada|SUV|Europe
+147|Honda Civic TypeR FK2|Honda|Hatchback|Asia
+148|Ford Mustang|Ford|Muscle Car|North America
+149|Chevrolet Bel Air|Chevrolet|Classic|North America
+150|Toyota Supra A90|Toyota|Sports Coupe|Asia
+152|Tofas Sahin|Tofaş|Sedan|Asia
+153|BMW M4 G82|BMW|Coupe|Europe
+154|Toyota Hilux GLX AN120|Toyota|Pickup|Asia
+155|F1 (Red)|Formula One|Race Car|Europe
+156|Nissan Skyline R34|Nissan|Sports Coupe|Asia
+157|Volkswagen Golf Mk2 GTI|Volkswagen|Hatchback|Europe
+158|Mazda Miata MX5 2016|Mazda|Roadster|Asia
+159|Lamborghini Aventador SVJ|Lamborghini|Supercar|Europe
+160|Dodge Challenger|Dodge|Muscle Car|North America
+161|Jeep Grand Cherokee|Jeep|SUV|North America
+162|McLaren 720s Senna|McLaren|Supercar|Europe
+163|Mercedes W113 SL|Mercedes-Benz|Classic|Europe
+164|Nomad Buggy|Nomad|Off-road|North America
+165|F1 Ferrari SF90 (Blue)|Ferrari|Race Car|Europe
+166|Chevrolet Corvette C8|Chevrolet|Sports Car|North America
+167|Dodge Ram TRX|Dodge|Pickup|North America
+168|Ford Explorer|Ford|SUV|North America
+169|Bentley Continental GT|Bentley|Coupe|Europe
+170|Peterbilt 579|Peterbilt|Truck|North America
+171|DAF XG480|DAF|Truck|Europe
+172|Rolls Royce Cullinan|Rolls-Royce|SUV|Europe
+173|Mercedes CLS63 v4|Mercedes-Benz|Sedan|Europe
+175|Mercedes W210 AMG E55|Mercedes-Benz|Sedan|Europe
+179|Dodge Diplomat|Dodge|Sedan|North America
+180|Ford F150|Ford|Pickup|North America
+181|Ford Mustang 65|Ford|Classic|North America
+182|Ford F150 Ken Block|Ford|Pickup|North America
+183|Ford Mustang KenBlock|Ford|Muscle Car|North America
+184|Mitsubishi Eclipse|Mitsubishi|Coupe|Asia
+185|Chevrolet Impala|Chevrolet|Sedan|North America
+186|Chevrolet Astro|Chevrolet|Van|North America
+187|Mazda Miata MX5 1994|Mazda|Roadster|Asia
+188|Porsche GT3 RS|Porsche|Sports Car|Europe
+190|Peugeot 406|Peugeot|Sedan|Europe
+191|Public Bus|Generic|Bus|Europe
+192|Dodge Ram TRX|Dodge|Offroad|USA
+194|Mercedes McLaren SLR|Mercedes-Benz|Supercar|Europe
+195|Intercity Bus|Generic|Bus|Europe
+196|Ford Falcon|Ford|Sedan|Australia
+197|Volkswagen Type2|Volkswagen|Van|Europe
+198|Koenigsegg Jesko|Koenigsegg|Hypercar|Europe
+199|Chevrolet Corvette C6|Chevrolet|Sports Car|North America
+200|Dodge Durango|Dodge|SUV|North America
+201|Mercedes CLK GTR|Mercedes-Benz|Supercar|Europe
+202|Pagani Zonda|Pagani|Hypercar|Europe
+204|Mercedes Sprinter|Mercedes-Benz|Van|Europe
+205|Porsche 911|Porsche|Sports Car|Europe
+206|Alfa Romeo Giulia|Alfa Romeo|Sedan|Europe
+207|Porsche 919|Porsche|Race Car|Europe
+208|Ford Bronco|Ford|SUV|North America
+209|Lexus ISF|Lexus|Sedan|Asia
+210|Corvette ZR1 C3|Chevrolet|Sports Car|North America
+211|Audi RS7|Audi|Sedan|Europe
+215|Chevrolet Tahoe|Chevrolet|SUV|North America
+217|BMW X7|BMW|SUV|Europe
+218|Toyota Crown Athlete G|Toyota|Sedan|Asia
+219|Volkswagen Passat B8 R-Line|Volkswagen|Sedan|Europe
+220|Nissan 240Z S30|Nissan|Classic|Asia
+221|Honda NSX 1990|Honda|Sports Car|Asia
+222|Porsche 918 Spyder|Porsche|Hypercar|Europe
+223|DeLorean DMC|DeLorean|Classic|North America
+224|Subaru WRX STI 2018|Subaru|Sedan|Asia
+226|Fiat Doblo|Fiat|Van|Europe
+227|Mercedes AMG One|Mercedes-Benz|Hypercar|Europe
+228|Audi RS2 v6|Audi|Wagon|Europe
+229|Ferrari F40|Ferrari|Supercar|Europe
+230|Land Rover Defender|Land Rover|SUV|Europe
+231|Toyota Land Cruiser 80|Toyota|SUV|Asia
+232|Kia Stinger|Kia|Sedan|Asia
+233|BMW 760i 2024|BMW|Sedan|Europe
+234|Aston Martin2 Vantage|Aston Martin|Sports Car|Europe
+235|Ford Mustang 2024 v7|Ford|Muscle Car|North America
+236|Fleetwood Bounder 1986|Fleetwood|RV|North America
+238|BMW M5 G90|BMW|Sports Sedan|North America
+239|Cadillac Escalade|Cadillac|SUV|North America
+240|Ford Focus RS mk2 v4|Ford|Hatchback|Europe
+241|Ferrari LaFerrari|Ferrari|Hypercar|Europe
+242|Chevrolet Camaro SS 2018|Chevrolet|Muscle Car|North America
+243|Jeep Rubicon Gladiator|Jeep|Pickup|North America
+244|Range Rover 2025|Land Rover|SUV|Europe
+245|Toyota Yaris GR|Toyota|Hatchback|Asia
+248|Skoda Superb Combi 2023|Škoda|Wagon|Europe
+249|Mercedes-Maybach S-Class (W223)|Mercedes-Benz|Sedan|Europe
+250|Porsche Carrera GT|Porsche|Supercar|Europe
+251|Toyota Altezza v4|Toyota|Sedan|Asia
+253|Ford F650|Ford|Truck|North America
+254|Dacia Logan|Dacia|Sedan|Europe
+255|Lexus IS300|Lexus|Sedan|Asia
+257|BMW M2 G87|BMW|Sedan|Europe
+258|Mercedes W124 E500|Mercedes-Benz|Sedan|Europe
+259|Toyota Fortuner|Toyota|SUV|Asia
+260|Nissan 400Z|Nissan|Sports Coupe|Asia
+261|Chevrolet Silverado|Chevrolet|Pickup|North America
+262|Toyota Celica GT-Four 1994 (ST205)|Toyota|Sedan|Asia
+264|Toyota Camry XV80|Toyota|Sedan|Asia
+270|Lotus Exige|Lotus|Sport|Europe
+271|Dodge Charger SRT8|Dodge|Sedan|USA
+274|Can-Am Maverick X3 Turbo R|Can-Am|Off-road|North America
+275|UAZ Hunter|UAZ|Off-road|Europe
+276|Polaris RZR Pro XP|Polaris|Off-road|North America""".splitlines() if line.strip()]
+def _design_table():
+    with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS design_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, category TEXT, description TEXT, email TEXT, password TEXT)")
+        c.commit()
+_design_table()
+@flask_app.route("/api/car_ids", methods=["POST"])
+def api_car_ids():
+    return jsonify({"ok": True, "cars": [{"id": int(r[0]), "name": r[1], "company": r[2] if len(r)>2 else "", "type": r[3] if len(r)>3 else "", "region": r[4] if len(r)>4 else ""} for r in CAR_IDS]})
+@flask_app.route("/api/account_details", methods=["POST"])
+def api_account_details():
+    body = request.get_json(silent=True) or {}; tg_id, _ = resolve_tg(body); sess = _sess(tg_id)
+    if not sess: return jsonify({"ok": False, "error": "login first"})
+    uid = sess.get("uid_key") or tg_id
+    nuker.load(uid, force=True); rec = nuker.get_record(uid, sess.get("email")) or {}
+    fl = rec.get("floats") or []; ints = rec.get("integers") or []
+    def fv(i): return len(fl)>i and float(fl[i] or 0) != 0
+    checks = {"Cars": bool(rec.get("fcar")), "W16": fv(32), "Fuel": fv(3), "Damage": fv(34), "Smoke": fv(33), "Horns": fv(27), "Houses": any(len(ints)>i and ints[i] for i in (8,110,111,112)), "Police lights": bool(rec.get("boughtPoliceLights")), "Sirens": bool(rec.get("boughtPoliceSirens")), "Animations": bool(rec.get("animations")), "Wheels": bool(rec.get("favouriteWheels")), "Levels": bool(rec.get("LevelsDoneTime"))}
+    return jsonify({"ok": True, "name": rec.get("Name",""), "id": rec.get("localID",""), "money": rec.get("money",0), "coin": rec.get("coin",0), "cars": len(rec.get("fcar") or []), "checks": checks})
+@flask_app.route("/api/designs", methods=["POST"])
+def api_designs():
+    body = request.get_json(silent=True) or {}; tg_id, _ = resolve_tg(body)
+    with db() as c: rows = c.execute("SELECT id,name,category,description FROM design_sources ORDER BY id").fetchall()
+    return jsonify({"ok": True, "is_owner": int(tg_id or 0)==OWNER_ID, "designs": [{"id":r[0],"name":r[1],"category":r[2],"description":r[3]} for r in rows]})
+@flask_app.route("/api/design_add", methods=["POST"])
+def api_design_add():
+    body = request.get_json(silent=True) or {}; tg_id, _ = resolve_tg(body)
+    if int(tg_id or 0) != OWNER_ID: return jsonify({"ok": False, "error": "owner only"}), 403
+    added = 0
+    for line in str(body.get("lines") or "").splitlines():
+        parts = [x.strip() for x in line.split("|")]
+        if len(parts) >= 5:
+            with db() as c: c.execute("INSERT INTO design_sources(name,category,description,email,password) VALUES(?,?,?,?,?)", parts[:5]); c.commit()
+            added += 1
+    return jsonify({"ok": added>0, "added": added})
+@flask_app.route("/api/design_remove", methods=["POST"])
+def api_design_remove():
+    body = request.get_json(silent=True) or {}; tg_id, _ = resolve_tg(body)
+    if int(tg_id or 0) != OWNER_ID: return jsonify({"ok": False, "error": "owner only"}), 403
+    with db() as c: c.execute("DELETE FROM design_sources WHERE id=?", (int(body.get("id") or 0),)); c.commit()
+    return jsonify({"ok": True})
+@flask_app.route("/api/design_generate", methods=["POST"])
+def api_design_generate():
+    body = request.get_json(silent=True) or {}; tg_id, _ = resolve_tg(body)
+    if not require_sub(tg_id): return jsonify({"ok": False, "error": "subscription_required"}), 403
+    with db() as c: row = c.execute("SELECT name,email,password FROM design_sources WHERE id=?", (int(body.get("id") or 0),)).fetchone()
+    if not row: return jsonify({"ok": False, "error": "not found"})
+    jid = _new_job_id()
+    def work():
+        try:
+            from cpm1_clone import web_bulk_clone
+            res = web_bulk_clone(row[1], row[2], 1, workers=1, max_limit=1)
+            accounts = res.get("accounts") or []
+            job_set(jid, status="done" if accounts else "error", percent=100, message="Generated" if accounts else "Failed")
+            bio = io.BytesIO(("\n".join(accounts)).encode()); bio.name = "design_account.txt"
+            bot.send_document(int(tg_id), bio, caption="Generated: " + str(row[0]))
+        except Exception as e:
+            job_set(jid, status="error", percent=100, message=str(e)[:200])
+    start_job("design", work)
+    return jsonify({"ok": True, "job_id": jid})
+
 @flask_app.route("/api/bulk_clone", methods=["POST"])
 def api_bulk_clone():
     body = request.get_json(silent=True) or {}

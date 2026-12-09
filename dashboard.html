@@ -22,7 +22,7 @@ body{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:12px 14px;margin-bottom:12px;
 }
-.brand{font-weight:800;background:linear-gradient(90deg,#c0d8ff,#4a9eff,#1a4db8,#8ec5ff);-webkit-background-clip:text;color:transparent}
+.brand{font-weight:800;background:linear-gradient(90deg,#f00,#ff7f00,#ff0,#0f0,#00f,#8b00ff);-webkit-background-clip:text;color:transparent}
 .top button{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:6px}
 .card{
   background:var(--card);border:1px solid var(--line);border-radius:16px;
@@ -47,16 +47,16 @@ body{
   background:rgba(127,29,29,.35);border:1px solid rgba(248,113,113,.35);
   color:#a8c8f0;border-radius:12px;padding:10px 12px;font-size:.82rem;margin-bottom:12px;display:none;
 }
-.sec{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 8px}
+.sec{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;background:linear-gradient(90deg,#f00,#ff7f00,#ff0,#0f0,#00f,#8b00ff);-webkit-background-clip:text;color:transparent;font-weight:800;margin:16px 0 8px}
 .row{
   display:flex;align-items:center;gap:12px;width:100%;
-  background:var(--card);border:1px solid var(--line);border-radius:14px;
-  padding:12px 14px;margin-bottom:8px;cursor:pointer;text-align:left;color:var(--text);
+  background:var(--card);border:1px solid #8b00ff;border-radius:12px;
+  padding:9px 11px;margin-bottom:6px;cursor:pointer;text-align:left;color:var(--text);
   font-size:.9rem;font-weight:500;
 }
 .row:active{opacity:.85}
 .ico{
-  width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
 }
 .ico svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .locked .row{opacity:.38;pointer-events:none}
@@ -123,7 +123,7 @@ body{
         <div class="name" id="tgName">—</div>
         <div class="meta" id="tgUser">@—</div>
         <div class="meta">ID <span id="tgId">—</span></div>
-        <div class="subline" id="subLine">Subscription —</div>
+        <div class="subline" id="subLine">Subscription —</div><button type="button" id="btnEye" style="background:none;border:0;font-size:18px;cursor:pointer">👁</button>
       </div>
     </div>
     <div class="stats">
@@ -190,6 +190,9 @@ body{
     <button class="row" data-a="plate_inject"><span class="ico" style="background:#134e4a"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg></span>Inject plates</button>
 
     
+    <div class="sec">Tools</div>
+    <button class="row" data-a="car_ids"><span class="ico" style="background:#6b21a8"></span>CarID Lookup</button>
+    <button class="row" data-a="design_gen"><span class="ico" style="background:#be185d"></span>Generate Account with Design</button>
     <div class="sec">Clone</div>
     <button class="row" data-a="clone_one"><span class="ico" style="background:#163a8c"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a5 5 0 0 1 10 0v1"/><circle cx="17" cy="9" r="2.5"/><path d="M21 20v-.5a4 4 0 0 0-5-3.9"/></svg></span>Clone Single Account</button>
     <button class="row" data-a="clone_bulk"><span class="ico" style="background:#1a4db8"><svg viewBox="0 0 24 24"><path d="M16 16v-4a4 4 0 0 0-8 0v4"/><rect x="4" y="16" width="16" height="5" rx="1"/></svg></span>Bulk Clone Accounts</button>
@@ -411,6 +414,11 @@ function renderCpmTaggedText(element, value){
   }
 }
 
+
+document.getElementById('btnEye').onclick=async()=>{const r=await api('/api/account_details',{}); if(!r.ok){toast('Login first');return;} promptModal('👁 Account Details', r.name+' · '+r.id+'\nMoney '+r.money+' Coins '+r.coin+' Cars '+r.cars+'\n'+Object.entries(r.checks).map(([k,v])=>k+' '+(v?'✅':'❌')).join('\n'),[],()=>{});};
+async function showCarIds(){const r=await api('/api/car_ids',{}); const q=prompt('Search CarID or name'); const list=(r.cars||[]).filter(c=>!q||String(c.id).includes(q)||c.name.toLowerCase().includes(q.toLowerCase())).slice(0,50); promptModal('CarID Lookup', list.map(c=>c.id+' | '+c.name).join('\n')||'None',[],()=>{});}
+async function showDesigns(){const r=await api('/api/designs',{}); const lines=(r.designs||[]).map(d=>d.id+' | '+d.name+' | '+d.category+' | '+d.description).join('\n')||'No designs yet'; promptModal('Generate Account with Design', lines+'\nEnter design ID to generate'+(r.is_owner?'\nOwner: type add or remove ID':''),['Design ID / add / remove ID'],async(v)=>{ if(v==='add'){promptModal('Add Design Sources','One per line: Name | Category | Description | email | password',['Name | Category | Description | email | password'],async(line)=>{const a=await api('/api/design_add',{lines:line}); toast(a.ok?'✅ Added':'❌ Failed');}); return;} if(v.startsWith('remove')){const a=await api('/api/design_remove',{id:parseInt(v.split(' ')[1]||'0')}); toast(a.ok?'🗑 Removed':'❌ Failed'); return;} const g=await api('/api/design_generate',{id:parseInt(v||'0')}); toast(g.ok?'Generating…':'❌ Failed'); if(g.job_id) pollJob(g.job_id,1);});}
+
 async function load(){
   const me = await api('/api/me', {});
   if(!me.ok){ toast('Open from Telegram bot'); return; }
@@ -556,6 +564,8 @@ if(a==='vinyl_one') return promptModal('Transfer vinyl — one car','Source emai
     toast(r.message||r.error||'OK');
   });
 
+  if(a==='car_ids') return showCarIds();
+  if(a==='design_gen') return showDesigns();
   if(a==='clone_one') return promptModal('Clone account','Copies money, coin, clothes, cars, rank, unlocks (not friends/ID)',['source@mail:pass','target@mail:pass'], async (s,t)=>{
     document.getElementById('modal').classList.remove('show');
     const sp=s.split(':'), tp=t.split(':');
