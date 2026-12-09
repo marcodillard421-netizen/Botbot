@@ -312,7 +312,7 @@ class Writer:
         # Writing 1 here made the server reject every equipment save
         # with HTTP 200 {"result": 0} (clothes unlock / profile clone).
         self.write_byte(header if header else 13)
-        for key in (["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "extra1", "extra2", "SelectedEquipments"] if header == 15 else ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]):
+        for key in (["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "extra1", "extra2", "SelectedEquipments"] if header == 15 else ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "extra1", "SelectedEquipments"] if header == 14 else ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]):
             vals = data.get(key, []) if isinstance(data, dict) else []
             if not isinstance(vals, list):
                 vals = []
@@ -377,7 +377,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=14 if fid == 42 else equipment_header); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
