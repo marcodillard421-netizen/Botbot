@@ -323,9 +323,9 @@ class Writer:
                 except Exception:
                     continue
             if key == "SelectedEquipments":
-                while len(clean) < 11:
+                while len(clean) < 13:
                     clean.append(-1)
-                clean = clean[:11]
+                clean = clean[:13]
             self.write_list(clean, self.write_int)
         try:
             self.write_int(int((data or {}).get("Gender", 0)))
