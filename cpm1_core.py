@@ -1136,6 +1136,7 @@ class SyncCPMNuker:
                 _e=base64.b64encode(AES.new(_k[:16],AES.MODE_CBC,b"\x00"*16).encrypt(pad(_c,16))).decode()
                 variants.append(("aes_RatingData_realistic",{"data":{"data":_e,"deviceId":fuid[:8]}}))
         variants.append(("probe_SetUserRating7",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7"))
+        variants.append(("probe_SetUserRating9",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating9"))
         variants.append(("probe_SetUserRating8",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating8"))
         rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
         rank_url = rank_urls[0]
@@ -1299,7 +1300,7 @@ class SyncCPMNuker:
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags")), "diagnostics": diagnostics}
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected")), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
