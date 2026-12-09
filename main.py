@@ -29,7 +29,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 _ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "").split(",") if x.strip()]
 ADMIN_IDS = set(_ADMIN_RAW)
 OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else None
-WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://lmol62j1bm.apps.bot-hosting.cloud").rstrip("/")
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://botbot-188c.onrender.com").rstrip("/")
 PORT = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or "26039")
 
 _DATA_DIR = os.environ.get("DATA_DIR") or next((d for d in ("/var/data","/data") if os.path.isdir(d) and os.access(d,os.W_OK)), "")
@@ -1511,6 +1511,9 @@ def webapp_kb(tg_id: int | None = None):
     url = (WEBAPP_URL or "").rstrip("/") + "/login"
     if url.startswith("http"):
         kb.add(types.InlineKeyboardButton("🚀 Open App", web_app=types.WebAppInfo(url=url)))
+        if bot and tg_id is not None:
+            try: bot.set_chat_menu_button(chat_id=tg_id, menu_button=types.MenuButtonWebApp(type="web_app", text="Open", web_app=types.WebAppInfo(url=url)))
+            except Exception as e: print("menu button chat", e)
     if tg_id is not None and is_admin(tg_id):
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
