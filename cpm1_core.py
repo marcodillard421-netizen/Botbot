@@ -355,7 +355,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsFemale"), (42, "personEquipmentsMale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -1253,19 +1253,19 @@ class SyncCPMNuker:
             label: (equipment.get("SelectedEquipments") if isinstance(equipment, dict) else None)
             for label, equipment in original_equipment.items()
         }
-        eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6, 21)) + [100],
-                   "cap": list(range(3, 64)), "face": [0, 1, 2, 100],
-                   "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100],
-                   "hair": list(range(3, 20)) + [100], "mask": list(range(3, 9)) + [100],
-                   "pants": list(range(26)), "shoes": list(range(31)),
-                   "top": list(range(2, 109)),
-                   "SelectedEquipments": [-1, 10, 19, 41, 100, 4, 20, 9, 22, 21, 74]}
-        eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [],
-                     "cap": list(range(3, 41)), "face": [0], "glasses": list(range(10)),
-                     "gloves": [1], "hair": [0, 7, 8, 9, 10], "mask": list(range(3, 8)),
-                     "pants": list(range(12)), "shoes": list(range(3, 15)),
-                     "top": list(range(5, 80)),
-                     "SelectedEquipments": [0, 0, -1, -1, -1, -1, -1, -1, 0, -1, -1]}
+        eq_male = {"Gender": 0, "bag": list(range(3)), "beard": list(range(21)),
+                   "cap": list(range(153)), "face": list(range(7)),
+                   "glasses": list(range(16)), "gloves": list(range(12)),
+                   "hair": list(range(20)), "mask": list(range(17)),
+                   "pants": list(range(33)), "shoes": list(range(39)),
+                   "top": list(range(204)),
+                   "SelectedEquipments": [-1]*11}
+        eq_female = {"Gender": 1, "bag": list(range(9)), "beard": [],
+                     "cap": list(range(105)), "face": [0], "glasses": list(range(16)),
+                     "gloves": list(range(9)), "hair": list(range(11)), "mask": list(range(16)),
+                     "pants": list(range(16)), "shoes": list(range(27)),
+                     "top": list(range(80)),
+                     "SelectedEquipments": [-1]*11}
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
         diagnostics["target_counts"] = {
