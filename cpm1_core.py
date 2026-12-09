@@ -1034,7 +1034,7 @@ class SyncCPMNuker:
             "profile_load_ok": load_ok,
             "auth_present": bool(auth),
             "auth_error": None if ok else _diag_clean(msg),
-            "endpoint": "europe-west1/SetUserRating6",
+            "endpoint": "europe-west1/SetUserRating7",
             "attempts": [],
             "cached_all_404": False,
             "cached_rejection": False,
@@ -1137,7 +1137,7 @@ class SyncCPMNuker:
                 variants.append(("aes_RatingData_realistic",{"data":{"data":_e,"deviceId":fuid[:8]}}))
         variants.append(("probe_SetUserRating7",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7"))
         variants.append(("probe_SetUserRating8",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating8"))
-        rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
+        rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
         rank_url = rank_urls[0]
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
         global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
