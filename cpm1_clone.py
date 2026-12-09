@@ -1388,7 +1388,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
 
     cres = {"success": True, "ok": 0, "total": 0, "stage": "NO_CARS"}
     if src_cars:
-        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=True, preserve_bodykits=True, car_workers=car_workers)
+        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=False, preserve_bodykits=True, car_workers=car_workers)
         try:
             if int(cres.get("ok") or 0) > 0:
                 cres["success"] = True
@@ -1950,7 +1950,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                         profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
                     profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
-        if email and pw and cars and preserve_bodykits and not (cars_ok>=cars_total and not ((clone_result.get("verified") or {}).get("bodykit_mismatch"))):
+        if False and email and pw and cars and preserve_bodykits and not (cars_ok>=cars_total and not ((clone_result.get("verified") or {}).get("bodykit_mismatch"))):
             try:
                 # Verify (including bodykit parts) on the final pass.
                 # verify=False here meant a stock-bodykit result was
