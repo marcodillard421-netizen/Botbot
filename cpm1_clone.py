@@ -14,8 +14,8 @@ import math
 import time
 
 # Parallel cloning
-CLONE_WORKERS = 10          # bulk account workers
-CAR_CLONE_WORKERS = 10      # maximum parallel car saves per account
+CLONE_WORKERS = 20          # bulk account workers
+CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
@@ -1926,7 +1926,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=max(2,min(20,40//max(1,workers))))
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=10)
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
         profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
@@ -1960,7 +1960,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                     src_uid=src_uid,
                     verify=True,
                     preserve_bodykits=True,
-                    car_workers=max(2,min(20,40//max(1,workers))),
+                    car_workers=10,
                 )
                 cars_ok = int(re_cars.get("ok") or 0)
                 clone_result = re_cars
@@ -2089,7 +2089,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "rank_ok": bool((statuses[index] or {}).get("rank_ok")),
             "cars_ok": int((statuses[index] or {}).get("cars_ok") or 0),
             "cars_total": int((statuses[index] or {}).get("cars_total") or 0),
-            "diagnostics": (statuses[index] or {}).get("diagnostics"),
+            "diagnostics": None,
         }
         for index, account in enumerate(accounts) if account
     ]

@@ -567,7 +567,7 @@ function pollJob(jobId, requestedCount){
       parts.push(elapsed + 's');
       metaEl.textContent = parts.join(' · '); const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpOrder').textContent='Order #'+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':'Running · Queue #'+(r.queue_position||1));
       document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
-      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(10,total||r.workers||1)));
+      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(20,total||r.workers||1)));
       document.getElementById('jobStatus').textContent=r.status||'running';
       document.getElementById('jobElapsed').textContent=elapsed+'s';
       if (r.status === 'done' || r.status === 'error') {
