@@ -1119,7 +1119,8 @@ class SyncCPMNuker:
             ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
             ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
         ])
-        rank_url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6"
+        rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
+        rank_url = rank_urls[0]
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
         global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
         with _RANK_DIAG_LOCK:
@@ -1250,8 +1251,8 @@ class SyncCPMNuker:
         # on a no-op save, then merge working-range IDs slot by slot so one
         # invalid slot cannot block the rest.
         wardrobe_results = {}
-        slots = ("hair", "face", "beard", "cap", "mask", "top",
-                 "gloves", "bag", "pants", "shoes", "glasses")
+        slots = ("face", "beard", "cap", "mask", "top",
+                 "gloves", "bag", "pants", "shoes", "glasses", "hair")
         for label, field, gender in (("male", "personEquipmentsMale", 0),
                                      ("female", "personEquipmentsFemale", 1)):
             target = deepcopy(data[field])

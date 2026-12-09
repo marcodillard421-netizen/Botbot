@@ -1650,7 +1650,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
     # Equipment gets its own save so a clothes rejection cannot fail the
     # rest of the profile copy. The working inline bot uses header 13,
     # male Gender=0 / female Gender=1, and sends allData with equipment.
-    if equipment_mods:
+    if False and equipment_mods:
         clothes_ok = False
         clothes_err = ""
         try:
