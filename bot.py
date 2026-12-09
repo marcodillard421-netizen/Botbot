@@ -129,6 +129,8 @@ def init_db():
 
 
 init_db()
+def _expiry_warn():
+    pass
 
 
 def is_admin(uid):

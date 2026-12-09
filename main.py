@@ -107,7 +107,6 @@ def db():
 
 
 def init_db():
-    except Exception: pass:
     with db() as c:
         c.execute(
             """CREATE TABLE IF NOT EXISTS users (
@@ -130,6 +129,8 @@ def init_db():
 
 
 init_db()
+def _expiry_warn():
+    pass
 
 
 def is_admin(uid):
