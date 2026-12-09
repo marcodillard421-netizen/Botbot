@@ -274,6 +274,10 @@ def clear_subscription(tg_id):
 
 
 def sub_status(tg_id):
+    if int(tg_id or 0) == OWNER_ID:
+        return {"active": True, "plan": "owner", "plan_label": "Owner", "remaining": "Unlimited", "expires_str": "Never"}
+    if is_admin(tg_id):
+        return {"active": True, "plan": "admin", "plan_label": "Admin", "remaining": "Unlimited", "expires_str": "Never"}
     u = get_user(tg_id)
     if not u or not u.get("sub_expires"):
         return {"active": False, "plan": None, "remaining": "None"}
