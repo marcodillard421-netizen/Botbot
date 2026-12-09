@@ -115,6 +115,11 @@ def init_db():
         c.execute("""CREATE TABLE IF NOT EXISTS promo_codes (code TEXT PRIMARY KEY, days INTEGER, max_uses INTEGER DEFAULT 0, uses INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created_by INTEGER, created_at REAL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS promo_redemptions (code TEXT, tg_id INTEGER, redeemed_at REAL, PRIMARY KEY(code,tg_id))""")
         c.execute("""CREATE TABLE IF NOT EXISTS design_sources (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,category TEXT,description TEXT,email TEXT,password TEXT,active INTEGER DEFAULT 1,created_at REAL)""")
+        c.execute("CREATE TABLE IF NOT EXISTS banned_users (tg_id INTEGER PRIMARY KEY, banned_by INTEGER, created_at REAL)")
+        c.execute("CREATE TABLE IF NOT EXISTS clone_history (id INTEGER PRIMARY KEY AUTOINCREMENT,tg_id INTEGER,kind TEXT,count INTEGER,status TEXT,created_at REAL)")
+        c.execute("CREATE TABLE IF NOT EXISTS expiry_warned (tg_id INTEGER,sub_expires REAL,days INTEGER,PRIMARY KEY(tg_id,sub_expires,days))")
+        try: c.execute("ALTER TABLE design_sources ADD COLUMN image_url TEXT")
+        except Exception: pass
         c.execute(
             """CREATE TABLE IF NOT EXISTS clone_cooldown (
                 tg_id INTEGER PRIMARY KEY, last_clone REAL)"""
@@ -163,6 +168,25 @@ def load_admins():
     if OWNER_ID:
         ADMIN_IDS.add(int(OWNER_ID))
     return sorted(ADMIN_IDS)
+
+def is_banned(uid):
+    try:
+        with db() as c: return c.execute("SELECT 1 FROM banned_users WHERE tg_id=?",(int(uid),)).fetchone() is not None
+    except Exception: return False
+def maintenance_on():
+    try:
+        with db() as c:
+            r=c.execute("SELECT value FROM settings WHERE key='maintenance'").fetchone(); return bool(r and r["value"]=="1")
+    except Exception: return False
+def blocked_reason(uid):
+    if is_owner(uid): return None
+    if is_banned(uid): return "banned"
+    if maintenance_on(): return "maintenance"
+    return None
+def log_clone(uid,kind,count,status="started"):
+    try:
+        with db() as c: c.execute("INSERT INTO clone_history(tg_id,kind,count,status,created_at) VALUES(?,?,?,?,?)",(int(uid),kind,int(count),status,time.time())); c.commit()
+    except Exception: pass
 
 
 def add_admin_id(uid: int) -> bool:
@@ -804,6 +828,7 @@ def api_action():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "telegram_required"}), 401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"Bot is in maintenance" if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     if not require_sub(tg_id):
         return jsonify({"ok": False, "error": "subscription_required"}), 403
     sess = _sess(tg_id)
@@ -1305,7 +1330,7 @@ def api_bulk_clone():
             job_set(jid, status="error", percent=100, message=str(e)[:200], error=str(e)[:200])
             _send_tg(tg_id, "❌ Bulk clone error: %s" % str(e)[:200])
 
-    set_last_clone(tg_id)
+    log_clone(tg_id,"bulk",count); set_last_clone(tg_id)
     start_job("bulk_clone", work, job_id=jid)
     if bot:
         load_admins(); kb=types.InlineKeyboardMarkup(); kb.add(types.InlineKeyboardButton("🛑 Cancel Bulk Clone",callback_data="canceljob_%s"%jid))
@@ -1318,13 +1343,14 @@ def api_bulk_clone():
 
 @flask_app.route("/api/design_sources",methods=["GET","POST"])
 def api_design_sources():
-    with db() as c: rows=c.execute("SELECT id,name,category,description FROM design_sources WHERE active=1 ORDER BY id").fetchall()
+    with db() as c: rows=c.execute("SELECT id,name,category,description,image_url FROM design_sources WHERE active=1 ORDER BY id").fetchall()
     return jsonify({"ok":True,"sources":[dict(r) for r in rows]})
 
 @flask_app.route("/api/generate_design",methods=["POST"])
 def api_generate_design():
     body=request.get_json(silent=True) or {}; tg_id,_=resolve_tg(body)
     if not tg_id: return jsonify({"ok":False,"error":"telegram_required"}),401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id)}),403
     if not require_sub(tg_id): return jsonify({"ok":False,"error":"subscription_required"}),403
     cd=clone_cooldown_remaining(tg_id)
     if cd>0: return jsonify({"ok":False,"error":"cooldown","message":"Clone cooldown: wait %d min %d sec"%(cd//60,cd%60)}),429
@@ -1346,9 +1372,27 @@ def api_generate_design():
             except Exception: _send_tg(tg_id,"\n".join(rows) or res.get("message","Done"))
         except Exception as e:
             job_set(jid,status="error",percent=100,message=str(e)[:200]); _send_tg(tg_id,"❌ Generate design error: %s"%str(e)[:200])
-    set_last_clone(tg_id); start_job("generate_design",work,job_id=jid)
+    log_clone(tg_id,"design",1); set_last_clone(tg_id); start_job("generate_design",work,job_id=jid)
     return jsonify({"ok":True,"job_id":jid,"message":"Generating design account"})
 
+
+def expiry_warning_loop():
+    while True:
+        try:
+            if bot:
+                now=time.time()
+                with db() as c: rows=c.execute("SELECT tg_id,sub_expires FROM users WHERE sub_expires>? AND sub_expires<?",(now,now+3*86400)).fetchall()
+                for r in rows:
+                    days=1 if r["sub_expires"]-now<=86400 else 3
+                    with db() as c:
+                        if c.execute("SELECT 1 FROM expiry_warned WHERE tg_id=? AND sub_expires=? AND days=?",(r["tg_id"],r["sub_expires"],days)).fetchone(): continue
+                        c.execute("INSERT INTO expiry_warned VALUES(?,?,?)",(r["tg_id"],r["sub_expires"],days)); c.commit()
+                    try: bot.send_message(int(r["tg_id"]),"⚠️ Your subscription expires in about %d day(s). Send message to owner @Tallshort420 to renew."%days)
+                    except Exception: pass
+        except Exception: pass
+        time.sleep(3600)
+try: threading.Thread(target=expiry_warning_loop,daemon=True).start()
+except Exception: pass
 
 def start_text(user):
     if is_owner(user.id):
@@ -1536,6 +1580,23 @@ if bot:
         _promo_states.pop(message.from_user.id,None); ok,msg=redeem_promo(message.from_user.id,message.text,message.from_user.username or ""); bot.reply_to(message,msg)
 
 
+
+    @bot.callback_query_handler(func=lambda c: c.data in ("ov_ban_ask","ov_unban_ask","ov_maint","ov_history","ov_bcast_subs"))
+    def cb_new_admin(call):
+        uid=call.from_user.id
+        if not is_admin(uid): bot.answer_callback_query(call.id,"Admin only",show_alert=True); return
+        if call.data=="ov_maint":
+            if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
+            val="0" if maintenance_on() else "1"
+            with db() as c: c.execute("INSERT INTO settings(key,value) VALUES('maintenance',?) ON CONFLICT(key) DO UPDATE SET value=?",(val,val)); c.commit()
+            bot.answer_callback_query(call.id,"Maintenance "+("ON" if val=="1" else "OFF")); bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
+        if call.data=="ov_history":
+            with db() as c:
+                rows=c.execute("SELECT * FROM clone_history ORDER BY id DESC LIMIT 30").fetchall(); tot=c.execute("SELECT COALESCE(SUM(count),0) s,COUNT(*) n FROM clone_history").fetchone()
+            txt="🧾 Clone History\nJobs: %d · Accounts: %d\n"%(tot["n"],tot["s"])+"\n".join("%s · %s · %d · %s"%(r["tg_id"],r["kind"],r["count"],time.strftime("%m/%d %H:%M",time.localtime(r["created_at"]))) for r in rows)
+            bot.send_message(call.message.chat.id,txt[:3500] or "No history",reply_markup=_ov_main_kb(uid)); return
+        mode={"ov_ban_ask":"ban","ov_unban_ask":"unban","ov_bcast_subs":"broadcast_subs"}[call.data]; _ov_states[uid]={"mode":mode}
+        bot.send_message(call.message.chat.id,"Send user ID to ban:" if mode=="ban" else "Send user ID to unban:" if mode=="unban" else "Send broadcast message for subscribers only:",reply_markup=_ov_cancel_kb())
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("canceljob_"))
     def cb_canceljob(call):
         if not is_admin(call.from_user.id):
@@ -1789,7 +1850,9 @@ if bot:
     def _ov_main_kb(uid: int):
         kb = types.InlineKeyboardMarkup(row_width=2)
         kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"),types.InlineKeyboardButton("🎟️ Promo Codes", callback_data="ov_promo"))
-        kb.row(types.InlineKeyboardButton("🎨 Design Sources", callback_data="ov_design"))
+        kb.row(types.InlineKeyboardButton("🎨 Design Sources", callback_data="ov_design"),types.InlineKeyboardButton("🧾 Clone History", callback_data="ov_history"))
+        kb.row(types.InlineKeyboardButton("🚫 Ban User",callback_data="ov_ban_ask"),types.InlineKeyboardButton("✅ Unban User",callback_data="ov_unban_ask"))
+        kb.row(types.InlineKeyboardButton("🛠️ Maintenance: "+("ON" if maintenance_on() else "OFF"),callback_data="ov_maint"),types.InlineKeyboardButton("📢 Broadcast Subs",callback_data="ov_bcast_subs"))
         kb.row(
             types.InlineKeyboardButton("➕ Grant Sub", callback_data="ov_grant_pick"),
             types.InlineKeyboardButton("➖ Revoke Sub", callback_data="ov_revoke_ask"),
@@ -2157,6 +2220,21 @@ if bot:
                         c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); added+=1
                 c.commit()
             bot.reply_to(message,"✅ Added %d design sources"%added); return
+        if mode in ("ban","unban"):
+            if not raw.lstrip("-").isdigit(): bot.reply_to(message,"Send numeric user ID"); return
+            with db() as c:
+                if mode=="ban": c.execute("INSERT OR REPLACE INTO banned_users VALUES(?,?,?)",(int(raw),uid,time.time()))
+                else: c.execute("DELETE FROM banned_users WHERE tg_id=?",(int(raw),))
+                c.commit()
+            _ov_states.pop(uid,None); bot.reply_to(message,("🚫 Banned " if mode=="ban" else "✅ Unbanned ")+raw); return
+        if mode=="broadcast_subs":
+            _ov_states.pop(uid,None)
+            with db() as c: ids=[r["tg_id"] for r in c.execute("SELECT tg_id FROM users WHERE sub_expires>? ",(time.time(),)).fetchall()]
+            ok=fail=0
+            for tid in ids:
+                try: bot.send_message(int(tid),raw); ok+=1
+                except Exception: fail+=1
+            bot.reply_to(message,"📢 Subscriber broadcast done\nSent: %d · Failed: %d"%(ok,fail)); return
         if mode == "broadcast":
             with db() as c:
                 rows = c.execute("SELECT tg_id FROM users").fetchall()
