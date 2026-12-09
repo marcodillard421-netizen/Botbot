@@ -1587,6 +1587,20 @@ if bot:
         if len(parts)!=5: bot.reply_to(message,"Usage: /adddesign Name | Category | Description | email | password"); return
         with db() as c: cur=c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); c.commit()
         bot.reply_to(message,"✅ Design source added #%d %s"%(cur.lastrowid,parts[0]))
+    @bot.message_handler(content_types=["document"])
+    def restore_designs_file(message):
+        if not is_admin(message.from_user.id): return
+        if "restoredesigns" not in (message.caption or "").lower(): return
+        info=bot.get_file(message.document.file_id); raw=bot.download_file(info.file_path).decode("utf-8","ignore")
+        added=0
+        with db() as c:
+            for line in raw.splitlines():
+                parts=[x.strip() for x in line.split("|")]
+                if len(parts)!=5: continue
+                if c.execute("SELECT id FROM design_sources WHERE email=? AND name=?",(parts[3],parts[0])).fetchone(): continue
+                c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); added+=1
+            c.commit()
+        bot.reply_to(message,"✅ Restored %d design sources"%added)
     @bot.message_handler(commands=["exportdesigns"])
     def cmd_exportdesigns(message):
         if not is_admin(message.from_user.id): return
