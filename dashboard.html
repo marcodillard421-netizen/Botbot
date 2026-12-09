@@ -512,7 +512,7 @@ async function submitAction(a, value){
   toast('Running…');
   try {
     const r = await api('/api/action', value !== undefined ? { action: a, value } : { action: a });
-    toast(r.ok?'✅ OK':'❌ Failed'));
+    toast(r.ok?'✅ OK':'❌ Failed');
     if (r.ok) {
       await load();
     }
@@ -572,7 +572,7 @@ function pollJob(jobId, requestedCount){
       if (r.status === 'done' || r.status === 'error') {
         clearInterval(_jobPollTimer);
         _jobPollTimer = null;
-        toast(r.ok?'✅ OK':'❌ Failed'));
+        toast(r.ok?'✅ OK':'❌ Failed');
       }
     } catch(e){}
   };
