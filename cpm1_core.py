@@ -1320,6 +1320,22 @@ class SyncCPMNuker:
                 data = deepcopy(_after)
                 data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
                 data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
+        if _full_counts.get("male", {}).get("total_items", 0) < 300:
+            _slots = ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
+            for _label, _field, _target in (("male", "personEquipmentsMale", eq_male), ("female", "personEquipmentsFemale", eq_female)):
+                for _slot in _slots:
+                    _rec = deepcopy(data)
+                    _cur = deepcopy(_rec.get(_field) or {})
+                    _cur[_slot] = sorted(set(_cur.get(_slot) or []) | set(_target.get(_slot) or []))
+                    _rec[_field] = self._normalize_equipment(_cur, _cur.get("Gender", _target.get("Gender", 0)))
+                    _r = self._save(uid, _rec, force_fields={_field, "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                    if self.load(uid, force=True):
+                        _after = self.get_record(uid, email) or {}
+                        _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
+                        diagnostics["attempts"].append({"kind": "slot_%s_%s" % (_label, _slot), "ok": bool(_r.get("ok")), "count": _full_counts[_label].get(_slot)})
+                        data = deepcopy(_after)
+                        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
+                        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
