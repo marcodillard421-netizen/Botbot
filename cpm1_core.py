@@ -240,7 +240,7 @@ def parse_player(buf: bytes) -> dict:
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
     player["FriendsID"] = r.read_list(lambda: (r.read_byte(), {"id": r.read_string(), "Name": r.read_string(), "accountID": r.read_string()})[1])
-    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment(extra_byte=True)})
+    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(extra_byte=True), "personEquipmentsFemale": r.read_equipment(extra_byte=True)})
     if r.read_byte() == 0: player["platesData"] = None
     else:
         def read_vinyl(): r.read_byte(); return {"vectors": r.read_list(lambda: {"x": r.read_float(), "y": r.read_float(), "z": r.read_float()}), "v": r.read_list(r.read_string), "floats": r.read_list(r.read_float), "text": r.read_string()}
@@ -333,7 +333,7 @@ class Writer:
             if key == "SelectedEquipments":
                 while len(clean) < 11:
                     clean.append(-1)
-                clean = clean[:11]
+                clean = clean[:15]
             if key == "SelectedEquipments" and extra_byte:
                 self.write_int(len(clean)); self.write_byte(0)
                 for v in clean: self.write_int(v)
@@ -391,7 +391,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=(fid == 42)); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=True); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
