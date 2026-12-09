@@ -1164,7 +1164,14 @@ class SyncCPMNuker:
                     "region": "europe-west1", "function": _url.rsplit("/",1)[-1],
                     "variant": variant, "http_status": status, "response": response,
                 })
-                if isinstance(result, dict) and self._ok(result):
+                _cb_ok=False
+                try:
+                    _r=result.get("result") if isinstance(result,dict) else None
+                    _parsed=json.loads(_r) if isinstance(_r,str) else _r
+                    _cb=_parsed.get("callback") if isinstance(_parsed,dict) else None
+                    _cb_ok=isinstance(_cb,dict) and "time" in _cb and "cars" in _cb
+                except Exception: pass
+                if isinstance(result, dict) and (self._ok(result) or _cb_ok):
                     _WORKING_RANK_URL = rank_url
                     _WORKING_RANK_VARIANT = variant
                     _RANK_REJECT_CACHE_UNTIL = 0.0
