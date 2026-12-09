@@ -833,7 +833,7 @@ def api_action():
             "unl_houses": lambda: nuker.unlock_houses(uid),
             "unl_wheels": lambda: nuker.unlock_wheels(uid),
             "unl_levels": lambda: nuker.complete_all_levels(uid),
-            "unl_clothes": lambda: nuker.unlock_all_clothes(uid),
+            "unl_clothes": lambda: {"ok": False, "message": "All Clothes disabled for now"},
             "unl_all": lambda: nuker.unlock_all_features(uid),
             "acc_name": lambda: nuker.change_player_name(uid, str(value or "")),
         }
