@@ -355,7 +355,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsFemale"), (42, "personEquipmentsMale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
