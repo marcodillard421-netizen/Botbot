@@ -372,7 +372,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (51, "personEquipmentsMale"), (52, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -1307,20 +1307,6 @@ class SyncCPMNuker:
                 save_probe.append(_entry)
         diagnostics["save_probe"] = save_probe
         # Full-profile save is the only path that persisted male 505; slot saves revert.
-        _orig_rec = deepcopy(data)
-        _orig_rec["personEquipmentsMale"] = deepcopy(original_equipment.get("male"))
-        _orig_rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-        _orig_res = self._save(uid, _orig_rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-        diagnostics["attempts"].append({"kind": "original_unchanged", "ok": bool(_orig_res.get("ok")), "message": _diag_clean(_orig_res.get("message"), 180)})
-        for _kind, _fields, _ver in (("orig_male", {"personEquipmentsMale", "allData"}, 8), ("orig_female", {"personEquipmentsFemale", "allData"}, 8), ("orig_no_alldata", {"personEquipmentsMale", "personEquipmentsFemale"}, 8), ("orig_v9", {"personEquipmentsMale", "personEquipmentsFemale", "allData"}, 9)):
-            _r = self._save(uid, _orig_rec, force_fields=_fields, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver)
-            diagnostics["attempts"].append({"kind": _kind, "ok": bool(_r.get("ok")), "message": _diag_clean(_r.get("message"), 120)})
-        _orig_mapping = list(FIELD_MAPPING)
-        for _pair in ((17, 19), (39, 40), (49, 50), (51, 52)):
-            FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
-            _r = self._save(uid, _orig_rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-            diagnostics["attempts"].append({"kind": "orig_fields_%s_%s" % _pair, "ok": bool(_r.get("ok")), "message": _diag_clean(_r.get("message"), 120)})
-        FIELD_MAPPING[:] = _orig_mapping
         _full_counts = {}
         for _label, _field in (("both", "personEquipmentsMale"),):
             _rec = deepcopy(data)
