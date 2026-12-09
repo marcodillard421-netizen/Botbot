@@ -219,15 +219,19 @@ class Reader:
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
     def read_equipment(self):
+        _start = self.pos
         header = self.read_byte()
         LAST_EQUIPMENT_HEADERS.append(header)
         if header == 0: return None
-        return {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]} | {"Gender": self.read_int()}
+        _eq = {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]} | {"Gender": self.read_int()}
+        LAST_EQUIPMENT_RAW.append(self.buf[_start:self.pos][-90:].hex())
+        return _eq
 
 LAST_EQUIPMENT_HEADERS = []
+LAST_EQUIPMENT_RAW = []
 
 def parse_player(buf: bytes) -> dict:
-    LAST_EQUIPMENT_HEADERS.clear()
+    LAST_EQUIPMENT_HEADERS.clear(); LAST_EQUIPMENT_RAW.clear()
     r = Reader(buf)
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
@@ -381,7 +385,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=(fid == 42)); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header, extra_byte=False); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -1304,7 +1308,7 @@ class SyncCPMNuker:
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected")), "diagnostics": diagnostics}
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2]), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
