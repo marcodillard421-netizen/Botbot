@@ -1289,6 +1289,25 @@ class SyncCPMNuker:
                 save_probe.append(_entry)
                 if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
                     diagnostics["save_probe"] = save_probe
+        # Full-profile save is the only path that persisted male 505; slot saves revert.
+        # Save each wardrobe in a full profile, reload, and stop before slot saves overwrite it.
+        _full_counts = {}
+        for _label, _field in (("male", "personEquipmentsMale"), ("female", "personEquipmentsFemale")):
+            _rec = deepcopy(data)
+            if _label == "male":
+                _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
+            _res = self._save(uid, _rec, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
+            if self.load(uid, force=True):
+                _after = self.get_record(uid, email) or {}
+                _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
+                data = deepcopy(_after)
+                data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
+                data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+        diagnostics["after_counts"] = _full_counts
+        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
+        if _full_counts.get("male", {}).get("total_items", 0) >= 300:
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
                     return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
             else:
                 save_probe.append(_entry)
