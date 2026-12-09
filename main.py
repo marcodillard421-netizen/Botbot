@@ -818,7 +818,7 @@ def api_action():
             return jsonify({"ok": True, "message": "Custom rainbow ID saved; reopen the game to refresh it."})
 
         mapping = {
-            "acc_rank": lambda: nuker.set_rank(uid),
+            "acc_rank": lambda: {"ok": False, "message": "King rank disabled for now"},
             "acc_refresh": lambda: nuker.get_account_info(uid, force_refresh=True),
             "eco_money": lambda: nuker.set_money(uid, 50_000_000),
             "eco_coin": lambda: nuker.set_coin(uid, 500_000),

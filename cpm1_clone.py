@@ -1472,6 +1472,7 @@ def _ensure_king_rank(uid_hash, auth=None, fuid=None, email=None, password=None)
     refresh or re-login, and it discarded set_rank's real error and
     reported only "rank_fail" for every account.
     """
+    return True, {"ok": True, "message": "King rank disabled for now"}
     last = {"ok": False, "message": "rank save was not attempted"}
     for attempt in range(3):
         try:
