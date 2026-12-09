@@ -323,9 +323,9 @@ class Writer:
                 except Exception:
                     continue
             if key == "SelectedEquipments":
-                while len(clean) < 13:
+                while len(clean) < 11:
                     clean.append(-1)
-                clean = clean[:13]
+                clean = clean[:11]
             self.write_list(clean, self.write_int)
         try:
             self.write_int(int((data or {}).get("Gender", 0)))
@@ -1253,19 +1253,8 @@ class SyncCPMNuker:
             label: (equipment.get("SelectedEquipments") if isinstance(equipment, dict) else None)
             for label, equipment in original_equipment.items()
         }
-        eq_male = {"Gender": 0, "bag": list(range(3)), "beard": list(range(21)),
-                   "cap": list(range(153)), "face": list(range(7)),
-                   "glasses": list(range(16)), "gloves": list(range(12)),
-                   "hair": list(range(20)), "mask": list(range(17)),
-                   "pants": list(range(33)), "shoes": list(range(39)),
-                   "top": list(range(204)),
-                   "SelectedEquipments": [-1]*11}
-        eq_female = {"Gender": 1, "bag": list(range(9)), "beard": [],
-                     "cap": list(range(105)), "face": [0], "glasses": list(range(16)),
-                     "gloves": list(range(9)), "hair": list(range(11)), "mask": list(range(16)),
-                     "pants": list(range(16)), "shoes": list(range(27)),
-                     "top": list(range(80)),
-                     "SelectedEquipments": [-1]*11}
+        eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6,21)) + [100], "cap": list(range(3,64)), "face": [0,1,2,100], "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100], "hair": list(range(3,20)) + [100], "mask": list(range(3,9)) + [100], "pants": list(range(26)), "shoes": list(range(31)), "top": list(range(2,109)), "SelectedEquipments": [-1,10,19,41,100,4,20,9,22,21,74]}
+        eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
         diagnostics["target_counts"] = {
@@ -1295,11 +1284,11 @@ class SyncCPMNuker:
         diagnostics["save_probe"] = save_probe
         # Full-profile save is the only path that persisted male 505; slot saves revert.
         _full_counts = {}
-        for _label, _field in (("male", "personEquipmentsMale"), ("female", "personEquipmentsFemale")) * 3:
+        for _label, _field in (("both", "personEquipmentsMale"),):
             _rec = deepcopy(data)
             if _label == "male":
                 _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
             diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
             if self.load(uid, force=True):
                 _after = self.get_record(uid, email) or {}
