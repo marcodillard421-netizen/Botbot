@@ -355,7 +355,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsFemale"), (42, "personEquipmentsMale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -1277,6 +1277,15 @@ class SyncCPMNuker:
         # from each current wardrobe, find a Gender value the server accepts
         # on a no-op save, then merge working-range IDs slot by slot so one
         # invalid slot cannot block the rest.
+        inline_ok = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"})
+        diagnostics["inline_both_save_ok"] = bool(inline_ok)
+        if inline_ok and self.load(uid, force=True):
+            _after = self.get_record(uid, email) or {}
+            _counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
+            diagnostics["after_counts"] = _counts
+            diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
+            if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
+                return {"ok": True, "message": "All clothes unlocked | DIAG clothes: inline_both=True after_counts=%s headers=%s" % (_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
