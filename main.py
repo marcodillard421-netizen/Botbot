@@ -64,8 +64,13 @@ PLANS = {
 # GCash payment (users pay then send receipt to bot → admin)
 PAY_GCASH_NAME = os.environ.get("PAY_GCASH_NAME", "RODANTE M").strip()
 PAY_GCASH = os.environ.get("PAY_GCASH", "09971062998").strip()
+PAY_PAYPAL = os.environ.get("PAY_PAYPAL", "").strip()
+PAY_OTHER = os.environ.get("PAY_OTHER", "").strip()
 PAY_NOTE = os.environ.get("PAY_NOTE", "Send GCash receipt screenshot to this bot after payment.").strip()
 
+
+def money_pay_text(key=None):
+    return _money_instructions_plain()
 
 def _money_instructions():
     parts = ["<b>Pay with money</b>"]
