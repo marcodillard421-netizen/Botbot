@@ -1349,7 +1349,7 @@ class SyncCPMNuker:
                 record = deepcopy(data)
                 record[field] = self._normalize_equipment(trial, accepted_gender)
                 force_fields = {field}
-                if slot != "hair" and isinstance(data.get("allData"), str) and data.get("allData"):
+                if isinstance(data.get("allData"), str) and data.get("allData"):
                     force_fields.add("allData")
                 save_diag = []
                 res = self._save(uid, record, force_fields=force_fields,
