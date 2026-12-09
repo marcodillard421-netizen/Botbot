@@ -364,7 +364,7 @@ def create_promo(code,days,created_by,max_uses=0):
     with db() as c:
         c.execute("INSERT INTO promo_codes (code,days,max_uses,uses,active,created_by,created_at) VALUES (?,?,?,0,1,?,?) ON CONFLICT(code) DO UPDATE SET days=excluded.days,max_uses=excluded.max_uses,active=1",(code,int(days),int(max_uses),created_by,time.time())); c.commit()
     return code
-def redeem_promo(tg_id,code):
+def redeem_promo(tg_id,code,username=""):
     code=(code or "").strip().upper()
     with db() as c:
         r=c.execute("SELECT * FROM promo_codes WHERE code=? AND active=1",(code,)).fetchone()
@@ -372,7 +372,13 @@ def redeem_promo(tg_id,code):
         if r["max_uses"] and r["uses"]>=r["max_uses"]: return False,"Promo code used up"
         if c.execute("SELECT 1 FROM promo_redemptions WHERE code=? AND tg_id=?",(code,tg_id)).fetchone(): return False,"Already redeemed"
         c.execute("INSERT INTO promo_redemptions VALUES (?,?,?)",(code,tg_id,time.time())); c.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?",(code,)); c.commit(); days=int(r["days"])
-    upsert_user(tg_id); set_subscription_days(tg_id,days); return True,"✅ Promo redeemed: %d days free access"%days
+    upsert_user(tg_id); set_subscription_days(tg_id,days)
+    if bot:
+        load_admins()
+        for aid in ADMIN_IDS:
+            try: bot.send_message(aid,"🎟️ Promo redeemed\nCode: <code>%s</code> · %d days\nUser ID: <code>%s</code> @%s"%(code,days,tg_id,username or "-"),parse_mode="HTML")
+            except Exception: pass
+    return True,"✅ Promo redeemed: %d days free access"%days
 
 
 def clear_subscription(tg_id):
@@ -1465,10 +1471,10 @@ if bot:
     def cmd_redeem(message):
         parts=(message.text or "").split()
         if len(parts)<2: _promo_states[message.from_user.id]=True; bot.reply_to(message,"🎟️ Send your promo code:"); return
-        ok,msg=redeem_promo(message.from_user.id,parts[1]); bot.reply_to(message,msg)
+        ok,msg=redeem_promo(message.from_user.id,parts[1],message.from_user.username or ""); bot.reply_to(message,msg)
     @bot.message_handler(func=lambda m: bool(m.from_user and m.from_user.id in _promo_states and m.text and not m.text.startswith("/")))
     def on_promo_input(message):
-        _promo_states.pop(message.from_user.id,None); ok,msg=redeem_promo(message.from_user.id,message.text); bot.reply_to(message,msg)
+        _promo_states.pop(message.from_user.id,None); ok,msg=redeem_promo(message.from_user.id,message.text,message.from_user.username or ""); bot.reply_to(message,msg)
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("receipt_"))
     def cb_receipt(call):
@@ -1878,6 +1884,7 @@ if bot:
         if data=="ov_promo":
             kb=types.InlineKeyboardMarkup(row_width=2)
             kb.row(types.InlineKeyboardButton("➕ Create Promo",callback_data="ov_promo_create"),types.InlineKeyboardButton("📋 List Promos",callback_data="ov_promo_list"))
+            kb.row(types.InlineKeyboardButton("👥 Redeemed List",callback_data="ov_promo_redeemed"),types.InlineKeyboardButton("🧹 Clear Redeemed",callback_data="ov_promo_clear"))
             kb.row(types.InlineKeyboardButton("🔙 Back",callback_data="ov_panel"))
             _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>",kb); return
         if data=="ov_promo_create":
@@ -1887,6 +1894,15 @@ if bot:
             with db() as c: rows=c.execute("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 25").fetchall()
             lines=["<code>%s</code> · %dd · uses %d%s"%(r["code"],r["days"],r["uses"],("/"+str(r["max_uses"])) if r["max_uses"] else "") for r in rows]
             _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>\n"+("\n".join(lines) or "None"),_ov_main_kb(uid)); return
+
+
+        if data=="ov_promo_redeemed":
+            with db() as c: rows=c.execute("SELECT r.code,r.tg_id,r.redeemed_at,u.username FROM promo_redemptions r LEFT JOIN users u ON u.tg_id=r.tg_id ORDER BY r.redeemed_at DESC LIMIT 50").fetchall()
+            lines=["<code>%s</code> · ID <code>%s</code> @%s"%(r["code"],r["tg_id"],r["username"] or "-") for r in rows]
+            _send_or_edit_ov(chat_id,msg_id,"👥 <b>REDEEMED LIST</b>\n"+("\n".join(lines) or "None yet"),_ov_main_kb(uid)); return
+        if data=="ov_promo_clear":
+            with db() as c: c.execute("DELETE FROM promo_redemptions"); c.execute("UPDATE promo_codes SET uses=0"); c.commit()
+            _send_or_edit_ov(chat_id,msg_id,"🧹 Redeemed list cleared. Promo uses reset.",_ov_main_kb(uid)); return
 
         if data == "ov_stats":
             now = time.time()
