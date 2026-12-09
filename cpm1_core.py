@@ -377,7 +377,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13) -> Optiona
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if fid in (41, 42): w.write_equipment(value, header=14 if fid == 42 else equipment_header); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value, header=equipment_header); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -1289,7 +1289,7 @@ class SyncCPMNuker:
             _rec = deepcopy(data)
             if _label == "male":
                 _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
             diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
             if self.load(uid, force=True):
                 _after = self.get_record(uid, email) or {}
