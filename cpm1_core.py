@@ -23,13 +23,23 @@ SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRec
 # The rating function is SetUserRating4 in us-central1. SetUserRating5
 # does not exist in either region (Google HTML 404 in both, confirmed
 # live), so 4 comes first and the 5s are only last-resort fallbacks.
+# SetUserRating4 and SetUserRating5 both 404 in both regions (confirmed
+# live 2026-12-08), so probe the neighbouring versions/names in order.
+# The first endpoint that answers non-404 is cached for the process, so
+# bulk clone does not re-probe for every account.
+_RANK_NAMES = [
+    "SetUserRating6", "SetUserRating7", "SetUserRating8",
+    "SetUserRating9", "SetUserRating10", "SetUserRating3",
+    "SetUserRating", "UpdateUserRating", "SaveUserRating",
+    "SetUserRating4", "SetUserRating5",
+]
 RANK_URLS = [
-    "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating4",
-    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating4",
-    "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
-    "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating5",
+    "https://%s-cp-multiplayer.cloudfunctions.net/%s" % (region, name)
+    for name in _RANK_NAMES
+    for region in ("us-central1", "europe-west1")
 ]
 RANK_URL = RANK_URLS[0]
+_WORKING_RANK_URL = None
 MAX_MONEY = 50_000_000
 MAX_COIN = 500_000
 GAME_HEADERS = {
@@ -710,8 +720,12 @@ class SyncCPMNuker:
         if not ok or not auth:
             return {"ok": False, "message": "No valid account authorization for rank save"}
         rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e13, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
+        global _WORKING_RANK_URL
         last_failure = {"ok": False, "message": "Rank API was not attempted"}
-        for rank_url in RANK_URLS:
+        rank_urls = ([_WORKING_RANK_URL] if _WORKING_RANK_URL else []) + [
+            u for u in RANK_URLS if u != _WORKING_RANK_URL
+        ]
+        for rank_url in rank_urls:
             result = self._post(rank_url, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
             status = result.get("_http_status") if isinstance(result, dict) else None
             detail = ""
@@ -722,7 +736,7 @@ class SyncCPMNuker:
                 detail = re.sub(r"<[^>]+>", " ", detail)
                 detail = " ".join(html.unescape(detail).split())[:120]
             if status is not None and not (200 <= int(status) < 300):
-                last_failure = {"ok": False, "message": ("Rank API HTTP %s %s" % (status, detail)).strip()[:200]}
+                last_failure = {"ok": False, "message": ("Rank API HTTP %s at %s %s" % (status, rank_url.rsplit("/", 1)[-1], detail)).strip()[:200]}
                 if int(status) == 404:
                     continue  # wrong region/function name: try the next URL
                 return last_failure

@@ -1087,6 +1087,13 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
             with token_lock:
                 tok, uid_ = state["token"], state["uid"]
             sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=3, normalize=not preserve_bodykits)
+            if not sr.get("success") and isinstance(car, dict) and car.get("bodyKitMeshMods") is not None:
+                stripped = dict(car)
+                stripped.pop("bodyKitMeshMods", None)
+                sr2 = cpm1_save_car_encrypted_v2(tok, stripped, uid_, retries=2, normalize=not preserve_bodykits)
+                if sr2.get("success"):
+                    sr = sr2
+                    sr["bodykit_dropped"] = True
             if sr.get("success"):
                 break
             if recovery >= 2:
@@ -1717,7 +1724,18 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             detail = rank_msg or (rank_match.group(1).strip() if rank_match else "rank save was not confirmed")
             problems.append("KING RANK: " + detail[:160])
         if not cars_ok_enough:
-            problems.append("CARS: %d/%d copied" % (cars_ok, cars_total))
+            car_detail = "CARS: %d/%d copied" % (cars_ok, cars_total)
+            _failed = clone_result.get("failed") or []
+            if _failed:
+                car_detail += " (%s: %s)" % (
+                    _failed[0].get("stage", "CAR_SAVE"),
+                    str(_failed[0].get("error", ""))[:120],
+                )
+            elif clone_result.get("status_error"):
+                car_detail += " (status: %s)" % str(clone_result["status_error"])[:120]
+            elif clone_result.get("error"):
+                car_detail += " (%s)" % str(clone_result["error"])[:120]
+            problems.append(car_detail)
         verified = clone_result.get("verified") or {}
         if verified.get("bodykit_mismatch"):
             problems.append("BODYKIT: parts did not persist on CarIDs %s"
