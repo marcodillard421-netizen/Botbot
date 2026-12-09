@@ -106,7 +106,14 @@ def db():
     return c
 
 
-def init_db():
+def init_db()
+def _expiry_warn():
+    try:
+        with db() as c: rows=c.execute("SELECT tg_id,sub_expires FROM users WHERE sub_expires>? AND sub_expires<?",(time.time(),time.time()+3*86400)).fetchall()
+        for r in rows:
+            try: bot.send_message(r[0],"⚠️ Subscription expires soon")
+            except Exception: pass
+    except Exception: pass:
     with db() as c:
         c.execute(
             """CREATE TABLE IF NOT EXISTS users (
@@ -1117,6 +1124,7 @@ def api_clone():
             "error": "cooldown",
             "message": "Clone cooldown: wait %d min %d sec" % (cd // 60, cd % 60),
         }), 429
+    if get_setting("maintenance","0")=="1" and int(tg_id)!=OWNER_ID: return jsonify({"ok":False,"error":"maintenance"}),503
     src_email, src_pass = (body.get("src_email") or "").strip(), body.get("src_pass") or ""
     tgt_email, tgt_pass = (body.get("tgt_email") or "").strip(), body.get("tgt_pass") or ""
     if not all([src_email, src_pass, tgt_email, tgt_pass]):
@@ -1486,6 +1494,8 @@ def api_bulk_clone():
 
     if not is_admin(tg_id):
         set_last_clone(tg_id)
+    with db() as _c:
+        _c.execute("CREATE TABLE IF NOT EXISTS clone_history (tg_id INTEGER, kind TEXT, count INTEGER, ts REAL)"); _c.execute("INSERT INTO clone_history VALUES(?,?,?,?)",(int(tg_id),"bulk",count,time.time())); _c.commit()
     start_job("bulk_clone", work, job_id=jid)
     extra = ""
     if free_access_enabled() and not is_paid_sub(tg_id) and not is_admin(tg_id):
@@ -1514,7 +1524,7 @@ def start_text(user):
         "📦 %s\n"
         "━━━━━━━━━━━━━━━━\n"
         "Features run in the <b>Mini App</b>.\n"
-        "Admins need no subscription. Users unlock after GCash + admin approval."
+        "Send message to owner @Tallshort420"
     ) % (user.first_name or "User", user.id, user.username or "—", sub)
 
 
@@ -1987,6 +1997,28 @@ if bot:
                 with db() as c: c.execute("INSERT INTO design_sources(name,category,description,email,password) VALUES(?,?,?,?,?)",parts[:5]); c.commit()
                 added+=1
         bot.reply_to(message,"✅ Restored %d designs"%added)
+
+
+    @bot.message_handler(commands=["maintenance","clonehistory","broadcastsubs","help"])
+    def cmd_extra(message):
+        cmd=(message.text or "").split()[0].lstrip("/").split("@")[0]
+        if cmd=="help":
+            return bot.reply_to(message,"Commands:\n/start /help /requestsub /redeem CODE\nAdmin: /adminpanel /givesub /remsub /ban /unban\nOwner: /overseer /maintenance on|off /clonehistory /broadcastsubs TEXT /addpromo /delpromo /redeemed /approvesub /exportdesigns /designpic\nCaption: restoredesigns")
+        if message.from_user.id != OWNER_ID: return
+        if cmd=="maintenance":
+            on="on" in (message.text or "").lower(); set_setting("maintenance","1" if on else "0"); return bot.reply_to(message,"Maintenance "+("ON" if on else "OFF"))
+        if cmd=="clonehistory":
+            with db() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS clone_history (tg_id INTEGER, kind TEXT, count INTEGER, ts REAL)"); rows=c.execute("SELECT tg_id,kind,count,ts FROM clone_history ORDER BY ts DESC LIMIT 50").fetchall()
+            return bot.reply_to(message,"\n".join("%s | %s | %s"%(r[0],r[1],r[2]) for r in rows) or "No clone history")
+        if cmd=="broadcastsubs":
+            text=(message.text or "").split(" ",1)[1] if " " in (message.text or "") else ""
+            with db() as c: rows=c.execute("SELECT tg_id FROM users WHERE sub_expires>?",(time.time(),)).fetchall()
+            sent=0
+            for r in rows:
+                try: bot.send_message(r[0],text); sent+=1
+                except Exception: pass
+            return bot.reply_to(message,"✅ Sent to %d subscribers"%sent)
 
     @bot.message_handler(commands=["admin"])
     def cmd_admin(message):
