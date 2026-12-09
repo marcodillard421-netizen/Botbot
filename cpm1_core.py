@@ -1128,6 +1128,15 @@ class SyncCPMNuker:
             ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
             ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
         ])
+        realistic={k:10000.0 for k in fields}; realistic["levels"]=10000; realistic["time"]=1000000.0
+        variants.append(("json_RatingData_realistic",{"data":json.dumps({"RatingData":realistic})}))
+        if HAS_CRYPTO and fuid:
+            _b=json.dumps({"RatingData":realistic}).encode(); _c=brotli.compress(_b) if HAS_BROTLI else zlib.compress(_b)
+            for _k in build_aes_keys(fuid):
+                _e=base64.b64encode(AES.new(_k[:16],AES.MODE_CBC,b"\x00"*16).encrypt(pad(_c,16))).decode()
+                variants.append(("aes_RatingData_realistic",{"data":{"data":_e,"deviceId":fuid[:8]}}))
+        variants.append(("probe_SetUserRating7",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7"))
+        variants.append(("probe_SetUserRating8",{"data":json.dumps({"RatingData":realistic})},"https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating8"))
         rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
         rank_url = rank_urls[0]
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
@@ -1144,13 +1153,15 @@ class SyncCPMNuker:
                 return {"ok": False,
                         "message": "Rank API europe-west1/SetUserRating6 rejected payload variants (cached) | DIAG rank: " + diagnostics["conclusion"],
                         "diagnostics": diagnostics}
-            for variant, payload in variants:
-                result = self._post(rank_url, payload,
+            for _item in variants:
+                variant, payload = _item[0], _item[1]
+                _url = _item[2] if len(_item)>2 else rank_url
+                result = self._post(_url, payload,
                                     {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
                 status = result.get("_http_status") if isinstance(result, dict) else None
                 response = _diag_response(result)
                 diagnostics["attempts"].append({
-                    "region": "europe-west1", "function": "SetUserRating6",
+                    "region": "europe-west1", "function": _url.rsplit("/",1)[-1],
                     "variant": variant, "http_status": status, "response": response,
                 })
                 if isinstance(result, dict) and self._ok(result):
@@ -1162,7 +1173,7 @@ class SyncCPMNuker:
                     return {"ok": True,
                             "message": "King rank accepted by europe-west1/SetUserRating6 (%s) | DIAG rank: %s" % (variant, diagnostics["conclusion"]),
                             "diagnostics": diagnostics}
-                if status == 404:
+                if status == 404 and _url == rank_url:
                     break
             attempts = diagnostics["attempts"]
             if attempts and all(a.get("http_status") == 200 for a in attempts):
