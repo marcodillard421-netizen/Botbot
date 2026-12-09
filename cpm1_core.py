@@ -1288,7 +1288,7 @@ class SyncCPMNuker:
             _rec = deepcopy(data)
             if _label == "male":
                 _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
             diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
             if self.load(uid, force=True):
                 _after = self.get_record(uid, email) or {}
@@ -1472,7 +1472,7 @@ class SyncCPMNuker:
         try:
             for _pair in ():
                 FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
-                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
+                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
                 _entry = {"pair": _pair, "ok": bool(_res.get("ok"))}
                 if _res.get("ok") and self.load(uid, force=True):
                     _rec = self.get_record(uid, email) or {}
