@@ -1667,16 +1667,20 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                 if _field not in _equipment:
                     continue
                 _accepted = False
-                for _selected_label in ("source_selected", "selected_none"):
+                _gender_candidates = [0, 1, 2] if _label == "male" else [1]
+                for _gender in _gender_candidates:
+                 for _selected_label in ("source_selected", "selected_none"):
                     _trial_rec = _dc(_rec)
+                    if isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["Gender"] = _gender
                     if _selected_label == "selected_none" and isinstance(_trial_rec.get(_field), dict):
                         _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
                     for _with_all_data in (True, False):
                         if _with_all_data and not (isinstance(_trial_rec.get("allData"), str) and _trial_rec.get("allData")):
                             continue
                         _force_fields = {_field} | ({"allData"} if _with_all_data else set())
-                        _kind = "source_%s_%s_%s" % (
-                            _label, _selected_label,
+                        _kind = "source_%s_gender%s_%s_%s" % (
+                            _label, _gender, _selected_label,
                             "with_allData" if _with_all_data else "without_allData")
                         _eq_diag = []
                         _eq_res = nuker._save(
@@ -1699,6 +1703,8 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                         clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
                     if _accepted:
                         break
+                 if _accepted:
+                    break
                 _wardrobe_ok[_label] = _accepted
             diagnostics["equipment_wardrobe_results"] = _wardrobe_ok
             clothes_ok = bool(_wardrobe_ok) and all(_wardrobe_ok.values())

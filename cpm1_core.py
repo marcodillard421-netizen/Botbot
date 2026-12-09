@@ -878,6 +878,11 @@ class SyncCPMNuker:
             ("json_RatingData_modest", {"data": json.dumps({"RatingData": modest})}),
             ("object_RatingData_modest", {"data": {"RatingData": modest}}),
             ("json_RatingData_int32", {"data": json.dumps({"RatingData": int_fields})}),
+            ("json_RatingData_pascal", {"data": json.dumps({"RatingData": {
+                key[:1].upper() + key[1:]: value for key, value in fields.items()}})}),
+            ("object_RatingData_string", {"data": {"RatingData": json.dumps(fields)}}),
+            ("json_nested_data_string", {"data": json.dumps({
+                "data": json.dumps({"RatingData": fields})})}),
         ]
         if fuid:
             variants.extend([
@@ -985,6 +990,18 @@ class SyncCPMNuker:
             "male": _equipment_counts(data.get("personEquipmentsMale")),
             "female": _equipment_counts(data.get("personEquipmentsFemale")),
         }
+        original_equipment = {
+            "male": deepcopy(data.get("personEquipmentsMale")),
+            "female": deepcopy(data.get("personEquipmentsFemale")),
+        }
+        diagnostics["current_gender"] = {
+            label: (equipment.get("Gender") if isinstance(equipment, dict) else None)
+            for label, equipment in original_equipment.items()
+        }
+        diagnostics["current_selected"] = {
+            label: (equipment.get("SelectedEquipments") if isinstance(equipment, dict) else None)
+            for label, equipment in original_equipment.items()
+        }
         eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6, 21)) + [100],
                    "cap": list(range(3, 64)), "face": [0, 1, 2, 100],
                    "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100],
@@ -1004,53 +1021,93 @@ class SyncCPMNuker:
             "male": _equipment_counts(data["personEquipmentsMale"]),
             "female": _equipment_counts(data["personEquipmentsFemale"]),
         }
-        # Both-together was rejected even with the working ranges. Save each
-        # wardrobe separately so one invalid wardrobe cannot block the other,
-        # and try selected-equipment variants: the inline bot's selected IDs
-        # include IDs absent from its own inventory lists.
+        # Female source equipment copy is accepted separately with allData,
+        # while male and full working-range wardrobes are rejected. Start
+        # from each current wardrobe, find a Gender value the server accepts
+        # on a no-op save, then merge working-range IDs slot by slot so one
+        # invalid slot cannot block the rest.
         wardrobe_results = {}
+        slots = ("hair", "face", "beard", "cap", "mask", "top",
+                 "gloves", "bag", "pants", "shoes", "glasses")
         for label, field, gender in (("male", "personEquipmentsMale", 0),
                                      ("female", "personEquipmentsFemale", 1)):
             target = deepcopy(data[field])
-            variants = []
-            variants.append(("working_selected", target))
-            no_selected = deepcopy(target)
-            no_selected["SelectedEquipments"] = [-1] * 11
-            variants.append(("selected_none", no_selected))
-            first_items = deepcopy(target)
-            first_items["SelectedEquipments"] = [
-                (target.get(slot) or [-1])[0] if target.get(slot) else -1
-                for slot in ("hair", "face", "beard", "cap", "mask", "top",
-                             "gloves", "bag", "pants", "shoes", "glasses")
-            ]
-            variants.append(("selected_first_owned", first_items))
-            accepted = None
-            for variant_label, equipment in variants:
-                for with_all_data in (True, False):
-                    if with_all_data and not (isinstance(data.get("allData"), str) and data.get("allData")):
-                        continue
-                    record = deepcopy(data)
-                    record[field] = self._normalize_equipment(equipment, gender)
-                    force_fields = {field} | ({"allData"} if with_all_data else set())
-                    save_diag = []
-                    res = self._save(uid, record, force_fields=force_fields,
-                                     equipment_header=13, diagnostics=save_diag)
-                    diagnostics["attempts"].append({
-                        "kind": "%s_%s_%s" % (label, variant_label,
-                                              "with_allData" if with_all_data else "without_allData"),
-                        "wardrobe": label, "fields": sorted(force_fields),
-                        "equipment_header": 13, "ok": bool(res.get("ok")),
-                        "message": _diag_clean(res.get("message"), 180),
-                        "save": save_diag[-1] if save_diag else {},
-                    })
-                    if res.get("ok"):
-                        accepted = "%s_%s" % (variant_label,
-                                              "with_allData" if with_all_data else "without_allData")
-                        data[field] = record[field]
-                        break
-                if accepted:
+            original = original_equipment.get(label)
+            if isinstance(original, dict):
+                base = self._normalize_equipment(original, original.get("Gender", gender))
+            else:
+                base = {slot: [] for slot in slots}
+                base["SelectedEquipments"] = [-1] * 11
+                base["Gender"] = gender
+            gender_candidates = []
+            for candidate in (base.get("Gender"), gender, 1 - gender, 0, 1, 2):
+                try:
+                    candidate = int(candidate)
+                except Exception:
+                    continue
+                if candidate not in gender_candidates:
+                    gender_candidates.append(candidate)
+            accepted_gender = None
+            for candidate in gender_candidates:
+                trial = deepcopy(base)
+                trial["Gender"] = candidate
+                record = deepcopy(data)
+                record[field] = self._normalize_equipment(trial, candidate)
+                force_fields = {field}
+                if isinstance(data.get("allData"), str) and data.get("allData"):
+                    force_fields.add("allData")
+                save_diag = []
+                res = self._save(uid, record, force_fields=force_fields,
+                                 equipment_header=13, diagnostics=save_diag)
+                diagnostics["attempts"].append({
+                    "kind": "%s_noop_gender%s" % (label, candidate),
+                    "wardrobe": label, "fields": sorted(force_fields),
+                    "equipment_header": 13, "ok": bool(res.get("ok")),
+                    "message": _diag_clean(res.get("message"), 180),
+                    "save": save_diag[-1] if save_diag else {},
+                })
+                if res.get("ok"):
+                    accepted_gender = candidate
+                    base = record[field]
                     break
-            wardrobe_results[label] = accepted
+            if accepted_gender is None:
+                wardrobe_results[label] = None
+                continue
+            accepted_slots, rejected_slots = [], []
+            for slot in slots:
+                merged = sorted(set(base.get(slot) or []) | set(target.get(slot) or []))
+                if merged == sorted(set(base.get(slot) or [])):
+                    accepted_slots.append(slot)
+                    continue
+                trial = deepcopy(base)
+                trial[slot] = merged
+                record = deepcopy(data)
+                record[field] = self._normalize_equipment(trial, accepted_gender)
+                force_fields = {field}
+                if isinstance(data.get("allData"), str) and data.get("allData"):
+                    force_fields.add("allData")
+                save_diag = []
+                res = self._save(uid, record, force_fields=force_fields,
+                                 equipment_header=13, diagnostics=save_diag)
+                diagnostics["attempts"].append({
+                    "kind": "%s_slot_%s" % (label, slot),
+                    "wardrobe": label, "fields": sorted(force_fields),
+                    "equipment_header": 13, "ok": bool(res.get("ok")),
+                    "message": _diag_clean(res.get("message"), 180),
+                    "save": save_diag[-1] if save_diag else {},
+                })
+                if res.get("ok"):
+                    base = record[field]
+                    accepted_slots.append(slot)
+                else:
+                    rejected_slots.append(slot)
+            data[field] = base
+            wardrobe_results[label] = {
+                "gender": accepted_gender,
+                "accepted_slots": accepted_slots,
+                "rejected_slots": rejected_slots,
+                "total_items": _equipment_counts(base)["total_items"],
+            }
         diagnostics["wardrobe_results"] = wardrobe_results
         reload_ok = bool(self.load(uid, force=True))
         diagnostics["reload_ok"] = reload_ok
@@ -1061,8 +1118,9 @@ class SyncCPMNuker:
                 "male": _equipment_counts(after.get("personEquipmentsMale")),
                 "female": _equipment_counts(after.get("personEquipmentsFemale")),
             }
-        if all(wardrobe_results.values()):
-            diagnostics["conclusion"] = "working ranges accepted separately: %s" % wardrobe_results
+        if all(isinstance(v, dict) and not v.get("rejected_slots")
+               for v in wardrobe_results.values()):
+            diagnostics["conclusion"] = "working ranges accepted slot by slot: %s" % wardrobe_results
             return {"ok": True,
                     "message": "All clothes unlocked | DIAG clothes: male=%s female=%s; %s" % (
                         diagnostics["target_counts"]["male"]["total_items"],
