@@ -58,6 +58,58 @@ CPM_FIELD_NAMES = {
     14: 'bodyKitMeshMods',
 }
 
+DIAGNOSTIC_VERSION = "diag-v1"
+
+def _clone_diag_clean(value, limit=220):
+    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    text = " ".join(text.split())
+    text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+", "Bearer <redacted>", text)
+    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:\S+", "<redacted-credentials>", text)
+    return text[:limit]
+
+def _failure_summary(failed):
+    """Counts and first examples by stage/error; no account credentials."""
+    by_stage = {}
+    by_error = {}
+    examples = []
+    for item in failed or []:
+        if not isinstance(item, dict):
+            continue
+        stage = str(item.get("stage") or "UNKNOWN")
+        error = _clone_diag_clean(item.get("error") or "unknown", 140)
+        by_stage[stage] = by_stage.get(stage, 0) + 1
+        key = "%s: %s" % (stage, error)
+        by_error[key] = by_error.get(key, 0) + 1
+        if len(examples) < 8:
+            examples.append({"CarID": item.get("CarID"), "stage": stage, "error": error})
+    return {"by_stage": by_stage, "by_error": by_error, "examples": examples}
+
+def _cars_diagnostic_summary(cars):
+    cars = [c for c in (cars or []) if isinstance(c, dict)]
+    known = set(CPM_FIELD_NAMES.values())
+    bodykit = [c for c in cars if c.get("bodyKitMeshMods") not in (None, "", [], {})]
+    type_counts = {}
+    for car in bodykit:
+        value = car.get("bodyKitMeshMods")
+        kind = type(value).__name__
+        if isinstance(value, (str, list, dict)):
+            kind = "%s(len=%d)" % (kind, len(value))
+        type_counts[kind] = type_counts.get(kind, 0) + 1
+    return {
+        "cars": len(cars),
+        "bodykit_cars": len(bodykit),
+        "bodykit_value_types": type_counts,
+        "unknown_fields": sorted({str(k) for c in cars for k in c.keys() if k not in known}),
+        "field_names_present": sorted({str(k) for c in cars for k in c.keys()}),
+    }
+
+def _equipment_total(equipment):
+    if not isinstance(equipment, dict):
+        return 0
+    return sum(len(equipment.get(slot) or []) for slot in
+               ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
+               if isinstance(equipment.get(slot), list))
+
 def cpm1_ios_headers(token):
     return {
         'accept': '*/*',
@@ -989,13 +1041,18 @@ def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3, expected_cars=None
     return out
 
 def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=None, tgt_token=None, tgt_uid=None, existing_tgt_cars=None, progress_cb=None, verify=True, preserve_bodykits=True):
-    result = {"success": False, "ok": 0, "fail": 0, "total": len(src_cars_to_clone), "stage": "INIT", "failed": [], "verified": None, "tgt_token": tgt_token, "tgt_uid": tgt_uid}
+    result = {"success": False, "ok": 0, "fail": 0, "total": len(src_cars_to_clone), "stage": "INIT", "failed": [], "verified": None, "tgt_token": tgt_token, "tgt_uid": tgt_uid,
+              "diagnostics": {"version": DIAGNOSTIC_VERSION, "feature": "cars",
+                              "source": _cars_diagnostic_summary(src_cars_to_clone),
+                              "verify_requested": bool(verify), "preserve_bodykits": bool(preserve_bodykits)}}
 
     if not tgt_token or not tgt_uid:
         lr = nuker.login(tgt_email, tgt_password)
         if not lr.get("ok"):
             result["stage"] = "LOGIN"
             result["error"] = lr.get("message", "login_fail")
+            result["diagnostics"].update({"stage": "LOGIN", "error": _clone_diag_clean(result["error"]),
+                                          "conclusion": "target login failed before car fetch/save"})
             return result
         tgt_token, tgt_uid = lr["auth"], lr["firebase_uid"]
 
@@ -1009,6 +1066,9 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         if not r.get("success"):
             result["stage"] = "FETCH_TGT"
             result["error"] = r.get("error", "fetch_fail")
+            result["diagnostics"].update({"stage": "FETCH_TGT", "fetch_status": r.get("status"),
+                                          "error": _clone_diag_clean(result["error"]),
+                                          "conclusion": "target garage fetch failed before car saves"})
             return result
         existing_tgt_cars = r["cars"]
 
@@ -1029,9 +1089,17 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         except Exception as e:
             result["failed"].append({"CarID": car.get("CarID"), "stage": "PREPARE", "error": str(e)[:120]})
 
+    result["diagnostics"].update({
+        "existing_target_cars": len(existing_tgt_cars or []),
+        "prepared_cars": len(prepared),
+        "prepare_failures": _failure_summary(result["failed"]),
+        "prepared_summary": _cars_diagnostic_summary(prepared),
+    })
     if not prepared:
         result["stage"] = "PREPARE"
         result["error"] = "no_prepared"
+        result["diagnostics"].update({"stage": "PREPARE",
+                                      "conclusion": "every source car failed local preparation; no car save was sent"})
         return result
 
     # Fields outside CPM_FIELD_NAMES cannot be encoded and are dropped.
@@ -1048,7 +1116,9 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     entries = cpm1_build_car_entries(merged, cpm_id)
 
     sr = {"success": False, "message": "status save not attempted"}
+    status_attempts = 0
     for status_attempt in range(3):
+        status_attempts += 1
         if status_attempt:
             time.sleep(0.75 * status_attempt)
             lr = nuker.login(tgt_email, tgt_password)
@@ -1059,11 +1129,17 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         sr = cpm1_save_car_status(tgt_token, tgt_uid, entries)
         if sr.get("success"):
             break
+    result["diagnostics"]["status_save"] = {
+        "attempts": status_attempts, "success": bool(sr.get("success")),
+        "message": _clone_diag_clean(sr.get("message") or sr.get("error") or ""),
+        "entries": len(entries or []),
+    }
     if not sr.get("success"):
         result["stage"] = "STATUS_SAVE_WARN"
         result["status_error"] = sr.get("message", "status_fail")
 
     ok = 0
+    bodykit_dropped = 0
     total = len(prepared)
     token_lock = Lock()
     state = {"token": tgt_token, "uid": tgt_uid, "done": 0}
@@ -1118,11 +1194,14 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                 continue
             if sr.get("success"):
                 ok += 1
+                if sr.get("bodykit_dropped"):
+                    bodykit_dropped += 1
             else:
                 result["failed"].append({
                     "CarID": cid,
                     "stage": "CAR_SAVE",
                     "error": sr.get("error", "unknown"),
+                    "status": sr.get("status"),
                 })
 
     tgt_token, tgt_uid = state["token"], state["uid"]
@@ -1176,6 +1255,36 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         result["ok"] = ok
     result["fail"] = len(result["failed"])
     result["success"] = int(result.get("ok") or 0) > 0 or (int(result.get("total") or 0) == 0)
+    verified = result.get("verified") or {}
+    result["diagnostics"].update({
+        "stage": result.get("stage"),
+        "initial_save_ok": ok,
+        "bodykit_dropped_after_rejection": bodykit_dropped,
+        "final_ok": result.get("ok"),
+        "final_fail": result.get("fail"),
+        "workers": result.get("workers"),
+        "unknown_car_fields": result.get("unknown_car_fields") or [],
+        "failures": _failure_summary(result["failed"]),
+        "verify": {
+            "success": verified.get("success"),
+            "present_count": len(verified.get("present") or []),
+            "missing_car_ids": (verified.get("missing") or [])[:20],
+            "bodykit_mismatch_car_ids": (verified.get("bodykit_mismatch") or [])[:20],
+            "error": _clone_diag_clean(verified.get("error") or ""),
+        } if verify else {"requested": False},
+    })
+    if result["diagnostics"].get("status_save", {}).get("success") is False and int(result.get("ok") or 0) == 0:
+        result["diagnostics"]["conclusion"] = "car status save and car saves did not produce a verified garage"
+    elif verified.get("bodykit_mismatch"):
+        result["diagnostics"]["conclusion"] = "cars are present but custom bodykit fields did not persist on the listed CarIDs"
+    elif verified.get("missing"):
+        result["diagnostics"]["conclusion"] = "listed CarIDs were still missing after save/recovery retries"
+    elif bodykit_dropped:
+        result["diagnostics"]["conclusion"] = "cars saved only after dropping bodyKitMeshMods, so field 14 encoding/value was rejected"
+    elif int(result.get("ok") or 0) >= int(result.get("total") or 0):
+        result["diagnostics"]["conclusion"] = "all prepared cars saved" + (" and verified" if verify else " (verification not requested in this pass)")
+    else:
+        result["diagnostics"]["conclusion"] = "some car saves failed; see failures.by_stage/by_error"
 
     return result
 
@@ -1198,17 +1307,23 @@ def _rand_password():
 
 
 def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None):
+    task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
+                        "registration_attempts": 0, "registration_ok": False,
+                        "seed_profile": None}
     reg_ok = False
     t_email = t_pass = ""
     for attempt in range(5):
+        task_diagnostics["registration_attempts"] += 1
         t_email = _rand_gmail()
         t_pass = _rand_password()
         try:
             r = http_session.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
+            task_diagnostics["registration_http_status"] = r.status_code
             if "idToken" in r.text:
                 reg_ok = True
                 break
-        except Exception:
+        except Exception as exc:
+            task_diagnostics["registration_error"] = _clone_diag_clean(exc)
             pass
         try:
             check = nuker.login(t_email, t_pass)
@@ -1221,17 +1336,25 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
 
     if progress_cb: progress_cb(i, "registering")
 
+    task_diagnostics["registration_ok"] = bool(reg_ok)
     if not reg_ok:
+        task_diagnostics["conclusion"] = "account registration failed after retries; profile/cars/rank were not attempted"
         if res_list is not None:
-            res_list.append({"success": False, "stage": "REGISTER", "error": "registration failed after retries"})
+            res_list.append({"success": False, "stage": "REGISTER", "error": "registration failed after retries",
+                             "diagnostics": task_diagnostics})
         if progress_cb: progress_cb(i, "done")
         return "", ""
 
     try:
         lr = nuker.login(t_email, t_pass)
+        task_diagnostics["created_account_login_ok"] = bool(lr.get("ok"))
         if lr.get("ok"):
             if hasattr(nuker, "seed_blank_profile"):
-                nuker.seed_blank_profile(lr["auth"], lr.get("firebase_uid", ""), t_email)
+                seed_res = nuker.seed_blank_profile(lr["auth"], lr.get("firebase_uid", ""), t_email)
+                task_diagnostics["seed_profile"] = {
+                    "ok": bool((seed_res or {}).get("ok")),
+                    "message": _clone_diag_clean((seed_res or {}).get("message") or ""),
+                }
             else:
                 blank = {
                     "Name": "Player",
@@ -1242,9 +1365,12 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                     "floats": list(src_record.get("floats") or []) if isinstance(src_record, dict) else [0.0] * 50,
                     "integers": list(src_record.get("integers") or []) if isinstance(src_record, dict) else [0] * 120,
                 }
-                nuker._send(lr["auth"], blank, lr["firebase_uid"])
+                seed_ok, seed_msg = nuker._send(lr["auth"], blank, lr["firebase_uid"])
+                task_diagnostics["seed_profile"] = {"ok": bool(seed_ok),
+                                                    "message": _clone_diag_clean(seed_msg)}
             time.sleep(0.6)
-    except Exception:
+    except Exception as exc:
+        task_diagnostics["seed_profile"] = {"ok": False, "message": _clone_diag_clean(exc)}
         pass
 
     cres = {"success": True, "ok": 0, "total": 0, "stage": "NO_CARS"}
@@ -1255,6 +1381,10 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                 cres["success"] = True
         except Exception:
             pass
+    if isinstance(cres, dict):
+        cres_diag = cres.get("diagnostics") if isinstance(cres.get("diagnostics"), dict) else {}
+        cres_diag["account_create"] = task_diagnostics
+        cres["diagnostics"] = cres_diag
     if res_list is not None:
         res_list.append(cres)
     if progress_cb:
@@ -1289,24 +1419,47 @@ PROFILE_CLONE_FIELDS = (
 
 
 def load_source_profile(src_email, src_pass):
-    """Login source, load full player record + cars."""
+    """Login source, load full player record + cars, with diagnostics."""
+    diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "source_load",
+                   "login_ok": False, "profile_load_ok": False, "cars_fetch_ok": False}
     s = nuker.login(src_email, src_pass)
     if not s.get("ok"):
-        return None, "Source login failed"
+        diagnostics.update({"login_error": _clone_diag_clean(s.get("message") or "login failed"),
+                            "conclusion": "source login failed; profile and cars were not loaded"})
+        return None, "Source login failed | DIAG source: " + diagnostics["conclusion"]
+    diagnostics["login_ok"] = True
     src_uid_hash = abs(hash(src_email)) % (10**9)
     nuker.save_token(
         src_uid_hash, s["auth"], src_email, src_pass,
         s.get("refresh_token", ""), s.get("firebase_uid", ""),
     )
-    nuker.load(src_uid_hash, force=True)
+    diagnostics["profile_load_ok"] = bool(nuker.load(src_uid_hash, force=True))
+    diagnostics["equipment_headers_on_load"] = list(globals().get("LAST_EQUIPMENT_HEADERS") or [])[:4]
     rec = nuker.get_record(src_uid_hash, src_email) or {}
+    diagnostics["record_fields_present"] = sorted(str(k) for k, v in rec.items() if v is not None)
+    diagnostics["record_field_count"] = len(diagnostics["record_fields_present"])
+    diagnostics["source_equipment_counts"] = {
+        "male": _equipment_total(rec.get("personEquipmentsMale")),
+        "female": _equipment_total(rec.get("personEquipmentsFemale")),
+    }
     fr = cpm1_fetch_cars_v2(s["auth"])
     cars = fr.get("cars", []) if fr.get("success") else []
+    diagnostics["cars_fetch_ok"] = bool(fr.get("success"))
+    diagnostics["cars_fetch_status"] = fr.get("status")
+    diagnostics["cars_fetch_error"] = _clone_diag_clean(fr.get("error") or "")
+    diagnostics["cars"] = _cars_diagnostic_summary(cars)
+    if not diagnostics["profile_load_ok"]:
+        diagnostics["conclusion"] = "source login worked but profile record load failed"
+    elif not diagnostics["cars_fetch_ok"]:
+        diagnostics["conclusion"] = "source profile loaded but garage fetch failed"
+    else:
+        diagnostics["conclusion"] = "source profile and garage loaded"
     return {
         "login": s,
         "record": rec,
         "cars": cars,
         "uid_hash": src_uid_hash,
+        "diagnostics": diagnostics,
     }, "ok"
 
 
@@ -1352,6 +1505,11 @@ def _ensure_king_rank(uid_hash, auth=None, fuid=None, email=None, password=None)
                 return True, rr
             if isinstance(rr, dict) and rr.get("message"):
                 last = rr
+                rank_diag = rr.get("diagnostics") or {}
+                attempts = rank_diag.get("attempts") or []
+                if attempts and all(a.get("http_status") == 404 for a in attempts):
+                    # Retrying cannot create a missing Cloud Function.
+                    break
         except Exception as exc:
             last = {"ok": False, "message": str(exc)[:160]}
         time.sleep(0.25 * (attempt + 1))
@@ -1360,15 +1518,23 @@ def _ensure_king_rank(uid_hash, auth=None, fuid=None, email=None, password=None)
 
 def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False):
     """Copy full data (money, coin, clothes, unlocks, plates, cars status, king rank, etc.) except friends + localID."""
+    diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "profile_clone",
+                   "target_login_ok": False, "profile_fields_attempted": [],
+                   "equipment_attempts": []}
     t = nuker.login(tgt_email, tgt_pass)
     if not t.get("ok"):
-        return {"ok": False, "rank_ok": False, "message": "Target login failed"}
+        diagnostics.update({"target_login_error": _clone_diag_clean(t.get("message") or "login failed"),
+                            "conclusion": "target login failed before profile/clothes/rank saves"})
+        return {"ok": False, "rank_ok": False,
+                "message": "Target login failed | DIAG profile: " + diagnostics["conclusion"],
+                "diagnostics": diagnostics}
+    diagnostics["target_login_ok"] = True
     tgt_hash = abs(hash(tgt_email + ":tgt")) % (10**9)
     nuker.save_token(
         tgt_hash, t["auth"], tgt_email, tgt_pass,
         t.get("refresh_token", ""), t.get("firebase_uid", ""),
     )
-    nuker.load(tgt_hash, force=True)
+    diagnostics["target_profile_load_ok"] = bool(nuker.load(tgt_hash, force=True))
     mods = {}
     force = set()
     skip = set(IDENTITY_EXCLUDE) | set(FRIEND_EXCLUDE)
@@ -1444,6 +1610,11 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             mods["coin"] = 0
 
     notes = []
+    diagnostics["profile_fields_attempted"] = sorted(str(k) for k in mods.keys())
+    diagnostics["source_equipment_counts"] = {
+        "male": _equipment_total(mods.get("personEquipmentsMale")),
+        "female": _equipment_total(mods.get("personEquipmentsFemale")),
+    }
     equipment_mods = {}
     for _eq_field in ("personEquipmentsMale", "personEquipmentsFemale"):
         if _eq_field in mods:
@@ -1465,9 +1636,13 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                         res = {"ok": True, "message": "OK"}
             except Exception:
                 pass
+        diagnostics["profile_save"] = {"ok": bool(res.get("ok")),
+                                       "message": _clone_diag_clean(res.get("message") or ""),
+                                       "save_diagnostics": res.get("diagnostics")}
         notes.append("profile:" + ("OK" if res.get("ok") else str(res.get("message", "fail"))))
     else:
         res = {"ok": False, "message": "No profile fields"}
+        diagnostics["profile_save"] = {"ok": False, "message": "No profile fields"}
         notes.append("profile:empty")
     # Equipment gets its own save (both header encodings) so a clothes
     # rejection cannot fail the rest of the profile copy above.
@@ -1479,18 +1654,29 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             _rec = _dc(nuker.get_record(tgt_hash, tgt_email) or {})
             _rec.update(equipment_mods)
             for _header in (13, 1):
+                _eq_diag = []
                 _eq_res = nuker._save(
                     tgt_hash, _rec,
                     force_fields=set(equipment_mods.keys()),
                     equipment_header=_header,
+                    diagnostics=_eq_diag,
                 )
+                diagnostics["equipment_attempts"].append({
+                    "kind": "source_equipment_copy", "equipment_header": _header,
+                    "fields": sorted(equipment_mods.keys()),
+                    "ok": bool(_eq_res.get("ok")),
+                    "message": _clone_diag_clean(_eq_res.get("message") or ""),
+                    "save": _eq_diag[-1] if _eq_diag else {},
+                })
                 if _eq_res.get("ok"):
                     clothes_ok = True
                     break
                 clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
         except Exception as _e:
             clothes_err = str(_e)[:80]
-        notes.append("clothes:" + ("OK" if clothes_ok else clothes_err[:100]))
+        diagnostics["equipment_copy_ok"] = bool(clothes_ok)
+        diagnostics["equipment_copy_error"] = _clone_diag_clean(clothes_err)
+        notes.append("clothes:" + ("OK" if clothes_ok else clothes_err[:220]))
     try:
         if "money" in mods:
             notes.append("money:%s" % mods.get("money"))
@@ -1500,7 +1686,10 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
         pass
     try:
         ur = nuker.unlock_all_features(tgt_hash)
-        notes.append("unlocks:" + ("OK" if ur.get("ok") else "partial " + str(ur.get("message", ""))[:160]))
+        diagnostics["unlocks"] = {"ok": bool(ur.get("ok")),
+                                  "message": _clone_diag_clean(ur.get("message") or "", 1200),
+                                  "diagnostics": ur.get("diagnostics")}
+        notes.append("unlocks:" + ("OK" if ur.get("ok") else "partial " + str(ur.get("message", ""))[:500]))
     except Exception as e:
         notes.append("unlocks:" + str(e)[:40])
     if "money" in mods or "coin" in mods:
@@ -1527,14 +1716,21 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             )
             nuker.load(tgt_hash, force=True)
             rank_ok, rank_res = _ensure_king_rank(tgt_hash, auth=t_ref.get("auth"), fuid=t_ref.get("firebase_uid"), email=tgt_email, password=tgt_pass)
-    notes.append("king_rank:" + ("OK" if rank_ok else str((rank_res or {}).get("message", "fail"))[:40]))
+    diagnostics["king_rank"] = {"ok": bool(rank_ok),
+                                "message": _clone_diag_clean((rank_res or {}).get("message") or "", 800),
+                                "diagnostics": (rank_res or {}).get("diagnostics")}
+    notes.append("king_rank:" + ("OK" if rank_ok else str((rank_res or {}).get("message", "fail"))[:500]))
 
     unlock_ok = any(n.startswith("unlocks:OK") or n.startswith("unlocks:partial") for n in notes)
     ok = bool(res.get("ok")) or rank_ok or unlock_ok
+    diagnostics["conclusion"] = (
+        "profile, clothes/unlocks and king rank completed" if ok and rank_ok else
+        "see profile_save, equipment_attempts, unlocks.diagnostics and king_rank.diagnostics for the failing stage")
     return {
         "ok": ok,
         "rank_ok": rank_ok,
         "message": " · ".join(notes),
+        "diagnostics": diagnostics,
     }
 
 
@@ -1602,6 +1798,9 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         "ok": bool(ok),
         "message": f"Clone done · plates {plates} · " + " · ".join(notes),
         "detail": {"profile": pr, "cars": res},
+        "diagnostics": {"version": DIAGNOSTIC_VERSION, "source": src.get("diagnostics"),
+                        "profile": pr.get("diagnostics"),
+                        "cars": (res or {}).get("diagnostics") if isinstance(res, dict) else None},
     }
 
 
@@ -1614,7 +1813,9 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
 
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
-        return {"ok": False, "message": msg, "accounts": []}
+        return {"ok": False, "message": msg, "accounts": [],
+                "diagnostic_report": ["DIAGNOSTICS %s" % DIAGNOSTIC_VERSION,
+                                      "Source: %s" % _clone_diag_clean(msg, 500)]}
     cars = list(src["cars"] or [])
     rec = src["record"]
     src_token = src["login"]["auth"]
@@ -1739,8 +1940,15 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "cars_total": cars_total,
             "profile_ok": profile_ok,
             "rank_ok": rank_ok,
-            "profile_msg": str(profile_result.get("message") or "")[:160],
+            "profile_msg": str(profile_result.get("message") or "")[:1200],
             "reason": " | ".join(problems) if problems else "All checks passed",
+            "diagnostics": {
+                "version": DIAGNOSTIC_VERSION,
+                "account_created": bool(email and pw),
+                "profile": profile_result.get("diagnostics"),
+                "cars": clone_result.get("diagnostics") if isinstance(clone_result, dict) else None,
+                "problems": problems,
+            },
         }
         with done_lock:
             done["n"] += 1
@@ -1801,6 +2009,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "rank_ok": bool((statuses[index] or {}).get("rank_ok")),
             "cars_ok": int((statuses[index] or {}).get("cars_ok") or 0),
             "cars_total": int((statuses[index] or {}).get("cars_total") or 0),
+            "diagnostics": (statuses[index] or {}).get("diagnostics"),
         }
         for index, account in enumerate(accounts) if account
     ]
@@ -1813,9 +2022,72 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             progress_cb(count, count, "DONE  %d accounts · money/coin/clothes/cars/king rank/unlocks · %d/%d complete · %d need attention · %d workers · %s" % (len(accounts), complete_n, count, failed_n, workers, total_time), 100)
         except Exception:
             pass
+    source_diag = src.get("diagnostics") or {}
+    source_cars_diag = source_diag.get("cars") or {}
+    diagnostic_report = [
+        "DIAGNOSTICS %s (credentials/tokens omitted)" % DIAGNOSTIC_VERSION,
+        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s" % (
+            source_diag.get("login_ok"), source_diag.get("profile_load_ok"),
+            source_diag.get("cars_fetch_ok"), source_cars_diag.get("cars"),
+            source_cars_diag.get("bodykit_cars"),
+            ",".join(source_cars_diag.get("unknown_fields") or []) or "none",
+            (source_diag.get("source_equipment_counts") or {}).get("male"),
+            (source_diag.get("source_equipment_counts") or {}).get("female"),
+            source_diag.get("equipment_headers_on_load")),
+        "Source conclusion: %s" % _clone_diag_clean(source_diag.get("conclusion") or ""),
+    ]
+    stage_counts = {}
+    for status in statuses:
+        if status and not status.get("success"):
+            stage = str(status.get("stage") or "UNKNOWN")
+            stage_counts[stage] = stage_counts.get(stage, 0) + 1
+    diagnostic_report.append("Incomplete stages: %s" % (stage_counts or "none"))
+    detailed = 0
+    for index, status in enumerate(statuses):
+        if not status or status.get("success") or detailed >= 5:
+            continue
+        detailed += 1
+        diag = status.get("diagnostics") or {}
+        profile_diag = diag.get("profile") or {}
+        cars_diag = diag.get("cars") or {}
+        unlock_diag = ((profile_diag.get("unlocks") or {}).get("diagnostics") or {}).get("features") or {}
+        clothes_diag = unlock_diag.get("All Clothes") or {}
+        rank_diag = ((profile_diag.get("king_rank") or {}).get("diagnostics") or
+                     unlock_diag.get("Max Rank") or {})
+        diagnostic_report.extend([
+            "Account #%d stage=%s reason=%s" % (index + 1, status.get("stage"),
+                                                _clone_diag_clean(status.get("reason") or "", 700)),
+            "  Profile: login=%s load=%s fields=%s save_ok=%s equipment_copy_ok=%s equipment_attempts=%s" % (
+                profile_diag.get("target_login_ok"), profile_diag.get("target_profile_load_ok"),
+                len(profile_diag.get("profile_fields_attempted") or []),
+                (profile_diag.get("profile_save") or {}).get("ok"),
+                profile_diag.get("equipment_copy_ok"),
+                [(a.get("equipment_header"), a.get("ok"),
+                  ((a.get("save") or {}).get("response") or {}).get("result"))
+                 for a in (profile_diag.get("equipment_attempts") or [])]),
+            "  Clothes: %s" % _clone_diag_clean(clothes_diag.get("conclusion") or
+                                                (profile_diag.get("unlocks") or {}).get("message") or "not reported", 700),
+            "  King rank: attempts=%s cached_all_404=%s conclusion=%s" % (
+                len(rank_diag.get("attempts") or []), rank_diag.get("cached_all_404"),
+                _clone_diag_clean(rank_diag.get("conclusion") or
+                                  (profile_diag.get("king_rank") or {}).get("message") or "not reported", 700)),
+            "  Cars: prepared=%s initial_save_ok=%s final=%s/%s status_save=%s bodykit_dropped=%s failures=%s verify_missing=%s bodykit_mismatch=%s conclusion=%s" % (
+                cars_diag.get("prepared_cars"), cars_diag.get("initial_save_ok"),
+                status.get("cars_ok"), status.get("cars_total"),
+                (cars_diag.get("status_save") or {}).get("success"),
+                cars_diag.get("bodykit_dropped_after_rejection"),
+                (cars_diag.get("failures") or {}).get("by_stage"),
+                ((cars_diag.get("verify") or {}).get("missing_car_ids") or [])[:10],
+                ((cars_diag.get("verify") or {}).get("bodykit_mismatch_car_ids") or [])[:10],
+                _clone_diag_clean(cars_diag.get("conclusion") or "not reported", 500)),
+        ])
+    if failed_n > detailed:
+        diagnostic_report.append("Detailed diagnostics shown for first %d incomplete accounts; %d more incomplete." % (detailed, failed_n - detailed))
     return {
         "ok": len(accounts) > 0,
         "message": "Created %d/%d accounts · full clone %d/%d complete · %d need attention (%d workers · %s)" % (len(accounts), count, complete_n, count, failed_n, workers, total_time),
+        "diagnostics": {"version": DIAGNOSTIC_VERSION, "source": source_diag},
+        "diagnostic_report": diagnostic_report,
         "accounts": accounts,
         "account_details": account_details,
         "complete_n": complete_n,

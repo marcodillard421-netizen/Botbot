@@ -995,7 +995,8 @@ def api_action():
         res = fn()
         ok = bool(res.get("ok")) if isinstance(res, dict) else True
         msg = (res.get("message") if isinstance(res, dict) else None) or ("OK" if ok else "Failed")
-        return jsonify({"ok": ok, "message": msg})
+        return jsonify({"ok": ok, "message": msg,
+                        "diagnostics": res.get("diagnostics") if isinstance(res, dict) else None})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)[:150]})
 
@@ -1188,11 +1189,19 @@ def api_bulk_clone():
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
-            account_rows = [
-                "%s | %s" % (item.get("credentials", ""), "COMPLETE" if item.get("complete") else "NEEDS ATTENTION")
-                for item in (res.get("account_details") or [])
-            ]
-            lines = ["IVAN CPM1 TOOL bulk clone", "Source: " + src_email, res.get("message", "Done"), "NOT copied: friends", ""] + account_rows
+            account_rows = []
+            for item in (res.get("account_details") or []):
+                creds = item.get("credentials", "")
+                if item.get("complete"):
+                    account_rows.append("%s | COMPLETE" % creds)
+                else:
+                    st = item.get("stage") or "UNKNOWN"
+                    err = item.get("reason") or item.get("error") or item.get("profile_msg") or "incomplete"
+                    account_rows.append("%s | NEEDS ATTENTION (%s)\n   Details: %s" % (creds, st, err))
+            diagnostic_lines = [str(line) for line in (res.get("diagnostic_report") or [])]
+            lines = (["IVAN CPM1 TOOL bulk clone", "Source: " + src_email, res.get("message", "Done"),
+                      "NOT copied: friends", ""] + diagnostic_lines +
+                     (["", "ACCOUNTS"] if diagnostic_lines else []) + account_rows)
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
             try:

@@ -40,6 +40,81 @@ RANK_URLS = [
 ]
 RANK_URL = RANK_URLS[0]
 _WORKING_RANK_URL = None
+DIAGNOSTIC_VERSION = "diag-v1"
+_RANK_DIAG_LOCK = threading.Lock()
+_RANK_404_CACHE_UNTIL = 0.0
+_RANK_404_ATTEMPTS = []
+
+def _diag_clean(value, limit=180):
+    """Clean server text for diagnostics without copying credentials."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    text = " ".join(text.split())
+    # Defence in depth: diagnostics must never echo bearer tokens or
+    # email/password-looking pairs if a server reflects request data.
+    text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+", "Bearer <redacted>", text)
+    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:\S+", "<redacted-credentials>", text)
+    return text[:limit]
+
+def _diag_response(result):
+    """Summarise a game API response using status/result/keys only."""
+    if not isinstance(result, dict):
+        return {"type": type(result).__name__}
+    out = {
+        "http_status": result.get("_http_status"),
+        "response_keys": sorted(str(k) for k in result.keys() if k != "_http_status")[:20],
+    }
+    for key in ("result", "ok", "success"):
+        if key in result and isinstance(result.get(key), (bool, int, float, str)):
+            out[key] = _diag_clean(result.get(key), 80)
+    detail = result.get("message") or result.get("error") or result.get("raw") or ""
+    if detail:
+        out["detail"] = _diag_clean(detail)
+    return out
+
+def _equipment_counts(equipment):
+    slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
+    equipment = equipment if isinstance(equipment, dict) else {}
+    counts = {}
+    for slot in slots:
+        value = equipment.get(slot)
+        counts[slot] = len(value) if isinstance(value, list) else 0
+    selected = equipment.get("SelectedEquipments")
+    counts["SelectedEquipments"] = len(selected) if isinstance(selected, list) else 0
+    try:
+        counts["Gender"] = int(equipment.get("Gender", 0))
+    except Exception:
+        counts["Gender"] = None
+    counts["total_items"] = sum(counts[slot] for slot in slots)
+    return counts
+
+def _payload_diagnostics(record, force_fields=None, equipment_header=13, original=None):
+    """Field IDs/names and byte lengths only; never payload values."""
+    fields = []
+    forced = set(force_fields or [])
+    for fid, key in FIELD_MAPPING:
+        value = (record or {}).get(key)
+        if value is None:
+            continue
+        if forced:
+            if key not in forced:
+                continue
+        elif original is not None and not _field_modified(value, original.get(key)):
+            continue
+        if key == "allData" and not (isinstance(value, (str, dict)) and len(value) > 0):
+            continue
+        try:
+            raw = serialize_field(fid, value, equipment_header=equipment_header)
+        except Exception as exc:
+            fields.append({"id": fid, "name": key, "serialize_error": _diag_clean(exc, 100)})
+            continue
+        if raw is not None:
+            item = {"id": fid, "name": key, "bytes": len(raw)}
+            if fid in (41, 42):
+                item["equipment_header"] = equipment_header
+                item["equipment_counts"] = _equipment_counts(value)
+            fields.append(item)
+    return {"fields": fields, "field_count": len(fields),
+            "raw_field_bytes": sum(int(f.get("bytes") or 0) for f in fields)}
 MAX_MONEY = 50_000_000
 MAX_COIN = 500_000
 GAME_HEADERS = {
@@ -541,36 +616,62 @@ class SyncCPMNuker:
                 if k in value: return self._ok(value[k])
         return False
 
-    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13) -> Tuple[bool, str]:
-        if not fuid: return False, "NO_FIREBASE_UID"
+    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None) -> Tuple[bool, str]:
+        diag = {
+            "version": DIAGNOSTIC_VERSION,
+            "endpoint": "europe-west1/SavePlayerRecordsPartially8",
+            "auth_present": bool(auth),
+            "firebase_uid_present": bool(fuid),
+            "payload": _payload_diagnostics(record, force_fields, equipment_header, original),
+        }
+        if diagnostics is not None:
+            diagnostics.append(diag)
+        if not fuid:
+            diag["conclusion"] = "missing Firebase UID; request was not sent"
+            return False, "NO_FIREBASE_UID"
         try:
             payload = build_payload(record, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
+            diag["encoded_payload_chars"] = len(payload)
             res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
-            if res and self._ok(res): return True, "OK"
-            # Keep the server's actual answer. Collapsing every rejection to
-            # "SAVE-FAILED" made clothes/profile failures undiagnosable.
+            diag["response"] = _diag_response(res)
+            if res and self._ok(res):
+                diag["accepted"] = True
+                return True, "OK"
+            diag["accepted"] = False
+            # Keep the server's actual answer, including result=0. The old
+            # ``or`` chain skipped a numeric zero and hid the rejection code.
             detail = ""
             if isinstance(res, dict):
-                detail = str(res.get("message") or res.get("error") or res.get("raw") or res.get("result") or "")
-                detail = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", detail)).split())[:160]
+                if "result" in res:
+                    detail = '{"result":%s}' % _diag_clean(res.get("result"), 40)
+                else:
+                    detail = _diag_clean(res.get("message") or res.get("error") or res.get("raw") or "", 160)
                 status = res.get("_http_status")
                 if status is not None:
                     detail = ("HTTP %s %s" % (status, detail)).strip()
             return False, ("SAVE-FAILED: " + detail) if detail else "SAVE-FAILED"
-        except Exception as e: return False, str(e)
+        except Exception as e:
+            diag["accepted"] = False
+            diag["exception"] = _diag_clean(e)
+            return False, str(e)
 
-    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13) -> Dict[str, Any]:
+    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None) -> Dict[str, Any]:
+        save_diag = diagnostics if diagnostics is not None else []
         ok, msg, auth = self.get_auth(uid)
-        if not ok: return {"ok": False, "message": msg}
+        if not ok:
+            save_diag.append({"version": DIAGNOSTIC_VERSION, "stage": "auth", "accepted": False,
+                              "detail": _diag_clean(msg)})
+            return {"ok": False, "message": msg, "diagnostics": save_diag}
         td = self.get_token_data(uid)
         fuid = td.get("firebase_uid", "") if td else ""
         email = td.get("email", "") if td else ""
         original = self.get_record(uid, email) or None
-        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
+        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields,
+                               equipment_header=equipment_header, diagnostics=save_diag)
         if ok2:
             self.set_record(uid, data, email)
-            return {"ok": True, "message": "OK"}
-        return {"ok": False, "message": msg2}
+            return {"ok": True, "message": "OK", "diagnostics": save_diag}
+        return {"ok": False, "message": msg2, "diagnostics": save_diag}
 
     def _modify(self, uid: int, mods: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED. CHECK CREDENTIALS."}
@@ -715,48 +816,100 @@ class SyncCPMNuker:
     def complete_all_levels(self, uid: int) -> Dict[str, Any]: return self._modify(uid, {"LevelsDoneTime": [0] + [120 if i == 43 else 1 for i in range(1, 110)]}, force_fields={"LevelsDoneTime"})
 
     def set_rank(self, uid: int) -> Dict[str, Any]:
-        self.load(uid)
+        load_ok = bool(self.load(uid))
         ok, msg, auth = self.get_auth(uid)
+        diagnostics = {
+            "version": DIAGNOSTIC_VERSION,
+            "feature": "king_rank",
+            "profile_load_ok": load_ok,
+            "auth_present": bool(auth),
+            "auth_error": None if ok else _diag_clean(msg),
+            "rating_field_count": 29,
+            "attempts": [],
+            "cached_all_404": False,
+        }
         if not ok or not auth:
-            return {"ok": False, "message": "No valid account authorization for rank save"}
+            diagnostics["conclusion"] = "no valid authorization; rank endpoint was not called"
+            return {"ok": False, "message": "No valid account authorization for rank save | DIAG rank: " + diagnostics["conclusion"],
+                    "diagnostics": diagnostics}
         rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e13, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
-        global _WORKING_RANK_URL
+        diagnostics["rating_field_count"] = len(rating_data["RatingData"])
+        global _WORKING_RANK_URL, _RANK_404_CACHE_UNTIL, _RANK_404_ATTEMPTS
+        with _RANK_DIAG_LOCK:
+            cached_until = _RANK_404_CACHE_UNTIL
+            cached_attempts = list(_RANK_404_ATTEMPTS)
+        if not _WORKING_RANK_URL and cached_attempts and time.time() < cached_until:
+            diagnostics["attempts"] = cached_attempts
+            diagnostics["cached_all_404"] = True
+            diagnostics["conclusion"] = ("all probed rank functions returned HTTP 404 in us-central1 and europe-west1; "
+                                          "the function name/region/project is wrong, so auth and rating payload were not evaluated")
+            return {"ok": False,
+                    "message": "Rank API HTTP 404 for all %d probed endpoints (cached) | DIAG rank: %s" % (len(cached_attempts), diagnostics["conclusion"]),
+                    "diagnostics": diagnostics}
         last_failure = {"ok": False, "message": "Rank API was not attempted"}
         rank_urls = ([_WORKING_RANK_URL] if _WORKING_RANK_URL else []) + [
             u for u in RANK_URLS if u != _WORKING_RANK_URL
         ]
         for rank_url in rank_urls:
+            region = rank_url.split("://", 1)[-1].split("-cp-multiplayer", 1)[0]
+            function = rank_url.rsplit("/", 1)[-1]
             result = self._post(rank_url, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
             status = result.get("_http_status") if isinstance(result, dict) else None
-            detail = ""
-            if isinstance(result, dict):
-                detail = str(result.get("message") or result.get("error") or result.get("raw") or "")
-                # Google 404s are full HTML pages; keep only readable text
-                # so the bulk-clone .txt stays one line per account.
-                detail = re.sub(r"<[^>]+>", " ", detail)
-                detail = " ".join(html.unescape(detail).split())[:120]
+            response = _diag_response(result)
+            detail = response.get("detail", "")
+            diagnostics["attempts"].append({
+                "region": region, "function": function,
+                "http_status": status, "response": response,
+            })
             if status is not None and not (200 <= int(status) < 300):
-                last_failure = {"ok": False, "message": ("Rank API HTTP %s at %s %s" % (status, rank_url.rsplit("/", 1)[-1], detail)).strip()[:200]}
+                last_failure = {"ok": False, "message": ("Rank API HTTP %s at %s/%s %s" % (status, region, function, detail)).strip()[:220]}
                 if int(status) == 404:
-                    continue  # wrong region/function name: try the next URL
+                    continue
+                diagnostics["conclusion"] = "rank endpoint exists but rejected the request; inspect the non-404 attempt"
+                last_failure["diagnostics"] = diagnostics
+                last_failure["message"] += " | DIAG rank: " + diagnostics["conclusion"]
                 return last_failure
             if isinstance(result, dict) and (result.get("ok") is False or result.get("error")):
-                last_failure = {"ok": False, "message": (detail or "rank API rejected request")[:200]}
+                last_failure = {"ok": False, "message": (detail or "rank API rejected request")[:220]}
                 if status == 404:
                     continue
+                diagnostics["conclusion"] = "rank endpoint responded but returned an error"
+                last_failure["diagnostics"] = diagnostics
+                last_failure["message"] += " | DIAG rank: " + diagnostics["conclusion"]
                 return last_failure
-            # A successful HTTP status is not proof that the game accepted the rank.
-            # Require an explicit positive result/ok/success field from the API.
             if isinstance(result, dict) and any(k in result for k in ("result", "ok", "success")) and self._ok(result):
-                return {"ok": True, "message": "Rank API explicitly accepted request; in-game rank still needs verification"}
+                _WORKING_RANK_URL = rank_url
+                with _RANK_DIAG_LOCK:
+                    _RANK_404_CACHE_UNTIL = 0.0
+                    _RANK_404_ATTEMPTS = []
+                diagnostics["conclusion"] = "rank endpoint explicitly accepted the request; in-game rank still needs verification"
+                return {"ok": True, "message": "Rank API explicitly accepted request; in-game rank still needs verification | DIAG rank: %s/%s accepted" % (region, function),
+                        "diagnostics": diagnostics}
             if status is None and isinstance(result, dict) and (result.get("raw") or result.get("message") == "CONNECTION FAILED."):
-                last_failure = {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:200]}
+                last_failure = {"ok": False, "message": str(result.get("message") or "Rank API connection failed")[:220]}
                 continue
-            last_failure = {"ok": False, "message": ("Rank API returned HTTP %s without explicit success confirmation %s" % (status or "unknown", detail)).strip()[:200]}
+            last_failure = {"ok": False, "message": ("Rank API returned HTTP %s at %s/%s without explicit success confirmation %s" % (status or "unknown", region, function, detail)).strip()[:240]}
             if status == 404:
                 continue
+            diagnostics["conclusion"] = "rank endpoint responded without explicit success confirmation"
+            last_failure["diagnostics"] = diagnostics
+            last_failure["message"] += " | DIAG rank: " + diagnostics["conclusion"]
+            return last_failure
+        attempts = diagnostics["attempts"]
+        if attempts and all(a.get("http_status") == 404 for a in attempts):
+            with _RANK_DIAG_LOCK:
+                _RANK_404_ATTEMPTS = list(attempts)
+                _RANK_404_CACHE_UNTIL = time.time() + 600
+            diagnostics["conclusion"] = ("all probed rank functions returned HTTP 404 in us-central1 and europe-west1; "
+                                          "the function name/region/project is wrong, so auth and rating payload were not evaluated")
+            return {"ok": False,
+                    "message": "Rank API HTTP 404 for all %d probed endpoints | DIAG rank: %s" % (len(attempts), diagnostics["conclusion"]),
+                    "diagnostics": diagnostics}
+        diagnostics["conclusion"] = "rank attempts failed without an explicit success response"
+        last_failure["diagnostics"] = diagnostics
+        last_failure["message"] = (str(last_failure.get("message") or "Rank API failed") +
+                                   " | DIAG rank: attempts=%d; %s" % (len(attempts), diagnostics["conclusion"]))
         return last_failure
-
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
         list_fields = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]
         normalized = {key: [int(v) for v in (equipment.get(key, []) if isinstance(equipment, dict) else [])] for key in list_fields}
@@ -764,26 +917,59 @@ class SyncCPMNuker:
         return normalized
 
     def unlock_all_clothes(self, uid: int) -> Dict[str, Any]:
+        """Unlock wardrobes and identify whether encoding or values fail.
+
+        Diagnostic sequence per wardrobe:
+        1. Save the existing equipment unchanged (no-op) with header 13,
+           then header 1 if needed.
+        2. Save the full catalog using a header proven by the no-op.
+        3. If the no-op worked but full catalog failed, add catalog slots
+           one at a time to identify the rejected slot(s).
+        Only counts, field IDs, headers, statuses and result codes are
+        reported; credentials and payload values are not included.
+        """
+        diagnostics = {
+            "version": DIAGNOSTIC_VERSION,
+            "feature": "clothes",
+            "profile_load_ok": False,
+            "equipment_headers_on_load": [],
+            "wardrobes": {},
+            "attempts": [],
+        }
         if not self.load(uid, force=True):
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again."}
+            diagnostics["conclusion"] = "profile load failed before any clothes save"
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again. | DIAG clothes: " + diagnostics["conclusion"],
+                    "diagnostics": diagnostics}
+        diagnostics["profile_load_ok"] = True
+        diagnostics["equipment_headers_on_load"] = list(LAST_EQUIPMENT_HEADERS[:4])
         td = self.get_token_data(uid)
         if not td:
-            return {"ok": False, "message": "No session token. Login again."}
+            diagnostics["conclusion"] = "no session token; clothes save was not attempted"
+            return {"ok": False, "message": "No session token. Login again. | DIAG clothes: " + diagnostics["conclusion"],
+                    "diagnostics": diagnostics}
         email = td.get("email")
         data = deepcopy(self.get_record(uid, email))
         if not data or data.get("Name") is None:
-            return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login."}
+            diagnostics["conclusion"] = "loaded profile record was empty/corrupt; clothes save was not attempted"
+            return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login. | DIAG clothes: " + diagnostics["conclusion"],
+                    "diagnostics": diagnostics}
         slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
         catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
         if not os.path.isfile(catalog_path):
-            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
+            diagnostics["conclusion"] = "clothes.json is missing next to cpm1_core.py"
+            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py | DIAG clothes: " + diagnostics["conclusion"],
+                    "diagnostics": diagnostics}
         try:
             with open(catalog_path, "r", encoding="utf-8") as fh:
                 catalog = json.load(fh)
             male_base = catalog.get("male") if isinstance(catalog, dict) else None
             female_base = catalog.get("female") if isinstance(catalog, dict) else None
+            if not isinstance(male_base, dict) or not isinstance(female_base, dict):
+                raise ValueError("male/female missing")
         except Exception as e:
-            return {"ok": False, "message": "CLOTHES CATALOG invalid: %s" % str(e)[:80]}
+            diagnostics["conclusion"] = "clothes catalog could not be parsed: %s" % _diag_clean(e, 100)
+            return {"ok": False, "message": "CLOTHES CATALOG invalid: %s | DIAG clothes: %s" % (_diag_clean(e, 80), diagnostics["conclusion"]),
+                    "diagnostics": diagnostics}
         def _ids(existing, new_ids):
             out = set()
             for src in (existing, new_ids):
@@ -809,60 +995,143 @@ class SyncCPMNuker:
             player_gender = int(cur_m.get("Gender", cur_f.get("Gender", 0)))
         except Exception:
             player_gender = 0
-        eq_male = {"Gender": player_gender, "SelectedEquipments": _selected(cur_m)}
-        eq_female = {"Gender": player_gender, "SelectedEquipments": _selected(cur_f)}
-        for slot in slots:
-            eq_male[slot] = _ids(cur_m.get(slot), male_base.get(slot) if isinstance(male_base, dict) and isinstance(male_base.get(slot), list) else [])
-            eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base, dict) and isinstance(female_base.get(slot), list) else [])
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, player_gender)
-        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, player_gender)
-        # The server answers equipment saves with result:0 and no reason,
-        # so try every encoding variant in turn: field-count header (13)
-        # and legacy presence header (1), each wardrobe separately and
-        # then both together. First success wins per wardrobe.
-        remaining = {"personEquipmentsMale": "male", "personEquipmentsFemale": "female"}
-        last_errors = {}
-        for header in (13, 1):
-            for field in list(remaining.keys()):
-                res = self._save(uid, data, force_fields={field}, equipment_header=header)
-                if res.get("ok"):
-                    del remaining[field]
-                else:
-                    last_errors[field] = res.get("message", "SAVE-FAILED")
-            if not remaining:
-                break
-            if len(remaining) == 2:
-                res = self._save(
-                    uid, data,
-                    force_fields={"personEquipmentsMale", "personEquipmentsFemale"},
-                    equipment_header=header,
-                )
-                if res.get("ok"):
-                    remaining.clear()
-                    break
-                last_errors["both"] = res.get("message", "SAVE-FAILED")
-        if remaining:
-            failures = ["%s: %s" % (label, last_errors.get(field, "SAVE-FAILED"))
-                        for field, label in remaining.items()]
-            diag = ""
-            if LAST_EQUIPMENT_HEADERS:
-                diag = " [equipment headers on load: %s]" % ",".join(
-                    str(h) for h in LAST_EQUIPMENT_HEADERS[:4])
-            return {"ok": False, "message": ("Clothes save failed (" + "; ".join(failures) + ")" + diag)[:340]}
-        return {"ok": True, "message": "All clothes unlocked"}
+        wardrobe_specs = [
+            ("male", "personEquipmentsMale", 41, cur_m, male_base),
+            ("female", "personEquipmentsFemale", 42, cur_f, female_base),
+        ]
+        remaining = {}
+        conclusions = []
+        for label, field, field_id, current, catalog_base in wardrobe_specs:
+            current_eq = {"Gender": player_gender, "SelectedEquipments": _selected(current)}
+            target_eq = {"Gender": player_gender, "SelectedEquipments": _selected(current)}
+            catalog_counts = {}
+            for slot in slots:
+                catalog_ids = catalog_base.get(slot) if isinstance(catalog_base.get(slot), list) else []
+                catalog_counts[slot] = len(_ids([], catalog_ids))
+                current_eq[slot] = _ids(current.get(slot), [])
+                target_eq[slot] = _ids(current.get(slot), catalog_ids)
+            current_eq = self._normalize_equipment(current_eq, player_gender)
+            target_eq = self._normalize_equipment(target_eq, player_gender)
+            ward = {
+                "field": field, "field_id": field_id,
+                "current_counts": _equipment_counts(current_eq),
+                "catalog_counts": catalog_counts,
+                "catalog_total": sum(catalog_counts.values()),
+                "target_counts": _equipment_counts(target_eq),
+                "noop_header_ok": None,
+                "full_ok": False,
+                "accepted_slots": [],
+                "rejected_slots": [],
+            }
+            diagnostics["wardrobes"][label] = ward
 
+            def _attempt(kind, equipment, header, slot=None):
+                record = deepcopy(data)
+                record[field] = deepcopy(equipment)
+                save_diag = []
+                res = self._save(uid, record, force_fields={field},
+                                 equipment_header=header, diagnostics=save_diag)
+                attempt = {
+                    "wardrobe": label, "kind": kind, "slot": slot,
+                    "field_id": field_id, "equipment_header": header,
+                    "ok": bool(res.get("ok")), "message": _diag_clean(res.get("message"), 180),
+                    "save": save_diag[-1] if save_diag else {},
+                }
+                diagnostics["attempts"].append(attempt)
+                return res
+
+            noop_header = None
+            for header in (13, 1):
+                if _attempt("noop_existing_equipment", current_eq, header).get("ok"):
+                    noop_header = header
+                    break
+            ward["noop_header_ok"] = noop_header
+            full_headers = [noop_header] if noop_header else [13, 1]
+            full_ok = False
+            for header in full_headers:
+                if _attempt("full_catalog", target_eq, header).get("ok"):
+                    full_ok = True
+                    break
+            ward["full_ok"] = full_ok
+            if full_ok:
+                conclusions.append("%s full catalog accepted" % label)
+                continue
+            if noop_header is None:
+                remaining[field] = label
+                conclusions.append(
+                    "%s unchanged equipment was also rejected with headers 13 and 1, "
+                    "so the problem is equipment field/encoding/auth/server validation, not catalog size" % label)
+                continue
+            # The encoding is proven by the no-op. Add one slot at a time;
+            # accepted slots stay in the cumulative equipment.
+            cumulative = deepcopy(current_eq)
+            for slot in slots:
+                trial = deepcopy(cumulative)
+                trial[slot] = list(target_eq[slot])
+                if _attempt("slot_catalog", trial, noop_header, slot=slot).get("ok"):
+                    cumulative = trial
+                    ward["accepted_slots"].append(slot)
+                else:
+                    ward["rejected_slots"].append(slot)
+            ward["cumulative_counts"] = _equipment_counts(cumulative)
+            if ward["rejected_slots"]:
+                remaining[field] = label
+                conclusions.append("%s catalog values rejected in slot(s): %s" %
+                                   (label, ",".join(ward["rejected_slots"])))
+            else:
+                conclusions.append("%s all slots accepted individually; full-save failure points to combined payload size/combination" % label)
+        # Read back from the server so the report distinguishes an API
+        # rejection from a save that was accepted but did not persist.
+        reload_ok = bool(self.load(uid, force=True))
+        diagnostics["reload_ok"] = reload_ok
+        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
+        if reload_ok:
+            after = self.get_record(uid, email) or {}
+            diagnostics["after_counts"] = {
+                "male": _equipment_counts(after.get("personEquipmentsMale")),
+                "female": _equipment_counts(after.get("personEquipmentsFemale")),
+            }
+        diagnostics["conclusion"] = "; ".join(conclusions)
+        attempt_summary = []
+        for label in ("male", "female"):
+            ward = diagnostics["wardrobes"].get(label) or {}
+            attempt_summary.append(
+                "%s field=%s current=%s catalog=%s target=%s noop_header=%s full=%s rejected_slots=%s" % (
+                    label, ward.get("field_id"),
+                    (ward.get("current_counts") or {}).get("total_items"),
+                    ward.get("catalog_total"),
+                    (ward.get("target_counts") or {}).get("total_items"),
+                    ward.get("noop_header_ok"), ward.get("full_ok"),
+                    ",".join(ward.get("rejected_slots") or []) or "none"))
+        diag_text = "DIAG clothes: headers_on_load=%s; %s; conclusion=%s" % (
+            diagnostics["equipment_headers_on_load"], "; ".join(attempt_summary),
+            diagnostics["conclusion"])
+        if remaining:
+            failures = []
+            for field, label in remaining.items():
+                relevant = [a for a in diagnostics["attempts"]
+                            if a.get("wardrobe") == label and not a.get("ok")]
+                failures.append("%s: %s" % (label, relevant[-1].get("message") if relevant else "SAVE-FAILED"))
+            return {"ok": False,
+                    "message": ("Clothes save failed (" + "; ".join(failures) + ") | " + diag_text)[:3000],
+                    "diagnostics": diagnostics}
+        return {"ok": True, "message": ("All clothes unlocked | " + diag_text)[:3000],
+                "diagnostics": diagnostics}
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
         feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        results, failed = [], []
+        results, failed, feature_diagnostics = [], [], {}
         for name, fn in feature_calls:
             res = fn(uid)
+            if isinstance(res, dict) and res.get("diagnostics") is not None:
+                feature_diagnostics[name] = res.get("diagnostics")
             if res.get("ok"): results.append(name)
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
         msg = f"Unlocked {len(results)}/{len(feature_calls)} features"
         if failed:
             msg += "; failed: " + "; ".join(failed)
-        return {"ok": not failed, "message": msg[:400]}
+        return {"ok": not failed, "message": msg[:3000],
+                "diagnostics": {"version": DIAGNOSTIC_VERSION, "features": feature_diagnostics}}
 
     def fix_account(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
