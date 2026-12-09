@@ -1208,7 +1208,7 @@ def api_bulk_clone():
         def on_progress(i, total, msg, pct=None):
             if pct is None:
                 pct = int(100 * int(i) / max(1, int(total)))
-            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total))
+            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=min(20, count))
 
         try:
             from cpm1_clone import web_bulk_clone

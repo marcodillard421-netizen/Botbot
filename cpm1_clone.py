@@ -1721,7 +1721,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
     except Exception:
         pass
     try:
-        ur = nuker.unlock_all_features(tgt_hash)
+        ur = nuker.unlock_all_features(tgt_hash, fast=True)
         diagnostics["unlocks"] = {"ok": bool(ur.get("ok")),
                                   "message": _clone_diag_clean(ur.get("message") or "", 1200),
                                   "diagnostics": ur.get("diagnostics")}

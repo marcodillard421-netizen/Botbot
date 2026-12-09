@@ -923,7 +923,39 @@ class SyncCPMNuker:
                 "diagnostics": diagnostics}
 
     def unlock_animations(self, uid: int) -> Dict[str, Any]:
-        return self._unlock_id_list(uid, "Animations", "animations", range(301))
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        td = self.get_token_data(uid); email = td.get("email") if td else None
+        ids = list(range(301)); attempts = []; best = 0
+        combos = [("animations_with_allData", True), ("animations_without_allData", False),
+                  ("animations_emojiPacks_with_allData", True)]
+        for kind, with_all in combos:
+            self.load(uid, force=True)
+            data = deepcopy(self.get_record(uid, email) or {})
+            data["animations"] = sorted(set(data.get("animations") or []) | set(ids))
+            force_fields = {"animations"}
+            if "emojiPacks" in kind:
+                data["emojiPacks"] = sorted(set(data.get("emojiPacks") or []) | set(ids))
+                force_fields.add("emojiPacks")
+            if with_all and isinstance(data.get("allData"), str) and data.get("allData"):
+                force_fields.add("allData")
+            result = self._save(uid, data, force_fields=force_fields)
+            reload_ok = bool(self.load(uid, force=True))
+            after = self.get_record(uid, email) or {}
+            persisted = len(set(after.get("animations") or []) & set(ids))
+            best = max(best, persisted)
+            attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
+                             "reload_ok": reload_ok, "persisted": persisted,
+                             "emojiPacks_count": len(after.get("emojiPacks") or [])})
+            if best >= 301: break
+        verified = best >= 301
+        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Animations",
+                       "verified": verified, "attempts": attempts,
+                       "checks": {"animations": {"expected_count": 301, "actual_count": best}}}
+        return {"ok": verified,
+                "message": "Animations %s | DIAG Animations: verified=%s persisted=%d/301 attempts=%s" % (
+                    "unlocked" if verified else "not fully persisted", verified, best, attempts),
+                "diagnostics": diagnostics}
 
     def unlock_wheels(self, uid: int) -> Dict[str, Any]:
         """Wheels field 48 is stripped on reload; probe field/range combos."""
@@ -1108,11 +1140,11 @@ class SyncCPMNuker:
             attempts = diagnostics["attempts"]
             if attempts and all(a.get("http_status") == 200 for a in attempts):
                 _RANK_REJECT_ATTEMPTS = list(attempts)
-                _RANK_REJECT_CACHE_UNTIL = time.time() + 120
+                _RANK_REJECT_CACHE_UNTIL = time.time() + 3600
                 diagnostics["conclusion"] = ("europe-west1/SetUserRating6 exists but rejected every payload variant "
                                               "with result=0; payload/validation needs the game's current format")
                 return {"ok": False,
-                        "message": "Rank API europe-west1/SetUserRating6 HTTP 200 result=0 for %d payload variants | DIAG rank: %s" % (len(attempts), diagnostics["conclusion"]),
+                        "message": "Rank API europe-west1/SetUserRating6 HTTP 200 result=0 for %d payload variants | DIAG rank: %s profile_shape=%s" % (len(attempts), diagnostics["conclusion"], diagnostics.get("profile_shape")),
                         "diagnostics": diagnostics}
             diagnostics["conclusion"] = "SetUserRating6 did not return an explicit success response"
             return {"ok": False,
@@ -1125,7 +1157,7 @@ class SyncCPMNuker:
         normalized["Gender"] = int(gender)
         return normalized
 
-    def unlock_all_clothes(self, uid: int) -> Dict[str, Any]:
+    def unlock_all_clothes(self, uid: int, probe_hair: bool = True) -> Dict[str, Any]:
         """Unlock clothes using the working inline bot's equipment values.
 
         Comparison with the working bot showed three differences that matter:
@@ -1275,7 +1307,7 @@ class SyncCPMNuker:
                     accepted_slots.append(slot)
                 elif slot == "hair":
                     accepted_hair, rejected_hair = [], []
-                    for hair_id in sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])):
+                    for hair_id in (sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])) if probe_hair else []):
                         trial = deepcopy(base)
                         trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
                         record = deepcopy(data)
@@ -1295,7 +1327,7 @@ class SyncCPMNuker:
                             accepted_hair.append(hair_id)
                         else:
                             rejected_hair.append(hair_id)
-                    if not accepted_hair:
+                    if probe_hair and not accepted_hair:
                         for hair_id in range(31):
                             trial = deepcopy(base)
                             trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
@@ -1349,8 +1381,8 @@ class SyncCPMNuker:
         return {"ok": False,
                 "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
-    def unlock_all_features(self, uid: int) -> Dict[str, Any]:
-        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
+    def unlock_all_features(self, uid: int, fast: bool = False) -> Dict[str, Any]:
+        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", lambda u: self.unlock_all_clothes(u, probe_hair=not fast)), ("Max Rank", self.set_rank)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         results, failed, feature_diagnostics = [], [], {}
         for name, fn in feature_calls:
