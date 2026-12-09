@@ -294,7 +294,7 @@ async function api(path, body){
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...tgPayload(), ...body })
   });
-  return res.json();
+  const t=await res.text(); try{return JSON.parse(t)}catch(e){return {ok:false,error:'HTTP '+res.status+' '+t.slice(0,120)}}
 }
 
 function closeModal(){
@@ -480,7 +480,7 @@ async function load(){
   }
   const initData = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp.initData : '';
   const sess = await fetch(BASE+'/api/cpm_session?initData=' + encodeURIComponent(initData)).then(r => r.json());
-  if(!sess || !sess.ok){ location.href = '/login'; return; }
+  if(!sess || !sess.ok){ location.href = BASE+'/login'; return; }
   CPM_OK = true;
   document.getElementById('cpmEmail').textContent = sess.email || '—';
   if(sess.profile){
@@ -524,7 +524,7 @@ async function submitAction(a, value){
 
 async function runAction(a){
   if(!SUB.active){ toast('Subscription required'); return; }
-  if(!CPM_OK){ location.href = '/login'; return; }
+  if(!CPM_OK){ location.href = BASE+'/login'; return; }
   if (a === 'bump_one') return openBumperModal(false);
   if (a === 'bump_all') return openBumperModal(true);
   if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy'].includes(a)) return openMultiCloneModal(a);
@@ -634,8 +634,8 @@ document.getElementById('btnBulkClone').onclick = async () => {
   const count = parseInt(document.getElementById('bulkCount').value || '1', 10) || 1;
   if(!src_email || !src_pass){ toast('Enter source email + password'); return; }
   toast('Starting bulk clone…');
-  const r = await api('/api/bulk_clone', { src_email, src_pass, count });
-  toast(r.ok?'✅ OK':'❌ Failed');
+  let r; try{ r = await api('/api/bulk_clone', { src_email, src_pass, count }); }catch(e){ toast('❌ Failed '+e.message); return; }
+  toast(r.ok?'✅ OK':'❌ Failed '+(r.error||r.message||''));
   if(r.ok && r.job_id) pollJob(r.job_id, count);
 };
 
@@ -646,7 +646,7 @@ document.getElementById('menu').addEventListener('click', e => {
 document.getElementById('btnSub').onclick = () => toast('Contact admin with your Telegram ID to manage subscriptions.');
 document.getElementById('btnOut').onclick = async () => {
   await api('/api/cpm_logout', {});
-  location.href = '/login';
+  location.href = BASE+'/login';
 };
 load().catch(e => toast(String(e)));
 </script>
