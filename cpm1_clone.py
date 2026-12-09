@@ -1040,7 +1040,7 @@ def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3, expected_cars=None
         out["error"] = last_error
     return out
 
-def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=None, tgt_token=None, tgt_uid=None, existing_tgt_cars=None, progress_cb=None, verify=True, preserve_bodykits=True):
+def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=None, tgt_token=None, tgt_uid=None, existing_tgt_cars=None, progress_cb=None, verify=True, preserve_bodykits=True, car_workers=None):
     result = {"success": False, "ok": 0, "fail": 0, "total": len(src_cars_to_clone), "stage": "INIT", "failed": [], "verified": None, "tgt_token": tgt_token, "tgt_uid": tgt_uid,
               "diagnostics": {"version": DIAGNOSTIC_VERSION, "feature": "cars",
                               "source": _cars_diagnostic_summary(src_cars_to_clone),
@@ -1181,7 +1181,7 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                 pass
         return car.get("CarID"), sr
 
-    workers = max(1, min(int(CAR_CLONE_WORKERS), total, 30))
+    workers = max(1, min(int(car_workers or CAR_CLONE_WORKERS), total, 30))
     if total <= 2:
         workers = 1
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -1306,7 +1306,7 @@ def _rand_password():
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
 
 
-def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None):
+def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None):
     task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
                         "registration_attempts": 0, "registration_ok": False,
                         "seed_profile": None}
@@ -1375,7 +1375,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
 
     cres = {"success": True, "ok": 0, "total": 0, "stage": "NO_CARS"}
     if src_cars:
-        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=False, preserve_bodykits=True)
+        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=True, preserve_bodykits=True, car_workers=car_workers)
         try:
             if int(cres.get("ok") or 0) > 0:
                 cres["success"] = True
@@ -1911,7 +1911,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid)
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=max(2,min(20,40//max(1,workers))))
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
         profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
@@ -1935,7 +1935,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                         profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
                     profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
-        if email and pw and cars and preserve_bodykits:
+        if email and pw and cars and preserve_bodykits and not (cars_ok>=cars_total and not ((clone_result.get("verified") or {}).get("bodykit_mismatch"))):
             try:
                 # Verify (including bodykit parts) on the final pass.
                 # verify=False here meant a stock-bodykit result was
@@ -1945,6 +1945,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                     src_uid=src_uid,
                     verify=True,
                     preserve_bodykits=True,
+                    car_workers=max(2,min(20,40//max(1,workers))),
                 )
                 cars_ok = int(re_cars.get("ok") or 0)
                 clone_result = re_cars
