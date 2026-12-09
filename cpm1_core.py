@@ -227,7 +227,7 @@ class Reader:
         _n = self.read_int()
         if extra_byte: self.read_byte()
         _eq["SelectedEquipments"] = [self.read_int() for _ in range(max(0, min(_n, 100)) - (1 if extra_byte else 0))] + ([self.read_byte()] if extra_byte and _n else [])
-        _eq["Gender"] = (self.read_byte(), self.read_byte())[1] if extra_byte else self.read_int()
+        _eq["Gender"] = (self.read_byte(), self.read_byte(), self.read_int())[2] if extra_byte else self.read_int()
         LAST_EQUIPMENT_RAW.append(self.buf[_start:self.pos][-90:].hex())
         return _eq
 
@@ -346,7 +346,7 @@ class Writer:
             _g = int((data or {}).get("Gender", 0))
         except Exception:
             _g = 0
-        if extra_byte: self.write_byte(0); self.write_byte(_g)
+        if extra_byte: self.write_byte(0); self.write_byte(0); self.write_int(_g)
         else: self.write_int(_g)
     def write_plates(self, data):
         if not data: self.write_byte(0); return
