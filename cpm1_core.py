@@ -1070,6 +1070,9 @@ class SyncCPMNuker:
             diagnostics["conclusion"] = "blank seeded account; login with real king account to test rank"
             return {"ok": False, "message": "Blank account - login with king account for King rank | DIAG rank: " + diagnostics["conclusion"], "diagnostics": diagnostics}
         variants = [
+            ("json_data_RatingData_callback", {"data": json.dumps({"data":{"RatingData":fields},"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
+            ("json_data_fields_callback", {"data": json.dumps({"data":fields,"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
+            ("json_RatingData_callback", {"data": json.dumps({"RatingData":fields,"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
             ("json_RatingData", {"data": json.dumps({"RatingData": fields})}),
             ("object_RatingData", {"data": {"RatingData": fields}}),
             ("json_fields", {"data": json.dumps(fields)}),
