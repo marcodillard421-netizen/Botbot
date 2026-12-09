@@ -1758,6 +1758,13 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             )
             nuker.load(tgt_hash, force=True)
             rank_ok, rank_res = _ensure_king_rank(tgt_hash, auth=t_ref.get("auth"), fuid=t_ref.get("firebase_uid"), email=tgt_email, password=tgt_pass)
+    try:
+        nuker.load(tgt_hash, force=True)
+        _after = nuker.get_record(tgt_hash, tgt_email) or {}
+        diagnostics["currency"] = {"source_money": mods.get("money"), "source_coin": mods.get("coin"),
+                                   "target_money": _after.get("money"), "target_coin": _after.get("coin")}
+    except Exception:
+        diagnostics["currency"] = {"source_money": mods.get("money"), "source_coin": mods.get("coin")}
     diagnostics["king_rank"] = {"ok": bool(rank_ok),
                                 "message": _clone_diag_clean((rank_res or {}).get("message") or "", 800),
                                 "diagnostics": (rank_res or {}).get("diagnostics")}
@@ -2108,6 +2115,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                   ((a.get("save") or {}).get("response") or {}).get("nested_result",
                    ((a.get("save") or {}).get("response") or {}).get("result")))
                  for a in (profile_diag.get("equipment_attempts") or [])]),
+            "  Currency: %s" % (profile_diag.get("currency"),),
             "  Clothes: %s" % _clone_diag_clean(clothes_diag.get("conclusion") or
                                                 (profile_diag.get("unlocks") or {}).get("message") or "not reported", 700),
             "  King rank: attempts=%s cached_all_404=%s conclusion=%s" % (

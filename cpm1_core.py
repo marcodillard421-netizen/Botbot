@@ -933,7 +933,9 @@ class SyncCPMNuker:
             self.load(uid, force=True)
             data = deepcopy(self.get_record(uid, email) or {})
             data["animations"] = sorted(set(data.get("animations") or []) | set(ids))
-            force_fields = {"animations"}
+            if len(data.get("floats") or []) < 55: data["floats"] = list(data.get("floats") or []) + [0.0]*(55-len(data.get("floats") or []))
+            if len(data.get("integers") or []) < 138: data["integers"] = list(data.get("integers") or []) + [0]*(138-len(data.get("integers") or []))
+            force_fields = {"animations", "floats", "integers"}
             if "emojiPacks" in kind:
                 data["emojiPacks"] = sorted(set(data.get("emojiPacks") or []) | set(ids))
                 force_fields.add("emojiPacks")
@@ -1284,6 +1286,15 @@ class SyncCPMNuker:
                     accepted_gender = candidate
                     base = record[field]
                     break
+            if accepted_gender is None:
+                _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11
+                for candidate in (0, gender):
+                    trial = deepcopy(_empty); trial["Gender"] = candidate
+                    record = deepcopy(data); record[field] = self._normalize_equipment(trial, candidate)
+                    res = self._save(uid, record, force_fields={field}, equipment_header=13)
+                    diagnostics["attempts"].append({"kind": "%s_noop_empty_gender%s" % (label, candidate), "ok": bool(res.get("ok"))})
+                    if res.get("ok"):
+                        accepted_gender = candidate; base = record[field]; break
             if accepted_gender is None:
                 wardrobe_results[label] = None
                 continue
