@@ -1344,8 +1344,10 @@ class SyncCPMNuker:
                     continue
                 trial = deepcopy(base)
                 trial[slot] = merged
+                if slot == "hair":
+                    trial["SelectedEquipments"] = list(target.get("SelectedEquipments") or [-1]*11)
                 record = deepcopy(data)
-                record[field] = self._normalize_equipment(trial, accepted_gender)
+                record[field] = self._normalize_equipment(trial, target.get("Gender", accepted_gender) if slot=="hair" else accepted_gender)
                 force_fields = {field}
                 if isinstance(data.get("allData"), str) and data.get("allData"):
                     force_fields.add("allData")
