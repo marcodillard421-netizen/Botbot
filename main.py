@@ -839,6 +839,20 @@ def _parse_clone_inputs(value, default_email="", default_pass="", need_cid=False
     return {"se": se, "spa": spa, "te": te, "tpa": tpa, "cid": cid}, None
 
 
+def _strip_diag(obj):
+    if isinstance(obj,dict):
+        return {k:_strip_diag(v) for k,v in obj.items() if k!="diagnostics"}
+    if isinstance(obj,list): return [_strip_diag(x) for x in obj]
+    if isinstance(obj,str): return obj.split(" | DIAG")[0].split("DIAGNOSTICS")[0].strip()
+    return obj
+@flask_app.after_request
+def _clean_diag(resp):
+    try:
+        data=resp.get_json(silent=True)
+        if isinstance(data,dict) and ("message" in data or "diagnostics" in data):
+            resp.set_data(__import__("json").dumps(_strip_diag(data))); resp.content_type="application/json"
+    except Exception: pass
+    return resp
 @flask_app.route("/api/action", methods=["POST"])
 def api_action():
     body = request.get_json(silent=True) or {}
