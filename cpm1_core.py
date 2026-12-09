@@ -1310,7 +1310,7 @@ class SyncCPMNuker:
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"]), "diagnostics": diagnostics}
+            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags")), "diagnostics": diagnostics}
         wardrobe_results = {}
         slots = ("hair", "face", "beard", "cap", "mask", "top",
                  "gloves", "bag", "pants", "shoes", "glasses")
