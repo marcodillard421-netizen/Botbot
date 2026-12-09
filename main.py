@@ -1239,6 +1239,7 @@ def api_clone():
     jid = _new_job_id()
 
     def work():
+        started=time.time()
         def on_progress(pct, msg):
             job_set(jid, percent=int(pct), message=str(msg), status="running")
 
@@ -1311,19 +1312,24 @@ def api_bulk_clone():
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), workers=res.get("workers") or min(10, count), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
-            account_rows = []
-            for item in (res.get("account_details") or []):
-                creds = item.get("credentials", "")
-                if item.get("complete"):
-                    account_rows.append("%s | COMPLETE" % creds)
-                else:
-                    st = item.get("stage") or "UNKNOWN"
-                    err = item.get("reason") or item.get("error") or item.get("profile_msg") or "incomplete"
-                    account_rows.append("%s | NEEDS ATTENTION (%s)\n   Details: %s" % (creds, st, err))
-            diagnostic_lines = [str(line) for line in (res.get("diagnostic_report") or [])]
-            lines = (["cmp1 pickle tool bulk clone", "Source: " + src_email, res.get("message", "Done"),
-                      "NOT copied: friends", ""] + diagnostic_lines +
-                     (["", "ACCOUNTS"] if diagnostic_lines else []) + account_rows)
+            account_rows=[]; ok_n=0
+            for idx,item in enumerate(res.get("account_details") or [],1):
+                creds=item.get("credentials","")
+                if not creds or ":" not in creds: continue
+                email,pw=creds.split(":",1); status="OK" if item.get("complete") else "NEEDS ATTENTION"
+                if item.get("complete"): ok_n+=1
+                account_rows.append("%02d | %s | %s | %s"%(len(account_rows)+1,email,pw,status))
+            dur=int(time.time()-started)
+            lines=["="*46,"  CPM BULK CLONE ACCOUNTS RESULT","="*46,
+            "Order ID: #%d"%(int(jid[:6],16)%10000),
+            "Date    : "+time.strftime("%Y-%m-%d %H:%M:%S"),
+            "Duration: %dm %ds"%(dur//60,dur%60),
+            "Source  : "+src_email,
+            "Total   : %d"%count,
+            "OK      : %d"%ok_n,
+            "Bot     : cmp1 pickle tool",
+            "Owner   : @Tallshort420",
+            "="*46,"","FORMAT: INDEX | EMAIL | PASSWORD | STATUS","-"*46]+account_rows
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
             try:
