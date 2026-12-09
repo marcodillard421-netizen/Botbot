@@ -554,9 +554,9 @@ function pollJob(jobId, requestedCount){
       if (done !== null && total) parts.push(done + '/' + total + ' accounts');
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
-      metaEl.textContent = parts.join(' · '); document.getElementById('cloneMeta').innerHTML=(r.message||'Working…')+'<br>Workers: '+Math.max(1,Math.min(20,total||1))+'<br>ETA finish: calculating…<br>Accounts: '+(done||0)+'/'+(total||0);
+      metaEl.textContent = parts.join(' · '); document.getElementById('cloneMeta').innerHTML=(r.message||'Working…')+'<br>Workers: '+Math.max(1,Math.min(10,total||1))+'<br>ETA finish: calculating…<br>Elapsed: '+elapsed+'s<br>Accounts: '+(done||0)+'/'+(total||0);
       document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
-      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(20,total||r.workers||1)));
+      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(10,total||r.workers||1)));
       document.getElementById('jobStatus').textContent=r.status||'running';
       document.getElementById('jobElapsed').textContent=elapsed+'s';
       if (r.status === 'done' || r.status === 'error') {
