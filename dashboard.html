@@ -138,7 +138,7 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
     </div>
     <button type="button" class="c-btn-rb" id="btnCloneOne">Clone Single Account</button>
     <div class="bulk-row">
-      <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="1000" value="2" placeholder="Count"/>
+      <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="10000" value="2" placeholder="Count"/>
       <button type="button" class="c-btn-bulk" id="btnBulkClone">Bulk Clone</button>
     </div>
     <div class="prog-wrap" id="jobProgBox">
@@ -221,6 +221,7 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
   </div>
 </div>
 
+<div class="modal-bg" id="cloneProgBg"><div class="modal" style="text-align:center"><h3>CLONING PROGRESS</h3><div id="clonePct" style="font-size:3rem;font-weight:900;color:#2ee6a8">1%</div><div class="prog-bar-bg"><div class="prog-bar" id="cloneBar"></div></div><div id="cloneMeta" style="text-align:left;margin:14px 0;color:var(--muted);line-height:1.5"></div><button type="button" class="btn sec rb-border" id="btnHideProg">HIDE — keep using app</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -534,7 +535,7 @@ function pollJob(jobId, requestedCount){
   const msgEl = document.getElementById('jobMsg');
   const metaEl = document.getElementById('jobMeta');
   const startedAt = Date.now();
-  box.style.display = 'block';
+  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show');
   const tick = async () => {
     try {
       const r = await fetch('/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
@@ -543,16 +544,16 @@ function pollJob(jobId, requestedCount){
       const done = r.done != null ? Number(r.done) : null;
       const total = r.total != null ? Number(r.total) : (requestedCount || null);
       const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-      bar.style.width = pct + '%';
+      bar.style.width = pct + '%'; document.getElementById('cloneBar').style.width=pct+'%'; document.getElementById('clonePct').textContent=pct+'%';
       pctEl.textContent = pct + '%';
       msgEl.textContent = r.message || r.status || 'Running…';
       const parts = [];
       if (done !== null && total) parts.push(done + '/' + total + ' accounts');
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
-      metaEl.textContent = parts.join(' · ');
+      metaEl.textContent = parts.join(' · '); document.getElementById('cloneMeta').innerHTML=(r.message||'Working…')+'<br>Workers: '+Math.max(1,Math.min(20,total||1))+'<br>ETA finish: calculating…<br>Accounts: '+(done||0)+'/'+(total||0);
       document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
-      document.getElementById('jobWorkers').textContent=String(r.workers||document.getElementById('bulkCount').value||'-');
+      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(20,total||r.workers||1)));
       document.getElementById('jobStatus').textContent=r.status||'running';
       document.getElementById('jobElapsed').textContent=elapsed+'s';
       if (r.status === 'done' || r.status === 'error') {
@@ -584,6 +585,7 @@ function renderDesign(){
 document.getElementById('designSearch').oninput=renderDesign;
 document.getElementById('btnOpenDesign').onclick=async()=>{document.getElementById('designSheetBg').classList.add('show');await loadDesign()};
 document.getElementById('btnCloseDesign').onclick=document.getElementById('btnCloseDesign2').onclick=()=>document.getElementById('designSheetBg').classList.remove('show');
+document.getElementById('btnHideProg').onclick=()=>document.getElementById('cloneProgBg').classList.remove('show');
 document.getElementById('btnOpenBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.add('show');
 document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
 document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});

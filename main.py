@@ -272,9 +272,9 @@ def clone_cooldown_remaining(tg_id):
 
 def clone_limit_for(tg_id):
     if is_owner(tg_id):
-        return 1000
+        return 10000
     if is_admin(tg_id):
-        return 500
+        return 300
     if is_paid_sub(tg_id):
         return 300
     if free_access_enabled():
@@ -1273,11 +1273,11 @@ def api_bulk_clone():
             if jid in _cancelled_jobs: raise RuntimeError("Cancelled by admin")
             if pct is None:
                 pct = int(100 * int(i) / max(1, int(total)))
-            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=min(20, count))
+            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=max(1,min(20,count)))
 
         try:
             from cpm1_clone import web_bulk_clone
-            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=20, max_limit=lim)
+            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(20,count)), max_limit=lim)
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), workers=res.get("workers") or min(20, count), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
@@ -1352,9 +1352,9 @@ def api_generate_design():
 
 def start_text(user):
     if is_owner(user.id):
-        sub = "👑 Owner · Unlimited (No cooldown · 1,000 limit)"
+        sub = "👑 Owner · Unlimited (No cooldown · 10,000 limit)"
     elif is_admin(user.id):
-        sub = "🛡️ Admin · Unlimited (30 min cooldown · 500 limit)"
+        sub = "🛡️ Admin · Unlimited (30 min cooldown · 300 limit)"
     else:
         st = sub_status(user.id)
         if st.get("active"):
@@ -1656,7 +1656,7 @@ if bot:
             "🧬 Users with clone cooldown: %d\n"
             "🆓 Free access: ❌ OFF\n"
             "💳 Payments / Stars: ❌ OFF\n"
-            "⏱ Cooldowns: Owner = None (1,000 limit) · Admin = 30 min · Non-admin = 45 min"
+            "⏱ Cooldowns: Owner = None (10,000 limit) · Admin = 30 min · Non-admin = 45 min"
         ) % (
             total, active, day_1, day_3, day_10, day_30, lifetime,
             seen_24h, joined_24h, clones_tracked,
