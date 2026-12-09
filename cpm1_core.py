@@ -1118,6 +1118,12 @@ class SyncCPMNuker:
             _comp=brotli.compress(_rj) if HAS_BROTLI else zlib.compress(_rj)
             _enc=base64.b64encode(xor_bytes(_comp, make_xor_key(local_id))).decode("ascii")
             variants.extend([("encrypted_RatingData_localID", {"data": _enc}), ("encrypted_RatingData_localID_device", {"data": {"data": _enc, "deviceId": local_id[:8]}})])
+        if fuid:
+            for _name,_obj in [("encrypted_fields_only",fields),("encrypted_RatingData_string",{"RatingData":json.dumps(fields)})]:
+                _b=json.dumps(_obj).encode(); _c=brotli.compress(_b) if HAS_BROTLI else zlib.compress(_b)
+                _e=base64.b64encode(xor_bytes(_c,make_xor_key(fuid))).decode()
+                variants.append((_name,{"data":{"data":_e,"deviceId":fuid[:8]}}))
+            variants.append(("object_fields_device",{"data":{"data":fields,"deviceId":fuid[:8]}}))
         variants.extend([
             ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
             ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
@@ -1130,7 +1136,7 @@ class SyncCPMNuker:
             if _WORKING_RANK_VARIANT:
                 variants = [item for item in variants if item[0] == _WORKING_RANK_VARIANT] + \
                            [item for item in variants if item[0] != _WORKING_RANK_VARIANT]
-            elif _RANK_REJECT_ATTEMPTS and time.time() < _RANK_REJECT_CACHE_UNTIL:
+            elif _RANK_REJECT_ATTEMPTS and len(_RANK_REJECT_ATTEMPTS)>=len(variants) and time.time() < _RANK_REJECT_CACHE_UNTIL:
                 diagnostics["attempts"] = list(_RANK_REJECT_ATTEMPTS)
                 diagnostics["cached_rejection"] = True
                 diagnostics["conclusion"] = ("europe-west1/SetUserRating6 exists but rejected every payload variant "
