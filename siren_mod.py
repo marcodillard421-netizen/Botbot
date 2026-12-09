@@ -1,3 +1,5 @@
+import random
+import string
 #!/usr/bin/env python3
 """CPM1 Police Siren Unlocker — ONLY login + unlock siren. Nothing else."""
 from __future__ import annotations
