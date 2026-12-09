@@ -1650,7 +1650,7 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
     # Equipment gets its own save so a clothes rejection cannot fail the
     # rest of the profile copy. The working inline bot uses header 13,
     # male Gender=0 / female Gender=1, and sends allData with equipment.
-    if False and equipment_mods:
+    if equipment_mods:
         clothes_ok = False
         clothes_err = ""
         try:
@@ -2078,7 +2078,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
     source_cars_diag = source_diag.get("cars") or {}
     diagnostic_report = [
         "DIAGNOSTICS %s (credentials/tokens omitted)" % DIAGNOSTIC_VERSION,
-        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s money=%s coin=%s" % (
+        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s custom_bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s money=%s coin=%s" % (
             source_diag.get("login_ok"), source_diag.get("profile_load_ok"),
             source_diag.get("cars_fetch_ok"), source_cars_diag.get("cars"),
             source_cars_diag.get("bodykit_cars"),
