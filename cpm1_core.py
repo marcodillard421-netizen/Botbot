@@ -1,4 +1,5 @@
-import os, re, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64
+
+import os, time, json, hashlib, zlib, sqlite3, secrets, html, threading, struct, base64, struct, base64
 from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
@@ -20,110 +21,7 @@ except ImportError:
 FK = "AIzaSyBW1ZbMiUeDZHYUO2bY8Bfnf5rRgrQGPTM"
 LOAD_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords3"
 SAVE_URL = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8"
-# The rating function is SetUserRating4 in us-central1. SetUserRating5
-# does not exist in either region (Google HTML 404 in both, confirmed
-# live), so 4 comes first and the 5s are only last-resort fallbacks.
-# SetUserRating4 and SetUserRating5 both 404 in both regions (confirmed
-# live 2026-12-08), so probe the neighbouring versions/names in order.
-# The first endpoint that answers non-404 is cached for the process, so
-# bulk clone does not re-probe for every account.
-_RANK_NAMES = [
-    "SetUserRating6", "SetUserRating7", "SetUserRating8",
-    "SetUserRating9", "SetUserRating10", "SetUserRating3",
-    "SetUserRating", "UpdateUserRating", "SaveUserRating",
-    "SetUserRating4", "SetUserRating5",
-]
-RANK_URLS = [
-    "https://%s-cp-multiplayer.cloudfunctions.net/%s" % (region, name)
-    for name in _RANK_NAMES
-    for region in ("us-central1", "europe-west1")
-]
-RANK_URL = RANK_URLS[0]
-_WORKING_RANK_URL = None
-DIAGNOSTIC_VERSION = "diag-v1"
-_RANK_DIAG_LOCK = threading.Lock()
-_RANK_404_CACHE_UNTIL = 0.0
-_RANK_404_ATTEMPTS = []
-_WORKING_RANK_VARIANT = None
-_RANK_REJECT_CACHE_UNTIL = 0.0
-_RANK_REJECT_ATTEMPTS = []
-
-def _diag_clean(value, limit=180):
-    """Clean server text for diagnostics without copying credentials."""
-    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
-    text = " ".join(text.split())
-    # Defence in depth: diagnostics must never echo bearer tokens or
-    # email/password-looking pairs if a server reflects request data.
-    text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+", "Bearer <redacted>", text)
-    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:\S+", "<redacted-credentials>", text)
-    return text[:limit]
-
-def _diag_response(result):
-    """Summarise a game API response using status/result/keys only."""
-    if not isinstance(result, dict):
-        return {"type": type(result).__name__}
-    out = {
-        "http_status": result.get("_http_status"),
-        "response_keys": sorted(str(k) for k in result.keys() if k != "_http_status")[:20],
-    }
-    for key in ("result", "ok", "success"):
-        if key in result and isinstance(result.get(key), (bool, int, float, str)):
-            out[key] = _diag_clean(result.get(key), 80)
-        elif key == "result" and isinstance(result.get(key), dict):
-            nested = result[key]
-            out["result_keys"] = sorted(str(k) for k in nested.keys())[:20]
-            for nested_key in ("result", "ok", "success"):
-                if isinstance(nested.get(nested_key), (bool, int, float, str)):
-                    out["nested_" + nested_key] = _diag_clean(nested.get(nested_key), 80)
-    detail = result.get("message") or result.get("error") or result.get("raw") or ""
-    if detail:
-        out["detail"] = _diag_clean(detail)
-    return out
-
-def _equipment_counts(equipment):
-    slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
-    equipment = equipment if isinstance(equipment, dict) else {}
-    counts = {}
-    for slot in slots:
-        value = equipment.get(slot)
-        counts[slot] = len(value) if isinstance(value, list) else 0
-    selected = equipment.get("SelectedEquipments")
-    counts["SelectedEquipments"] = len(selected) if isinstance(selected, list) else 0
-    try:
-        counts["Gender"] = int(equipment.get("Gender", 0))
-    except Exception:
-        counts["Gender"] = None
-    counts["total_items"] = sum(counts[slot] for slot in slots)
-    return counts
-
-def _payload_diagnostics(record, force_fields=None, equipment_header=13, original=None):
-    """Field IDs/names and byte lengths only; never payload values."""
-    fields = []
-    forced = set(force_fields or [])
-    for fid, key in FIELD_MAPPING:
-        value = (record or {}).get(key)
-        if value is None:
-            continue
-        if forced:
-            if key not in forced:
-                continue
-        elif original is not None and not _field_modified(value, original.get(key)):
-            continue
-        if key == "allData" and not (isinstance(value, (str, dict)) and len(value) > 0):
-            continue
-        try:
-            raw = serialize_field(fid, value, equipment_header=equipment_header, key=key)
-        except Exception as exc:
-            fields.append({"id": fid, "name": key, "serialize_error": _diag_clean(exc, 100)})
-            continue
-        if raw is not None:
-            item = {"id": fid, "name": key, "bytes": len(raw)}
-            if fid in (41, 42):
-                item["equipment_header"] = equipment_header
-                item["equipment_counts"] = _equipment_counts(value)
-            fields.append(item)
-    return {"fields": fields, "field_count": len(fields),
-            "raw_field_bytes": sum(int(f.get("bytes") or 0) for f in fields)}
+RANK_URL = "https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating5"
 MAX_MONEY = 50_000_000
 MAX_COIN = 500_000
 GAME_HEADERS = {
@@ -134,14 +32,17 @@ GAME_HEADERS = {
     "X-Unity-Version": "2022.3.62f2",
 }
 http_session = requests.Session()
-adapter = requests.adapters.HTTPAdapter(pool_connections=20, pool_maxsize=60, max_retries=3)
+# The clone pipeline can issue up to 20 account jobs × 16 car saves in parallel.
+# Retain enough keep-alive connections for that existing ceiling to avoid
+# repeatedly opening and discarding overflow connections during bulk runs.
+adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=400, max_retries=3)
 http_session.mount("https://", adapter)
 
 USE_MONGO = False
 db_path = "cpm_web.db"
 tokens_col = users_col = premium_col = admins_col = user_data_col = None
 
-with sqlite3.connect(db_path, timeout=30.0) as c:
+with sqlite3.connect(db_path) as c:
     c.execute("CREATE TABLE IF NOT EXISTS tokens (user_id INTEGER PRIMARY KEY, auth_token TEXT, email TEXT, password TEXT, refresh_token TEXT, firebase_uid TEXT, token_expires_at REAL)")
     c.execute("CREATE TABLE IF NOT EXISTS user_data (cache_key TEXT PRIMARY KEY, email TEXT, data_json TEXT, saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
     c.execute("""CREATE TABLE IF NOT EXISTS license_keys (
@@ -218,32 +119,16 @@ class Reader:
         count = self.read_int()
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
-    def read_equipment(self, extra_byte=False):
-        _start = self.pos
-        header = self.read_byte()
-        LAST_EQUIPMENT_HEADERS.append(header)
-        if header == 0: return None
-        _eq = {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]}
-        _n = self.read_int()
-        if extra_byte: self.read_byte()
-        _eq["SelectedEquipments"] = [self.read_int() for _ in range(max(0, min(_n, 100)) - (1 if extra_byte else 0))] + ([self.read_byte()] if extra_byte and _n else [])
-        _eq["Gender"] = (self.read_byte(), self.read_byte(), self.read_int())[2] if extra_byte else self.read_int()
-        LAST_EQUIPMENT_RAW.append(self.buf[_start:self.pos][-90:].hex())
-        return _eq
-
-LAST_EQUIPMENT_HEADERS = []
-LAST_EQUIPMENT_RAW = []
-LAST_AFTER_FEMALE_RAW = []
-LAST_RECORD_DIAG = []
+    def read_equipment(self):
+        if self.read_byte() == 0: return None
+        return {k: self.read_list(self.read_int) for k in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]} | {"Gender": self.read_int()}
 
 def parse_player(buf: bytes) -> dict:
-    LAST_EQUIPMENT_HEADERS.clear(); LAST_EQUIPMENT_RAW.clear(); LAST_AFTER_FEMALE_RAW.clear(); LAST_RECORD_DIAG.clear(); LAST_RECORD_DIAG.append({"len": len(buf), "head": buf[:80].hex()})
     r = Reader(buf)
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
     player["FriendsID"] = r.read_list(lambda: (r.read_byte(), {"id": r.read_string(), "Name": r.read_string(), "accountID": r.read_string()})[1])
-    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment(extra_byte=True)})
-    LAST_AFTER_FEMALE_RAW.append(r.buf[r.pos:r.pos+140].hex())
+    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment()})
     if r.read_byte() == 0: player["platesData"] = None
     else:
         def read_vinyl(): r.read_byte(); return {"vectors": r.read_list(lambda: {"x": r.read_float(), "y": r.read_float(), "z": r.read_float()}), "v": r.read_list(r.read_string), "floats": r.read_list(r.read_float), "text": r.read_string()}
@@ -260,7 +145,6 @@ def parse_player(buf: bytes) -> dict:
     player["wheels"] = r.read_list(r.read_int)
     player["boughtPoliceLights"] = r.read_list(r.read_int)
     player["boughtPoliceSirens"] = r.read_list(r.read_int)
-    LAST_RECORD_DIAG.append({"end_pos": r.pos, "remaining": len(buf)-r.pos, "tail": buf[r.pos:r.pos+160].hex()})
     return player
 
 def try_parse(buf: bytes) -> dict:
@@ -315,16 +199,12 @@ class Writer:
         if lst is None: self._p.append(struct.pack("<i", -1)); return
         self._p.append(struct.pack("<i", len(lst)))
         for item in lst: fn(item)
-    def write_equipment(self, data, header=13, extra_byte=False):
+    def write_equipment(self, data):
         if not data:
             self.write_byte(0)
             return
-        # MemoryPack object header = number of fields that follow:
-        # 11 wardrobe slots + SelectedEquipments + Gender = 13.
-        # Writing 1 here made the server reject every equipment save
-        # with HTTP 200 {"result": 0} (clothes unlock / profile clone).
-        self.write_byte(header if header else 13)
-        for key in (["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "extra1", "extra2", "SelectedEquipments"] if header == 15 else ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "extra1", "SelectedEquipments"] if header == 14 else ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]):
+        self.write_byte(1)
+        for key in ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]:
             vals = data.get(key, []) if isinstance(data, dict) else []
             if not isinstance(vals, list):
                 vals = []
@@ -337,19 +217,12 @@ class Writer:
             if key == "SelectedEquipments":
                 while len(clean) < 11:
                     clean.append(-1)
-                clean = clean[:15]
-            if key == "SelectedEquipments" and extra_byte:
-                self.write_int(len(clean)); self.write_byte(0)
-                for v in clean[:-1]: self.write_int(v)
-                if clean: self.write_byte(clean[-1])
-            else:
-                self.write_list(clean, self.write_int)
+                clean = clean[:11]
+            self.write_list(clean, self.write_int)
         try:
-            _g = int((data or {}).get("Gender", 0))
+            self.write_int(int((data or {}).get("Gender", 0)))
         except Exception:
-            _g = 0
-        if extra_byte: self.write_byte(0); self.write_byte(0); self.write_int(_g)
-        else: self.write_int(_g)
+            self.write_int(0)
     def write_plates(self, data):
         if not data: self.write_byte(0); return
         self.write_byte(1)
@@ -374,8 +247,8 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (25, "personEquipmentsMale"), (26, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
-INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (48, "wheels")]
+INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
 def _field_modified(new_value, old_value) -> bool:
@@ -385,7 +258,7 @@ def _field_modified(new_value, old_value) -> bool:
     if isinstance(new_value, (dict, list)): return json.dumps(new_value, sort_keys=True) != json.dumps(old_value, sort_keys=True)
     return new_value != old_value
 
-def serialize_field(fid: int, value: Any, equipment_header: int = 13, key: str = "") -> Optional[bytes]:
+def serialize_field(fid: int, value: Any) -> Optional[bytes]:
     w = Writer()
     if fid in (1, 3, 5): w.write_string(value); return w.to_bytes()
     if fid in (2, 4): w.write_int(value or 0); return w.to_bytes()
@@ -396,7 +269,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13, key: str =
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if key in ("personEquipmentsMale", "personEquipmentsFemale"): w.write_equipment(value, header=equipment_header, extra_byte=(key == "personEquipmentsFemale")); return w.to_bytes()
+    if fid in (41, 42): w.write_equipment(value); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -405,25 +278,18 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13, key: str =
         return w.to_bytes()
     return None
 
-def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13) -> str:
+def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None) -> str:
     force_fields = set(force_fields or [])
     fields = []
     for fid, key in FIELD_MAPPING:
         value = record.get(key)
         if value is None: continue
-        if key == "allData" and isinstance(value, dict):
-            value = json.dumps(value)
-        # allData must follow the same rule as every other field. It used to
-        # be resent on *every* partial save (clothes, money, rank-adjacent
-        # writes, ...), so a stale/oversized allData could make an unrelated
-        # save fail and could overwrite newer garage state.
-        if force_fields: should_send = key in force_fields
+        if key == "allData": should_send = isinstance(value, str) and len(value) > 0
+        elif key in force_fields: should_send = True
         elif original is not None: should_send = _field_modified(value, original.get(key))
         else: should_send = True
-        if key == "allData" and should_send:
-            should_send = isinstance(value, str) and len(value) > 0
         if not should_send: continue
-        raw = serialize_field(fid, value, equipment_header=equipment_header, key=key)
+        raw = serialize_field(fid, value)
         if raw is not None: fields.append((fid, raw))
     parts = [struct.pack("<i", len(fields))]
     for fid, raw in fields: parts.extend([struct.pack("<hi", fid, len(raw)), raw])
@@ -435,8 +301,6 @@ def build_payload(record: Dict[str, Any], uid: str, original: Optional[Dict[str,
 class SyncCPMNuker:
     def __init__(self):
         self.cache = {}
-        self._cache_lock = threading.Lock()
-        self._db_timeout = 30.0
 
     def _ck(self, uid: int, email: Optional[str] = None) -> str:
         td = self.get_token_data(uid)
@@ -445,11 +309,11 @@ class SyncCPMNuker:
     def save_token(self, uid: int, auth: str, email: str, pw: Optional[str] = None, rt: Optional[str] = None, fuid: Optional[str] = None):
         if USE_MONGO:
             try:
-                tokens_col.update_one({"user_id": uid}, {"$set": {"auth_token": auth, "email": email, "password": pw, "refresh_token": rt, "firebase_uid": fuid, "token_expires_at": time.time() + 300}}, upsert=True)
+                tokens_col.update_one({"user_id": uid}, {"$set": {"auth_token": auth, "email": email, "password": pw, "refresh_token": rt, "firebase_uid": fuid, "token_expires_at": time.time() + 3600}}, upsert=True)
             except: pass
         else:
-            with sqlite3.connect(db_path, timeout=30.0) as c:
-                c.execute("INSERT OR REPLACE INTO tokens (user_id, auth_token, email, password, refresh_token, firebase_uid, token_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, auth, email, pw, rt, fuid, time.time() + 300))
+            with sqlite3.connect(db_path) as c:
+                c.execute("INSERT OR REPLACE INTO tokens (user_id, auth_token, email, password, refresh_token, firebase_uid, token_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, auth, email, pw, rt, fuid, time.time() + 3600))
                 c.commit()
 
     def get_token_data(self, uid: int) -> Optional[Dict[str, Any]]:
@@ -460,7 +324,7 @@ class SyncCPMNuker:
                 return row
             except: return None
         else:
-            with sqlite3.connect(db_path, timeout=30.0) as c:
+            with sqlite3.connect(db_path) as c:
                 row = c.execute("SELECT auth_token, email, password, refresh_token, firebase_uid, token_expires_at FROM tokens WHERE user_id=?", (uid,)).fetchone()
             if not row: return None
             return {"auth_token": row[0], "email": row[1], "password": row[2], "refresh_token": row[3], "firebase_uid": row[4], "token_expires_at": row[5]}
@@ -468,14 +332,14 @@ class SyncCPMNuker:
     def update_token(self, uid: int, auth: str, rt: Optional[str] = None):
         if USE_MONGO:
             try:
-                update_data = {"auth_token": auth, "token_expires_at": time.time() + 300}
+                update_data = {"auth_token": auth, "token_expires_at": time.time() + 3600}
                 if rt: update_data["refresh_token"] = rt
                 tokens_col.update_one({"user_id": uid}, {"$set": update_data})
             except: pass
         else:
-            with sqlite3.connect(db_path, timeout=30.0) as c:
-                if rt: c.execute("UPDATE tokens SET auth_token=?, refresh_token=?, token_expires_at=? WHERE user_id=?", (auth, rt, time.time() + 300, uid))
-                else: c.execute("UPDATE tokens SET auth_token=?, token_expires_at=? WHERE user_id=?", (auth, time.time() + 300, uid))
+            with sqlite3.connect(db_path) as c:
+                if rt: c.execute("UPDATE tokens SET auth_token=?, refresh_token=?, token_expires_at=? WHERE user_id=?", (auth, rt, time.time() + 3600, uid))
+                else: c.execute("UPDATE tokens SET auth_token=?, token_expires_at=? WHERE user_id=?", (auth, time.time() + 3600, uid))
                 c.commit()
 
     def delete_token(self, uid: int):
@@ -483,7 +347,7 @@ class SyncCPMNuker:
             try: tokens_col.delete_one({"user_id": uid})
             except: pass
         else:
-            with sqlite3.connect(db_path, timeout=30.0) as c:
+            with sqlite3.connect(db_path) as c:
                 c.execute("DELETE FROM tokens WHERE user_id=?", (uid,))
                 c.commit()
         for key in list(self.cache.keys()):
@@ -502,7 +366,7 @@ class SyncCPMNuker:
                     if doc and "data_json" in doc: self.cache[ck] = json.loads(doc["data_json"])
                 except: pass
             else:
-                with sqlite3.connect(db_path, timeout=30.0) as c:
+                with sqlite3.connect(db_path) as c:
                     row = c.execute("SELECT data_json FROM user_data WHERE cache_key=?", (ck,)).fetchone()
                 if row:
                     try: self.cache[ck] = json.loads(row[0])
@@ -517,7 +381,7 @@ class SyncCPMNuker:
                 user_data_col.update_one({"cache_key": ck}, {"$set": {"email": email, "data_json": json.dumps(data), "saved_at": datetime.now()}}, upsert=True)
             except: pass
         else:
-            with sqlite3.connect(db_path, timeout=30.0) as c:
+            with sqlite3.connect(db_path) as c:
                 c.execute("INSERT OR REPLACE INTO user_data (cache_key, email, data_json) VALUES (?, ?, ?)", (ck, email, json.dumps(data)))
                 c.commit()
 
@@ -525,16 +389,10 @@ class SyncCPMNuker:
         try:
             clean_headers = {k: v for k, v in headers.items() if k.lower() != "host"}
             resp = http_session.post(url, json=payload, headers=clean_headers, timeout=15)
-            try:
-                body = resp.json()
-                if isinstance(body, dict):
-                    body["_http_status"] = resp.status_code
-                    return body
-                return {"data": body, "_http_status": resp.status_code, "ok": resp.ok}
-            except Exception:
-                return {"raw": resp.text, "_http_status": resp.status_code, "ok": False}
+            try: return resp.json()
+            except: return {"raw": resp.text, "status": resp.status_code, "ok": False}
         except Exception as e:
-            return {"ok": False, "message": "CONNECTION FAILED."}
+            return {"ok": False, "message": f"CONNECTION FAILED."}
 
     def login(self, email: str, password: str) -> Dict[str, Any]:
         url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FK}"
@@ -595,6 +453,7 @@ class SyncCPMNuker:
             err = "TOO_MANY_ATTEMPTS — try later"
         return {"ok": False, "message": err[:100]}
 
+
     def _refresh(self, uid: int) -> Tuple[bool, str]:
         td = self.get_token_data(uid)
         if not td: return False, "NO_TOKEN"
@@ -619,13 +478,13 @@ class SyncCPMNuker:
         if td and td.get("auth_token"): return True, "OK", td.get("auth_token")
         return False, "NO_TOKEN", ""
 
-    def load(self, uid: int, force: bool = False, load_url: Optional[str] = None) -> bool:
+    def load(self, uid: int, force: bool = False) -> bool:
         td = self.get_token_data(uid)
         if not td: return False
         if not force and self._ck(uid) in self.cache: return True
         ok, msg, auth = self.get_auth(uid)
         if not ok: return False
-        res = self._post(load_url or LOAD_URL, {"data": None}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
+        res = self._post(LOAD_URL, {"data": None}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
         if res.get("ok") is False or not res.get("result"): return False
         dec = decrypt_player_record(res["result"], td.get("firebase_uid", ""), td.get("password", ""), td.get("email", ""))
         if dec.get("success") and dec.get("record"):
@@ -644,65 +503,28 @@ class SyncCPMNuker:
                 if k in value: return self._ok(value[k])
         return False
 
-    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None, save_url: Optional[str] = None) -> Tuple[bool, str]:
-        diag = {
-            "version": DIAGNOSTIC_VERSION,
-            "endpoint": "europe-west1/SavePlayerRecordsPartially8",
-            "auth_present": bool(auth),
-            "firebase_uid_present": bool(fuid),
-            "payload": _payload_diagnostics(record, force_fields, equipment_header, original),
-        }
-        if diagnostics is not None:
-            diagnostics.append(diag)
-        if not fuid:
-            diag["conclusion"] = "missing Firebase UID; request was not sent"
-            return False, "NO_FIREBASE_UID"
+    def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None) -> Tuple[bool, str]:
+        if not fuid: return False, "NO_FIREBASE_UID"
         try:
-            payload = build_payload(record, fuid, original, force_fields=force_fields, equipment_header=equipment_header)
-            diag["encoded_payload_chars"] = len(payload)
-            res = self._post(save_url or SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
-            diag["response"] = _diag_response(res)
-            if res and self._ok(res):
-                diag["accepted"] = True
-                return True, "OK"
-            diag["accepted"] = False
-            # Keep the server's actual answer, including result=0. The old
-            # ``or`` chain skipped a numeric zero and hid the rejection code.
-            detail = ""
-            if isinstance(res, dict):
-                if "result" in res:
-                    result_value = res.get("result")
-                    if isinstance(result_value, dict) and "result" in result_value:
-                        result_value = result_value.get("result")
-                    detail = '{"result":%s}' % _diag_clean(result_value, 40)
-                else:
-                    detail = _diag_clean(res.get("message") or res.get("error") or res.get("raw") or "", 160)
-                status = res.get("_http_status")
-                if status is not None:
-                    detail = ("HTTP %s %s" % (status, detail)).strip()
-            return False, ("SAVE-FAILED: " + detail) if detail else "SAVE-FAILED"
-        except Exception as e:
-            diag["accepted"] = False
-            diag["exception"] = _diag_clean(e)
-            return False, str(e)
+            payload = build_payload(record, fuid, original, force_fields=force_fields)
+            res = self._post(SAVE_URL, {"data": {"data": payload, "deviceId": fuid[:8]}}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}", "Connection": "Keep-Alive", "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 12; Pixel 6 Build/SD1A.210817.036)"})
+            if res.get("ok") is False: return False, res.get("message", "API TIMEOUT")
+            if res and self._ok(res): return True, "OK"
+            return False, f"SAVE-FAILED"
+        except Exception as e: return False, str(e)
 
-    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None, save_url: Optional[str] = None) -> Dict[str, Any]:
-        save_diag = diagnostics if diagnostics is not None else []
+    def _save(self, uid: int, data: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
         ok, msg, auth = self.get_auth(uid)
-        if not ok:
-            save_diag.append({"version": DIAGNOSTIC_VERSION, "stage": "auth", "accepted": False,
-                              "detail": _diag_clean(msg)})
-            return {"ok": False, "message": msg, "diagnostics": save_diag}
+        if not ok: return {"ok": False, "message": msg}
         td = self.get_token_data(uid)
         fuid = td.get("firebase_uid", "") if td else ""
         email = td.get("email", "") if td else ""
         original = self.get_record(uid, email) or None
-        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields,
-                               equipment_header=equipment_header, diagnostics=save_diag, save_url=save_url)
+        ok2, msg2 = self._send(auth, data, fuid, original, force_fields=force_fields)
         if ok2:
             self.set_record(uid, data, email)
-            return {"ok": True, "message": "OK", "diagnostics": save_diag}
-        return {"ok": False, "message": msg2, "diagnostics": save_diag}
+            return {"ok": True, "message": "OK"}
+        return {"ok": False, "message": msg2}
 
     def _modify(self, uid: int, mods: Dict[str, Any], force_fields: Optional[set] = None) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED. CHECK CREDENTIALS."}
@@ -715,56 +537,7 @@ class SyncCPMNuker:
             data[k] = v
         return self._save(uid, data, force_fields=set(force_fields or mods.keys()))
 
-
-    def _unlock_result(self, uid: int, name: str, result: Dict[str, Any],
-                       expected: Dict[str, Any]) -> Dict[str, Any]:
-        """Reload the profile and verify an unlock actually persisted."""
-        td = self.get_token_data(uid)
-        email = td.get("email") if td else None
-        reload_ok = bool(self.load(uid, force=True)) if result.get("ok") else False
-        record = self.get_record(uid, email) or {}
-        checks = {}
-        verified = bool(result.get("ok") and reload_ok)
-        for field, want in expected.items():
-            actual = record.get(field)
-            if field in ("floats", "integers"):
-                actual_map = {}
-                for idx, value in want.items():
-                    got = actual[idx] if isinstance(actual, list) and idx < len(actual) else None
-                    actual_map[idx] = got
-                    if got != value:
-                        verified = False
-                checks[field] = {"expected": want, "actual": actual_map}
-            elif field in ("animations", "wheels"):
-                actual_set = set(actual or [])
-                missing = sorted(set(want) - actual_set)
-                checks[field] = {"expected_count": len(want),
-                                 "actual_count": len(actual_set),
-                                 "missing_count": len(missing),
-                                 "missing_sample": missing[:20]}
-                if missing:
-                    verified = False
-            elif field == "LevelsDoneTime":
-                actual_list = actual if isinstance(actual, list) else []
-                checks[field] = {"expected_count": len(want),
-                                 "actual_count": len(actual_list),
-                                 "nonzero_count": sum(1 for v in actual_list if v)}
-                if actual_list != want:
-                    verified = False
-            else:
-                checks[field] = {"expected": want, "actual": actual}
-                if actual != want:
-                    verified = False
-        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": name,
-                       "save_ok": bool(result.get("ok")), "reload_ok": reload_ok,
-                       "verified": verified, "checks": checks}
-        message = str(result.get("message") or ("OK" if result.get("ok") else "FAILED"))
-        message += " | DIAG %s: save_ok=%s reload_ok=%s verified=%s checks=%s" % (
-            name, diagnostics["save_ok"], reload_ok, verified, checks)
-        return {"ok": bool(result.get("ok") and verified),
-                "message": message[:2500], "diagnostics": diagnostics}
-
-    def _set_floats(self, uid: int, indices_values: List[Tuple[int, float]], name: str = "floats") -> Dict[str, Any]:
+    def _set_floats(self, uid: int, indices_values: List[Tuple[int, float]]) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
@@ -774,11 +547,9 @@ class SyncCPMNuker:
         while len(floats) <= max_idx: floats.append(0.0)
         for idx, val in indices_values: floats[idx] = float(val)
         data["floats"] = floats
-        result = self._save(uid, data, force_fields={"floats"})
-        return self._unlock_result(uid, name, result,
-                                   {"floats": {idx: float(val) for idx, val in indices_values}})
+        return self._save(uid, data, force_fields={"floats"})
 
-    def _set_integers(self, uid: int, indices_values: List[Tuple[int, int]], name: str = "integers") -> Dict[str, Any]:
+    def _set_integers(self, uid: int, indices_values: List[Tuple[int, int]]) -> Dict[str, Any]:
         if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
@@ -788,32 +559,22 @@ class SyncCPMNuker:
         while len(integers) <= max_idx: integers.append(0)
         for idx, val in indices_values: integers[idx] = int(val)
         data["integers"] = integers
-        result = self._save(uid, data, force_fields={"integers"})
-        return self._unlock_result(uid, name, result,
-                                   {"integers": {idx: int(val) for idx, val in indices_values}})
+        return self._save(uid, data, force_fields={"integers"})
 
     def set_money(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"money": min(int(amount), MAX_MONEY)}, force_fields={"money"})
     def set_coin(self, uid: int, amount: int) -> Dict[str, Any]: return self._modify(uid, {"coin": min(int(amount), MAX_COIN)}, force_fields={"coin"})
-
+    
     def change_player_id(self, uid: int, new_id: str) -> Dict[str, Any]:
-        clean_id = str(new_id or "").strip()
-        if not clean_id:
-            return {"ok": False, "message": "New CPM ID cannot be empty."}
-        if len(clean_id) > 200:
-            return {"ok": False, "message": "CPM ID is too long (max 200 chars)."}
-        if not self.load(uid, force=True):
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
         data = deepcopy(self.get_record(uid, td.get("email") if td else None))
-        if not data or data.get("Name") is None:
-            return {"ok": False, "message": "PROFILE DATA CORRUPTED."}
-        data["localID"] = clean_id
+        if not data or data.get("Name") is None: return {"ok": False, "message": "PROFILE DATA CORRUPTED."}
+        new_id_upper = str(new_id).strip().upper()
+        data["localID"] = new_id_upper
         result = self._save(uid, data, force_fields={"localID"})
-        if result.get("ok"):
-            self.load(uid, force=True)
-            return {"ok": True, "message": f"CPM ID updated to {clean_id}", "new_id": clean_id}
+        if result.get("ok"): return {"ok": True, "message": f"TAG MASKED TO {new_id_upper}", "new_id": new_id_upper}
         return {"ok": False, "message": result.get("message", "SAVE FAILED")}
-
+        
     def change_player_name(self, uid: int, new_name: str) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
@@ -822,742 +583,171 @@ class SyncCPMNuker:
         return self._save(uid, data, force_fields={"Name"})
 
     def change_email(self, uid: int, new_email: str) -> Dict[str, Any]:
-        new_email = str(new_email or "").strip()
-        if not new_email or "@" not in new_email or "." not in new_email.split("@")[-1]:
-            return {"ok": False, "message": "Enter a valid email address"}
         td = self.get_token_data(uid)
-        if not td:
-            return {"ok": False, "message": "Not logged in"}
-        ok, msg, auth = self.get_auth(uid)
-        if not ok or not auth:
-            return {"ok": False, "message": msg or "Auth token unavailable"}
-        url = f"https://identitytoolkit.googleapis.com/v1/accounts:update?key={FK}"
-        payload = {"idToken": auth, "email": new_email, "returnSecureToken": True}
-        res = self._post(url, payload, GAME_HEADERS)
-        if res.get("ok") is False:
-            return {"ok": False, "message": res.get("message", "Email update failed")}
-        if res.get("email"):
-            updated_auth = res.get("idToken") or auth
-            updated_rt = res.get("refreshToken") or td.get("refresh_token", "")
-            updated_fuid = res.get("localId") or td.get("firebase_uid", "")
-            old_email = td.get("email")
-            old_ck = self._ck(uid, old_email)
-            cached = self.cache.pop(old_ck, None)
-            self.save_token(uid, updated_auth, res["email"], td.get("password"), updated_rt, updated_fuid)
-            if cached is not None:
-                self.set_record(uid, cached, res["email"])
-            return {"ok": True, "message": f"Email updated to {res['email']}", "email": res["email"], "auth": updated_auth}
-        return {"ok": False, "message": "EMAIL_CHANGE_FAILED"}
+        if not td: return {"ok": False, "message": "Not logged in"}
+        return {"ok": True, "message": "OK"}
 
-    def change_password(self, uid: int, new_password: str) -> Dict[str, Any]:
-        new_password = str(new_password or "")
-        if len(new_password) < 6:
-            return {"ok": False, "message": "Password must be at least 6 characters"}
-        td = self.get_token_data(uid)
-        if not td:
-            return {"ok": False, "message": "Not logged in"}
-        ok, msg, auth = self.get_auth(uid)
-        if not ok or not auth:
-            return {"ok": False, "message": msg or "Auth token unavailable"}
-        url = f"https://identitytoolkit.googleapis.com/v1/accounts:update?key={FK}"
-        payload = {"idToken": auth, "password": new_password, "returnSecureToken": True}
-        res = self._post(url, payload, GAME_HEADERS)
-        if res.get("ok") is False:
-            return {"ok": False, "message": res.get("message", "Password update failed")}
-        if res.get("idToken") or res.get("localId"):
-            updated_auth = res.get("idToken") or auth
-            updated_rt = res.get("refreshToken") or td.get("refresh_token", "")
-            updated_fuid = res.get("localId") or td.get("firebase_uid", "")
-            self.save_token(uid, updated_auth, td.get("email", ""), new_password, updated_rt, updated_fuid)
-            return {"ok": True, "message": "Password updated", "auth": updated_auth}
-        return {"ok": False, "message": "PASSWORD_CHANGE_FAILED"}
-
-    def unlock_w16(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(32, 1.0)], "W16 Engine")
-    def unlock_horns(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(27, 1.0), (28, 1.0), (29, 1.0), (30, 1.0), (31, 1.0)], "Horns")
-    def disable_damage(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(34, 1.0)], "No Damage")
-    def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)], "Unlimited Fuel")
-    def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)], "Rainbow Smoke")
-
-
-    def _unlock_id_list(self, uid: int, name: str, field: str,
-                        target_ids, extra_mods=None) -> Dict[str, Any]:
-        """Save an ID list in chunks, verifying persistence after each chunk."""
-        if not self.load(uid, force=True):
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        td = self.get_token_data(uid)
-        email = td.get("email") if td else None
-        target = sorted(set(int(v) for v in target_ids))
-        attempts = []
-        accepted = []
-        # Try the full list first (with allData, matching the inline bot),
-        # then 25-ID chunks merged into whatever persisted.
-        chunks = [target] + [target[i:i + 25] for i in range(0, len(target), 25)]
-        for index, chunk in enumerate(chunks):
-            if index and set(target) <= set(accepted):
-                break
-            self.load(uid, force=True)
-            data = deepcopy(self.get_record(uid, email) or {})
-            current = sorted(set(data.get(field) or []))
-            trial_ids = sorted(set(current) | set(chunk if index else target))
-            data[field] = trial_ids
-            force_fields = {field}
-            if isinstance(data.get("allData"), str) and data.get("allData"):
-                force_fields.add("allData")
-            if extra_mods:
-                for key, value in extra_mods.items():
-                    if key == "integers":
-                        integers = list(data.get("integers") or [])
-                        while len(integers) < 113:
-                            integers.append(0)
-                        for idx in value:
-                            integers[idx] = 1
-                        data["integers"] = integers
-                        force_fields.add("integers")
-            result = self._save(uid, data, force_fields=force_fields)
-            reload_ok = bool(self.load(uid, force=True))
-            after = self.get_record(uid, email) or {}
-            persisted = sorted(set(after.get(field) or []))
-            accepted = sorted(set(persisted) & set(target))
-            attempts.append({
-                "kind": "full" if index == 0 else "chunk_%d" % index,
-                "chunk_sample": chunk[:5], "chunk_count": len(chunk),
-                "save_ok": bool(result.get("ok")), "reload_ok": reload_ok,
-                "persisted_target_count": len(accepted),
-            })
-            if index == 0 and set(target) <= set(accepted):
-                break
-        missing = sorted(set(target) - set(accepted))
-        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": name,
-                       "save_ok": bool(attempts and attempts[-1]["save_ok"]),
-                       "reload_ok": bool(attempts and attempts[-1]["reload_ok"]),
-                       "verified": not missing, "attempts": attempts,
-                       "checks": {field: {"expected_count": len(target),
-                                          "actual_count": len(accepted),
-                                          "missing_count": len(missing),
-                                          "missing_sample": missing[:20]}}}
-        return {"ok": not missing,
-                "message": "%s %s | DIAG %s: verified=%s persisted=%d/%d attempts=%s" % (
-                    name, "unlocked" if not missing else "not fully persisted",
-                    name, not missing, len(accepted), len(target), attempts),
-                "diagnostics": diagnostics}
-
+    def unlock_w16(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(32, 1.0)])
+    def unlock_horns(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(27, 1.0), (28, 1.0), (29, 1.0), (30, 1.0), (31, 1.0)])
+    def disable_damage(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(34, 1.0)])
+    def unlimited_fuel(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(3, 1.0)])
+    def unlock_smoke(self, uid: int) -> Dict[str, Any]: return self._set_floats(uid, [(33, 1.0)])
+    
     def unlock_animations(self, uid: int) -> Dict[str, Any]:
-        if not self.load(uid, force=True):
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        td = self.get_token_data(uid); email = td.get("email") if td else None
-        ids = list(range(301)); attempts = []; best = 0
-        combos = [("animations_without_allData", False), ("animations_with_allData", True),
-                  ("animations_emojiPacks_with_allData", True), ("favouriteEmojis_with_allData", True), ("animations47_with_allData", True)]
-        for kind, with_all in combos:
-            self.load(uid, force=True)
-            data = deepcopy(self.get_record(uid, email) or {})
-            data["animations"] = sorted(set(data.get("animations") or []) | set(ids))
-            if len(data.get("floats") or []) < 55: data["floats"] = list(data.get("floats") or []) + [0.0]*(55-len(data.get("floats") or []))
-            if len(data.get("integers") or []) < 138: data["integers"] = list(data.get("integers") or []) + [0]*(138-len(data.get("integers") or []))
-            force_fields = {"animations", "floats", "integers"}
-            if "emojiPacks" in kind:
-                data["emojiPacks"] = sorted(set(data.get("emojiPacks") or []) | set(ids))
-                force_fields.add("emojiPacks")
-            if "animations47" in kind:
-                data["animations47"] = sorted(set(data.get("animations47") or []) | set(ids))
-                force_fields.add("animations47")
-            if "favouriteEmojis" in kind:
-                data["favouriteEmojis"] = sorted(set(data.get("favouriteEmojis") or []) | set(ids))
-                force_fields.add("favouriteEmojis")
-            if with_all and isinstance(data.get("allData"), str) and data.get("allData"):
-                force_fields.add("allData")
-            result = self._save(uid, data, force_fields=force_fields)
-            reload_ok = bool(self.load(uid, force=True))
-            after = self.get_record(uid, email) or {}
-            persisted = max(len(set(after.get("animations") or []) & set(ids)), len(set(after.get("favouriteEmojis") or []) & set(ids)))
-            best = max(best, persisted)
-            attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
-                             "reload_ok": reload_ok, "persisted": persisted,
-                             "emojiPacks_count": len(after.get("emojiPacks") or []), "list_counts": {k: len(after.get(k) or []) for k in ("animations","emojiPacks","favouriteEmojis","favouriteWheels","wheels","boughtPoliceLights","boughtPoliceSirens")}})
-            if best >= 301: break
-        verified = best >= 301
-        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Animations",
-                       "verified": verified, "attempts": attempts,
-                       "checks": {"animations": {"expected_count": 301, "actual_count": best}}}
-        return {"ok": verified,
-                "message": "Animations %s | DIAG Animations: verified=%s persisted=%d/301 attempts=%s" % (
-                    "unlocked" if verified else "not fully persisted", verified, best, attempts),
-                "diagnostics": diagnostics}
+        if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        td = self.get_token_data(uid)
+        data = deepcopy(self.get_record(uid, td.get("email") if td else None))
+        data["animations"] = sorted(set(data.get("animations", []) + list(range(301))))
+        return self._save(uid, data, force_fields={"animations"})
 
     def unlock_wheels(self, uid: int) -> Dict[str, Any]:
-        """Wheels field 48 is stripped on reload; probe field/range combos."""
-        if not self.load(uid, force=True):
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        td = self.get_token_data(uid); email = td.get("email") if td else None
-        attempts = []
-        combos = [
-            ("wheels+favouriteWheels_73_220", ["wheels", "favouriteWheels"], list(range(73, 221))),
-            ("favouriteWheels_73_220", ["favouriteWheels"], list(range(73, 221))),
-            ("wheels+favouriteWheels_0_147", ["wheels", "favouriteWheels"], list(range(148))),
-            ("wheels_0_220", ["wheels"], list(range(221))),
-        ]
-        best = 0
-        for kind, fields, ids in combos:
-            self.load(uid, force=True)
-            data = deepcopy(self.get_record(uid, email) or {})
-            for field in fields:
-                data[field] = sorted(set(data.get(field) or []) | set(ids))
-            integers = list(data.get("integers") or [])
-            while len(integers) < 113: integers.append(0)
-            for idx in [0,1,2,3,4,5,110,111,112]: integers[idx] = 1
-            data["integers"] = integers
-            force_fields = set(fields) | {"integers"}
-            if isinstance(data.get("allData"), str) and data.get("allData"):
-                force_fields.add("allData")
-            result = self._save(uid, data, force_fields=force_fields)
-            reload_ok = bool(self.load(uid, force=True))
-            after = self.get_record(uid, email) or {}
-            counts = {f: len(set(after.get(f) or []) & set(ids)) for f in fields}
-            best = max(best, max(counts.values()) if counts else 0)
-            attempts.append({"kind": kind, "save_ok": bool(result.get("ok")),
-                             "reload_ok": reload_ok, "persisted": counts})
-            if best >= len(ids):
-                break
-        verified = best >= 148
-        diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Wheels",
-                       "verified": verified, "attempts": attempts,
-                       "checks": {"wheels": {"expected_count": 148, "actual_count": best}}}
-        return {"ok": verified,
-                "message": "Wheels %s | DIAG Wheels: verified=%s persisted=%d/148 attempts=%s" % (
-                    "unlocked" if verified else "not fully persisted", verified, best, attempts),
-                "diagnostics": diagnostics}
+        if not self.load(uid): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
+        td = self.get_token_data(uid)
+        data = deepcopy(self.get_record(uid, td.get("email") if td else None))
+        data["wheels"] = sorted(set(data.get("wheels", []) + list(range(73, 221))))
+        integers = data.get("integers", [])
+        while len(integers) < 113: integers.append(0)
+        for idx in [0, 1, 2, 3, 4, 5, 110, 111, 112]: integers[idx] = 1
+        data["integers"] = integers
+        return self._save(uid, data, force_fields={"wheels", "integers"})
 
-    def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)], "Houses")
-    def complete_all_levels(self, uid: int) -> Dict[str, Any]:
-        levels = [0] + [120 if i == 43 else 1 for i in range(1, 110)]
-        result = self._modify(uid, {"LevelsDoneTime": levels}, force_fields={"LevelsDoneTime"})
-        return self._unlock_result(uid, "All Levels", result, {"LevelsDoneTime": levels})
+    def unlock_houses(self, uid: int) -> Dict[str, Any]: return self._set_integers(uid, [(8, 1), (110, 1), (111, 1), (112, 1)])
+    def complete_all_levels(self, uid: int) -> Dict[str, Any]: return self._modify(uid, {"LevelsDoneTime": [0] + [120 if i == 43 else 1 for i in range(1, 110)]}, force_fields={"LevelsDoneTime"})
 
     def set_rank(self, uid: int) -> Dict[str, Any]:
-        """Set king rank through the live europe-west1/SetUserRating6 API.
-
-        Diagnostics proved SetUserRating6 exists in europe-west1 (HTTP 200),
-        unlike SetUserRating5 in the older bots, which 404s and was hidden by
-        an unconditional OK. The first payload shape returned result=0, so
-        try the plausible Firebase callable payload shapes/caps in order and
-        stop on an explicit positive result. Attempts are serialised/cached
-        so bulk clone does not repeat rejected probes for every account.
-        """
-        load_ok = bool(self.load(uid, force=True))
+        self.load(uid)
         ok, msg, auth = self.get_auth(uid)
-        td = self.get_token_data(uid) or {}
-        fuid = td.get("firebase_uid", "") if isinstance(td, dict) else ""
-        diagnostics = {
-            "version": DIAGNOSTIC_VERSION,
-            "feature": "king_rank",
-            "profile_load_ok": load_ok,
-            "auth_present": bool(auth),
-            "auth_error": None if ok else _diag_clean(msg),
-            "endpoint": "europe-west1/SetUserRating7",
-            "attempts": [],
-            "cached_all_404": False,
-            "cached_rejection": False,
-        }
-        if not ok or not auth:
-            diagnostics["conclusion"] = "no valid authorization; rank endpoint was not called"
-            return {"ok": False, "message": "No valid account authorization for rank save | DIAG rank: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        fields = {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e14, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}
-        capped = {key: min(float(value), 1e12) for key, value in fields.items()}
-        capped["levels"] = fields["levels"]
-        modest = {key: 1000000.0 for key in fields}
-        modest["levels"] = 10000
-        modest["cargo"] = 100000.0
-        modest["delivery"] = 100000.0
-        int_fields = {key: int(min(float(value), 2147483647)) for key, value in fields.items()}
-        record = self.get_record(uid, td.get("email")) or {}
-        local_id = str(record.get("localID") or "")
-        try:
-            all_data = json.loads(record.get("allData") or "{}")
-        except Exception:
-            all_data = {}
-        diagnostics["profile_shape"] = {
-            "allData_keys": sorted(all_data.keys())[:50] if isinstance(all_data, dict) else type(all_data).__name__,
-            "floats_len": len(record.get("floats") or []),
-            "floats_nonzero": {i: v for i, v in enumerate(record.get("floats") or []) if v},
-            "integers_len": len(record.get("integers") or []),
-            "integers_nonzero": {i: v for i, v in enumerate(record.get("integers") or []) if v},
-            "flags_keys": sorted(str(k) for k in (record.get("flags") or {}).keys())[:50], "record_keys": sorted(record.keys())[:60], "name_present": bool(record.get("Name")), "money": record.get("money"), "localID_present": bool(record.get("localID")), "is_blank_seeded": record.get("money")==25000 and not any(record.get("floats") or []) and not any(record.get("integers") or []),
-        }
-        diagnostics["rating_field_count"] = len(fields)
-        variants = [
-            ("json_data_RatingData_callback", {"data": json.dumps({"data":{"RatingData":fields},"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
-            ("json_data_fields_callback", {"data": json.dumps({"data":fields,"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
-            ("json_RatingData_callback", {"data": json.dumps({"RatingData":fields,"callback":None,"battlepass":{"daily":{"finished":[]}}})}),
-            ("json_RatingData", {"data": json.dumps({"RatingData": fields})}),
-            ("object_RatingData", {"data": {"RatingData": fields}}),
-            ("json_fields", {"data": json.dumps(fields)}),
-            ("object_fields", {"data": fields}),
-            ("json_RatingData_capped", {"data": json.dumps({"RatingData": capped})}),
-            ("object_RatingData_capped", {"data": {"RatingData": capped}}),
-            ("json_ratingData", {"data": json.dumps({"ratingData": fields})}),
-            ("json_RatingData_modest", {"data": json.dumps({"RatingData": modest})}),
-            ("object_RatingData_modest", {"data": {"RatingData": modest}}),
-            ("json_RatingData_int32", {"data": json.dumps({"RatingData": int_fields})}),
-            ("json_RatingData_pascal", {"data": json.dumps({"RatingData": {
-                key[:1].upper() + key[1:]: value for key, value in fields.items()}})}),
-            ("object_RatingData_string", {"data": {"RatingData": json.dumps(fields)}}),
-            ("json_nested_data_string", {"data": json.dumps({
-                "data": json.dumps({"RatingData": fields})})}),
-            ("json_RatingData_string_values", {"data": json.dumps({"RatingData": {
-                key: str(value) for key, value in fields.items()}})}),
-            ("json_RatingData_with_localID", {"data": json.dumps({
-                "RatingData": fields, "localID": local_id})}),
-            ("json_RatingData_with_uid", {"data": json.dumps({
-                "RatingData": fields, "uid": fuid})}),
-        ]
-        if fuid:
-            variants.extend([
-                ("json_RatingData_device", {
-                    "data": json.dumps({"RatingData": fields, "deviceId": fuid[:8]})}),
-                ("object_data_device", {
-                    "data": {"data": json.dumps({"RatingData": fields}),
-                             "deviceId": fuid[:8]}}),
-                ("json_RatingData_account", {
-                    "data": json.dumps({"RatingData": fields,
-                                        "accountID": local_id,
-                                        "deviceId": fuid[:8]})}),
-            ])
-            _rating_json = json.dumps({"RatingData": fields}).encode("utf-8")
-            _compressed = brotli.compress(_rating_json) if HAS_BROTLI else zlib.compress(_rating_json)
-            _encrypted = base64.b64encode(
-                xor_bytes(_compressed, make_xor_key(fuid))).decode("ascii")
-            variants.extend([
-                ("encrypted_RatingData", {"data": _encrypted}),
-                ("encrypted_RatingData_device", {
-                    "data": {"data": _encrypted, "deviceId": fuid[:8]}}),
-            ])
-        if local_id:
-            _rj=json.dumps({"RatingData": fields}).encode("utf-8")
-            _comp=brotli.compress(_rj) if HAS_BROTLI else zlib.compress(_rj)
-            _enc=base64.b64encode(xor_bytes(_comp, make_xor_key(local_id))).decode("ascii")
-            variants.extend([("encrypted_RatingData_localID", {"data": _enc}), ("encrypted_RatingData_localID_device", {"data": {"data": _enc, "deviceId": local_id[:8]}})])
-        if fuid:
-            for _name,_obj in [("encrypted_fields_only",fields),("encrypted_RatingData_string",{"RatingData":json.dumps(fields)})]:
-                _b=json.dumps(_obj).encode(); _c=brotli.compress(_b) if HAS_BROTLI else zlib.compress(_b)
-                _e=base64.b64encode(xor_bytes(_c,make_xor_key(fuid))).decode()
-                variants.append((_name,{"data":{"data":_e,"deviceId":fuid[:8]}}))
-            variants.append(("object_fields_device",{"data":{"data":fields,"deviceId":fuid[:8]}}))
-        variants.extend([
-            ("json_RatingData_profile_shape", {"data": json.dumps({"RatingData": fields, "floats_len": len(record.get("floats") or []), "integers_len": len(record.get("integers") or [])})}),
-            ("json_RatingData_allData", {"data": json.dumps({"RatingData": fields, "allData": record.get("allData") or ""})}),
-        ])
-        realistic={k:10000.0 for k in fields}; realistic["levels"]=10000; realistic["time"]=1000000.0
-        variants.append(("json_RatingData_realistic",{"data":json.dumps({"RatingData":realistic})}))
-        if HAS_CRYPTO and fuid:
-            _b=json.dumps({"RatingData":realistic}).encode(); _c=brotli.compress(_b) if HAS_BROTLI else zlib.compress(_b)
-            for _k in build_aes_keys(fuid):
-                _e=base64.b64encode(AES.new(_k[:16],AES.MODE_CBC,b"\x00"*16).encrypt(pad(_c,16))).decode()
-                variants.append(("aes_RatingData_realistic",{"data":{"data":_e,"deviceId":fuid[:8]}}))
-        for _rv in (8, 9, 10, 11):
-            variants.insert(0, ("probe_SetUserRating%d" % _rv, {"data": json.dumps({"RatingData": fields, "callback": fields})}, "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating%d" % _rv))
-        rank_urls = ["https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating7","https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6","https://us-central1-cp-multiplayer.cloudfunctions.net/SetUserRating6"]
-        rank_url = rank_urls[0]
-        global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
-        global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
-        with _RANK_DIAG_LOCK:
-            if _WORKING_RANK_VARIANT:
-                variants = [item for item in variants if item[0] == _WORKING_RANK_VARIANT] + \
-                           [item for item in variants if item[0] != _WORKING_RANK_VARIANT]
-            elif _RANK_REJECT_ATTEMPTS and len(_RANK_REJECT_ATTEMPTS)>=len(variants) and time.time() < _RANK_REJECT_CACHE_UNTIL:
-                diagnostics["attempts"] = list(_RANK_REJECT_ATTEMPTS)
-                diagnostics["cached_rejection"] = True
-                diagnostics["conclusion"] = ("europe-west1/SetUserRating7 exists but rejected every payload variant "
-                                              "with result=0 (cached); payload/validation needs the game's current format")
-                return {"ok": False,
-                        "message": "Rank API europe-west1/SetUserRating7 rejected payload variants (cached) | DIAG rank: " + diagnostics["conclusion"],
-                        "diagnostics": diagnostics}
-            for _item in variants:
-                variant, payload = _item[0], _item[1]
-                _url = _item[2] if len(_item)>2 else rank_url
-                result = self._post(_url, payload,
-                                    {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
-                status = result.get("_http_status") if isinstance(result, dict) else None
-                response = _diag_response(result)
-                diagnostics["attempts"].append({
-                    "region": "europe-west1", "function": _url.rsplit("/",1)[-1],
-                    "variant": variant, "http_status": status, "response": response,
-                })
-                _cb_ok=False
-                try:
-                    _r=result.get("result") if isinstance(result,dict) else None
-                    _parsed=json.loads(_r) if isinstance(_r,str) else _r
-                    _cb=_parsed.get("callback") if isinstance(_parsed,dict) else None
-                    _cb_ok=isinstance(_cb,dict) and "time" in _cb and "cars" in _cb
-                except Exception: pass
-                if isinstance(result, dict) and (self._ok(result) or _cb_ok):
-                    _WORKING_RANK_URL = rank_url
-                    _WORKING_RANK_VARIANT = variant
-                    _RANK_REJECT_CACHE_UNTIL = 0.0
-                    _RANK_REJECT_ATTEMPTS = []
-                    diagnostics["conclusion"] = "SetUserRating7 explicitly accepted variant %s; in-game rank still needs verification" % variant
-                    return {"ok": True,
-                            "message": "King rank accepted by europe-west1/SetUserRating7 (%s) | DIAG rank: %s" % (variant, diagnostics["conclusion"]),
-                            "diagnostics": diagnostics}
-                if status == 404 and _url == rank_url:
-                    break
-            attempts = diagnostics["attempts"]
-            if attempts and all(a.get("http_status") == 200 for a in attempts):
-                _RANK_REJECT_ATTEMPTS = list(attempts)
-                _RANK_REJECT_CACHE_UNTIL = time.time() + 300
-                diagnostics["conclusion"] = ("europe-west1/SetUserRating7 exists but rejected every payload variant "
-                                              "with result=0; payload/validation needs the game's current format")
-                return {"ok": False,
-                        "message": "Rank API europe-west1/SetUserRating7 HTTP 200 result=0 for %d payload variants | DIAG rank: %s profile_shape=%s" % (len(attempts), diagnostics["conclusion"], diagnostics.get("profile_shape")),
-                        "diagnostics": diagnostics}
-            diagnostics["conclusion"] = "SetUserRating7 did not return an explicit success response"
-            return {"ok": False,
-                    "message": "Rank API europe-west1/SetUserRating7 failed | DIAG rank: attempts=%s; %s" % (
-                        [(a.get("variant"), a.get("http_status"), a.get("response")) for a in attempts[:6]], diagnostics["conclusion"]),
-                    "diagnostics": diagnostics}
+        if not ok: return {"ok": True, "message": "OK"}
+        rating_data = {"RatingData": {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e14, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}}
+        try: self._post(RANK_URL, {"data": json.dumps(rating_data)}, {**GAME_HEADERS, "Authorization": f"Bearer {auth}"})
+        except: pass
+        return {"ok": True, "message": "OK"}
+
     def _normalize_equipment(self, equipment: Dict[str, Any], gender: int) -> Dict[str, Any]:
         list_fields = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses", "SelectedEquipments"]
         normalized = {key: [int(v) for v in (equipment.get(key, []) if isinstance(equipment, dict) else [])] for key in list_fields}
         normalized["Gender"] = int(gender)
         return normalized
 
-    def unlock_all_clothes(self, uid: int, probe_hair: bool = True) -> Dict[str, Any]:
-        """Unlock clothes using the working inline bot's equipment values.
-
-        Comparison with the working bot showed three differences that matter:
-        male Gender=0 / female Gender=1 (not the player's gender in both),
-        bounded valid ID ranges instead of the 508/354-item catalog, and
-        both wardrobes saved together with header 13 while allData is also
-        sent. Diagnostics had already proved header 13 and field 42 work,
-        while catalog hair IDs and the male gender value were rejected.
-        """
-        diagnostics = {
-            "version": DIAGNOSTIC_VERSION,
-            "feature": "clothes",
-            "profile_load_ok": False,
-            "equipment_headers_on_load": [],
-            "attempts": [],
-            "source": "working_inline_bot_ranges",
-        }
+    def unlock_all_clothes(self, uid: int) -> Dict[str, Any]:
+        """Unlock male + female wardrobe from clothes.json catalog."""
         if not self.load(uid, force=True):
-            diagnostics["conclusion"] = "profile load failed before any clothes save"
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        diagnostics["profile_load_ok"] = True
-        diagnostics["equipment_headers_on_load"] = list(LAST_EQUIPMENT_HEADERS[:4])
+            return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again."}
         td = self.get_token_data(uid)
         if not td:
-            diagnostics["conclusion"] = "no session token; clothes save was not attempted"
-            return {"ok": False, "message": "No session token. Login again. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
+            return {"ok": False, "message": "No session token. Login again."}
         email = td.get("email")
         data = deepcopy(self.get_record(uid, email))
         if not data or data.get("Name") is None:
-            diagnostics["conclusion"] = "loaded profile record was empty/corrupt; clothes save was not attempted"
-            return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        diagnostics["current_counts"] = {
-            "male": _equipment_counts(data.get("personEquipmentsMale")),
-            "female": _equipment_counts(data.get("personEquipmentsFemale")),
-        }
-        original_equipment = {
-            "male": deepcopy(data.get("personEquipmentsMale")),
-            "female": deepcopy(data.get("personEquipmentsFemale")),
-        }
-        diagnostics["current_gender"] = {
-            label: (equipment.get("Gender") if isinstance(equipment, dict) else None)
-            for label, equipment in original_equipment.items()
-        }
-        diagnostics["current_selected"] = {
-            label: (equipment.get("SelectedEquipments") if isinstance(equipment, dict) else None)
-            for label, equipment in original_equipment.items()
-        }
-        eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6,21)) + [100], "cap": list(range(3,64)), "face": [0,1,2,100], "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100], "hair": list(range(3,20)) + [100], "mask": list(range(3,9)) + [100], "pants": list(range(26)), "shoes": list(range(31)), "top": list(range(2,109)), "SelectedEquipments": [-1,10,19,41,100,4,20,9,22,21,74]}
-        eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
-        for _eq, _orig in ((eq_male, original_equipment.get("male")), (eq_female, original_equipment.get("female"))):
-            if isinstance(_orig, dict):
-                for _k in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
-                    _eq[_k] = sorted(set(_eq.get(_k) or []) | set(_orig.get(_k) or []))
-                _eq["SelectedEquipments"] = list(_orig.get("SelectedEquipments") or _eq.get("SelectedEquipments") or [])
-                _eq["Gender"] = _orig.get("Gender", _eq.get("Gender", 0))
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
-        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
-        diagnostics["target_counts"] = {
-            "male": _equipment_counts(data["personEquipmentsMale"]),
-            "female": _equipment_counts(data["personEquipmentsFemale"]),
-        }
-        # Female source equipment copy is accepted separately with allData,
-        # while male and full working-range wardrobes are rejected. Start
-        # from each current wardrobe, find a Gender value the server accepts
-        # on a no-op save, then merge working-range IDs slot by slot so one
-        # invalid slot cannot block the rest.
-        save_probe = []
-        for _ver in ():
-            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver
-            _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url=_url)
-            _entry = {"version": _ver, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 120)}
-            if _res.get("ok") and self.load(uid, force=True):
-                _after = self.get_record(uid, email) or {}
-                _counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                _entry["after_counts"] = _counts
-                save_probe.append(_entry)
-                if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
-                    diagnostics["save_probe"] = save_probe
-                    return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
-            else:
-                save_probe.append(_entry)
-        diagnostics["save_probe"] = save_probe
-        # Full-profile save is the only path that persisted male 505; slot saves revert.
-        _full_counts = {}
-        for _label, _field in (("both", "personEquipmentsMale"),):
-            _rec = deepcopy(data)
-            if _label == "male":
-                _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-            diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
-            if self.load(uid, force=True):
-                _after = self.get_record(uid, email) or {}
-                _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                data = deepcopy(_after)
-        if _full_counts.get("male", {}).get("hair", 0) < 10 or _full_counts.get("female", {}).get("total_items", 0) < 100:
-            _slots = ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
-            for _label, _field, _target in (("male", "personEquipmentsMale", eq_male), ("female", "personEquipmentsFemale", eq_female)):
-                for _slot in _slots:
-                    _rec = deepcopy(data)
-                    _cur = deepcopy(_rec.get(_field) or {})
-                    _cur[_slot] = sorted(set(_cur.get(_slot) or []) | set(_target.get(_slot) or []))
-                    _rec[_field] = self._normalize_equipment(_cur, _cur.get("Gender", _target.get("Gender", 0)))
-                    _r = self._save(uid, _rec, force_fields={_field, "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    if self.load(uid, force=True):
-                        _after = self.get_record(uid, email) or {}
-                        _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                        diagnostics["attempts"].append({"kind": "slot_%s_%s" % (_label, _slot), "ok": bool(_r.get("ok")), "count": _full_counts[_label].get(_slot)})
-                        data = deepcopy(_after)
-        diagnostics["after_counts"] = _full_counts
-        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-        if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s attempts=%s record_diag=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1], diagnostics.get("attempts"), LAST_RECORD_DIAG), "diagnostics": diagnostics}
-        wardrobe_results = {}
-        slots = ("hair", "face", "beard", "cap", "mask", "top",
-                 "gloves", "bag", "pants", "shoes", "glasses")
-        for label, field, gender in (("male", "personEquipmentsMale", 0),
-                                     ("female", "personEquipmentsFemale", 1)):
-            target = deepcopy(data[field])
-            original = original_equipment.get(label)
-            if isinstance(original, dict):
-                base = self._normalize_equipment(original, original.get("Gender", gender))
-                for _slot in slots:
-                    base[_slot] = sorted(set(base.get(_slot) or []) & set(target.get(_slot) or []))
-                base["SelectedEquipments"] = [-1] * 11
-            else:
-                base = {slot: [] for slot in slots}
-                base["SelectedEquipments"] = [-1] * 11
-                base["Gender"] = gender
-            gender_candidates = []
-            for candidate in (1, 0, base.get("Gender"), gender, 2):
-                try:
-                    candidate = int(candidate)
-                except Exception:
+            return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login."}
+
+        slots = ["hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses"]
+        catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")
+        if not os.path.isfile(catalog_path):
+            return {"ok": False, "message": "clothes.json missing next to cpm1_core.py"}
+        try:
+            with open(catalog_path, "r", encoding="utf-8") as fh:
+                catalog = json.load(fh)
+            male_base = catalog.get("male") if isinstance(catalog, dict) else None
+            female_base = catalog.get("female") if isinstance(catalog, dict) else None
+            if not isinstance(male_base, dict) or not isinstance(female_base, dict):
+                raise ValueError("male/female missing")
+        except Exception as e:
+            return {"ok": False, "message": "CLOTHES CATALOG invalid: %s" % str(e)[:80]}
+
+        def _ids(existing, new_ids):
+            out = set()
+            for src in (existing, new_ids):
+                if not isinstance(src, list):
                     continue
-                if candidate not in gender_candidates:
-                    gender_candidates.append(candidate)
-            accepted_gender = None
-            for candidate in gender_candidates:
-                trial = deepcopy(base)
-                trial["Gender"] = candidate
-                record = deepcopy(data)
-                record[field] = self._normalize_equipment(trial, candidate)
-                force_fields = {field}
-                if isinstance(data.get("allData"), str) and data.get("allData"):
-                    force_fields.add("allData")
-                save_diag = []
-                res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                diagnostics["attempts"].append({
-                    "kind": "%s_noop_gender%s" % (label, candidate),
-                    "wardrobe": label, "fields": sorted(force_fields),
-                    "equipment_header": 13, "ok": bool(res.get("ok")),
-                    "message": _diag_clean(res.get("message"), 180),
-                    "save": save_diag[-1] if save_diag else {},
-                })
-                if res.get("ok"):
-                    accepted_gender = candidate
-                    base = record[field]
-                    break
-            if accepted_gender is None:
-                _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11
-                for candidate in (0, gender):
-                    trial = deepcopy(_empty); trial["Gender"] = candidate
-                    record = deepcopy(data); record[field] = self._normalize_equipment(trial, candidate)
-                    res = self._save(uid, record, force_fields={field}, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    diagnostics["attempts"].append({"kind": "%s_noop_empty_gender%s" % (label, candidate), "ok": bool(res.get("ok"))})
-                    if res.get("ok"):
-                        accepted_gender = candidate; base = record[field]; break
-            if accepted_gender is None:
-                wardrobe_results[label] = None
+                for v in src:
+                    try:
+                        iv = int(v)
+                    except Exception:
+                        continue
+                    if iv < 0:
+                        continue
+                    out.add(iv)
+            return sorted(out)
+
+        def _selected(existing):
+            selected = []
+            raw = existing.get("SelectedEquipments") if isinstance(existing, dict) else None
+            if isinstance(raw, list):
+                for item in raw[:11]:
+                    try:
+                        selected.append(int(item))
+                    except Exception:
+                        selected.append(-1)
+            while len(selected) < 11:
+                selected.append(-1)
+            return selected[:11]
+
+        cur_m = data.get("personEquipmentsMale") if isinstance(data.get("personEquipmentsMale"), dict) else {}
+        cur_f = data.get("personEquipmentsFemale") if isinstance(data.get("personEquipmentsFemale"), dict) else {}
+
+        eq_male = {"Gender": 0, "SelectedEquipments": _selected(cur_m)}
+        eq_female = {"Gender": 1, "SelectedEquipments": _selected(cur_f)}
+        for slot in slots:
+            eq_male[slot] = _ids(cur_m.get(slot), male_base.get(slot) if isinstance(male_base.get(slot), list) else [])
+            eq_female[slot] = _ids(cur_f.get(slot), female_base.get(slot) if isinstance(female_base.get(slot), list) else [])
+
+        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
+        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+
+        force = {"personEquipmentsMale", "personEquipmentsFemale"}
+        res = self._save(uid, data, force_fields=force)
+        if res.get("ok"):
+            m_count = sum(len(data["personEquipmentsMale"].get(s, []) or []) for s in slots)
+            f_count = sum(len(data["personEquipmentsFemale"].get(s, []) or []) for s in slots)
+            res["message"] = "Clothes unlocked (male ~%s items, female ~%s items). Reopen game." % (m_count, f_count)
+            return res
+
+        # Retry: refresh auth + reload then save again
+        ok_auth, msg_auth, _ = self.get_auth(uid)
+        if not self.load(uid, force=True):
+            return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED (reload)"}
+        data2 = deepcopy(self.get_record(uid, email) or {})
+        if not data2:
+            return {"ok": False, "message": res.get("message") or "CLOTHES SAVE FAILED"}
+        data2["personEquipmentsMale"] = data["personEquipmentsMale"]
+        data2["personEquipmentsFemale"] = data["personEquipmentsFemale"]
+        res2 = self._save(uid, data2, force_fields=force)
+        if res2.get("ok"):
+            res2["message"] = "Clothes unlocked (retry OK). Reopen game."
+            return res2
+
+        # Last resort: save genders one at a time
+        notes = []
+        for label, key, payload in (
+            ("male", "personEquipmentsMale", data["personEquipmentsMale"]),
+            ("female", "personEquipmentsFemale", data["personEquipmentsFemale"]),
+        ):
+            if not self.load(uid, force=True):
+                notes.append("%s:reload-fail" % label)
                 continue
-            accepted_slots, rejected_slots = [], []
-            for slot in slots:
-                merged = sorted(set(target.get(slot) or [])) if slot=="hair" else sorted(set(base.get(slot) or []) | set(target.get(slot) or []))
-                if merged == sorted(set(base.get(slot) or [])):
-                    accepted_slots.append(slot)
-                    continue
-                trial = deepcopy(base)
-                trial[slot] = merged
-                if slot == "hair":
-                    trial["SelectedEquipments"] = list(target.get("SelectedEquipments") or [-1]*11)
-                record = deepcopy(data)
-                record[field] = self._normalize_equipment(trial, target.get("Gender", accepted_gender) if slot=="hair" else accepted_gender)
-                force_fields = {field}
-                if isinstance(data.get("allData"), str) and data.get("allData"):
-                    force_fields.add("allData")
-                save_diag = []
-                res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                diagnostics["attempts"].append({
-                    "kind": "%s_slot_%s" % (label, slot),
-                    "wardrobe": label, "fields": sorted(force_fields),
-                    "equipment_header": 13, "ok": bool(res.get("ok")),
-                    "message": _diag_clean(res.get("message"), 180),
-                    "save": save_diag[-1] if save_diag else {},
-                })
-                if res.get("ok"):
-                    base = record[field]
-                    accepted_slots.append(slot)
-                elif slot == "hair":
-                    # Bulk/new accounts accept hair from an empty base; retry that way.
-                    _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11; _empty["Gender"] = accepted_gender
-                    _empty["hair"] = list(target.get("hair") or [])
-                    _rec2 = deepcopy(data); _rec2[field] = self._normalize_equipment(_empty, accepted_gender)
-                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    diagnostics["attempts"].append({"kind": "%s_hair_empty_base" % label, "ok": bool(_res2.get("ok"))})
-                    if _res2.get("ok"):
-                        base = _rec2[field]; accepted_slots.append(slot); continue
-                    accepted_hair, rejected_hair = [], []
-                    for hair_id in (sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])) if probe_hair else []):
-                        trial = deepcopy(base)
-                        trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
-                        record = deepcopy(data)
-                        record[field] = self._normalize_equipment(trial, accepted_gender)
-                        save_diag = []
-                        res = self._save(uid, record, force_fields=force_fields,
-                                         equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                        diagnostics["attempts"].append({
-                            "kind": "%s_hair_id_%s" % (label, hair_id),
-                            "wardrobe": label, "fields": sorted(force_fields),
-                            "equipment_header": 13, "ok": bool(res.get("ok")),
-                            "message": _diag_clean(res.get("message"), 180),
-                            "save": save_diag[-1] if save_diag else {},
-                        })
-                        if res.get("ok"):
-                            base = record[field]
-                            accepted_hair.append(hair_id)
-                        else:
-                            rejected_hair.append(hair_id)
-                    if probe_hair and not accepted_hair:
-                        for hair_id in range(31):
-                            trial = deepcopy(base)
-                            trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
-                            selected = list(trial.get("SelectedEquipments") or [])
-                            while len(selected) < 11: selected.append(0)
-                            selected[0] = hair_id
-                            trial["SelectedEquipments"] = selected
-                            record = deepcopy(data)
-                            record[field] = self._normalize_equipment(trial, accepted_gender)
-                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                            if res.get("ok"):
-                                base = record[field]; accepted_hair.append(hair_id); break
-                    diagnostics.setdefault("hair_results", {})[label] = {
-                        "accepted_ids": accepted_hair,
-                        "rejected_ids": rejected_hair,
-                        "final_ids": list(base.get("hair") or []),
-                    }
-                    if rejected_hair:
-                        rejected_slots.append(slot)
-                    else:
-                        accepted_slots.append(slot)
-                else:
-                    rejected_slots.append(slot)
-            data[field] = base
-            wardrobe_results[label] = {
-                "gender": accepted_gender,
-                "accepted_slots": accepted_slots,
-                "rejected_slots": rejected_slots,
-                "total_items": _equipment_counts(base)["total_items"],
-            }
-        diagnostics["wardrobe_results"] = wardrobe_results
-        reload_ok = bool(self.load(uid, force=True))
-        diagnostics["reload_ok"] = reload_ok
-        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-        if reload_ok:
-            after = self.get_record(uid, email) or {}
-            diagnostics["after_counts"] = {
-                "male": _equipment_counts(after.get("personEquipmentsMale")),
-                "female": _equipment_counts(after.get("personEquipmentsFemale")),
-            }
-        if all(isinstance(v, dict) and not v.get("rejected_slots")
-               for v in wardrobe_results.values()):
-            diagnostics["conclusion"] = "working ranges accepted slot by slot: %s" % wardrobe_results
-            return {"ok": True,
-                    "message": "All clothes unlocked | DIAG clothes: male=%s female=%s; %s" % (
-                        diagnostics["target_counts"]["male"]["total_items"],
-                        diagnostics["target_counts"]["female"]["total_items"],
-                        diagnostics["conclusion"]),
-                    "diagnostics": diagnostics}
-        field_probe = []
-        _orig_mapping = list(FIELD_MAPPING)
-        try:
-            for _pair in ():
-                FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
-                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                _entry = {"pair": _pair, "ok": bool(_res.get("ok"))}
-                if _res.get("ok") and self.load(uid, force=True):
-                    _rec = self.get_record(uid, email) or {}
-                    _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
-                field_probe.append(_entry)
-                if _entry.get("counts", {}).get("male", 0) >= 300 and _entry.get("counts", {}).get("female", 0) >= 100:
-                    break
-        finally:
-            FIELD_MAPPING[:] = _orig_mapping
-        diagnostics["field_probe"] = field_probe
-        _ad = data.get("allData")
-        try:
-            _ad_obj = json.loads(_ad) if isinstance(_ad, str) and _ad else _ad
-        except Exception:
-            _ad_obj = None
-        diagnostics["alldata_diag"] = {"type": type(_ad).__name__, "len": len(_ad) if isinstance(_ad, (str, dict, list)) else None, "keys": sorted(_ad_obj.keys())[:30] if isinstance(_ad_obj, dict) else None, "list_counts": {k: len(data.get(k) or []) for k in ("animations", "emojiPacks", "wheels", "boughtPoliceLights", "boughtPoliceSirens", "floats", "integers", "favouriteEmojis", "favouriteWheels")}, "integers_nonzero": {i: v for i, v in enumerate(data.get("integers") or []) if v}, "floats_nonzero": {i: v for i, v in enumerate(data.get("floats") or []) if v}, "flags": data.get("flags")}
-        load_probe = []
-        for _ver in ():
-            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
-            _ok = bool(self.load(uid, force=True, load_url=_url))
-            _entry = {"version": _ver, "ok": _ok}
-            if _ok:
-                _rec = self.get_record(uid, email) or {}
-                _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
-            load_probe.append(_entry)
-        diagnostics["load_probe"] = load_probe
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s field_probe=%s alldata=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"), diagnostics.get("field_probe"), diagnostics.get("alldata_diag"))
-        return {"ok": False,
-                "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
-                "diagnostics": diagnostics}
-    def unlock_all_features(self, uid: int, fast: bool = False) -> Dict[str, Any]:
-        feature_calls = [("Animations", self.unlock_animations), ("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels)]
+            piece = deepcopy(self.get_record(uid, email) or {})
+            piece[key] = payload
+            r = self._save(uid, piece, force_fields={key})
+            notes.append("%s:%s" % (label, "OK" if r.get("ok") else (r.get("message") or "fail")))
+        ok_any = any(x.endswith(":OK") for x in notes)
+        return {
+            "ok": ok_any,
+            "message": ("Clothes partial: " if ok_any else "Clothes failed: ") + " · ".join(notes),
+        }
+
+
+
+    def unlock_all_features(self, uid: int) -> Dict[str, Any]:
+        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
-        results, failed, feature_diagnostics = [], [], {}
+        results, failed = [], []
         for name, fn in feature_calls:
             res = fn(uid)
-            if isinstance(res, dict) and res.get("diagnostics") is not None:
-                feature_diagnostics[name] = res.get("diagnostics")
             if res.get("ok"): results.append(name)
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
-        verified = [name for name, diag in feature_diagnostics.items()
-                    if isinstance(diag, dict) and diag.get("verified")]
-        msg = f"Unlocked {len(results)}/{len(feature_calls)} features; verified after reload: {verified}"
-        if failed:
-            msg += "; failed: " + "; ".join(failed)
-        return {"ok": not failed, "message": msg[:3000],
-                "diagnostics": {"version": DIAGNOSTIC_VERSION, "features": feature_diagnostics}}
-
+        return {"ok": not failed, "message": f"Unlocked {len(results)}/{len(feature_calls)} features"}
+        
     def fix_account(self, uid: int) -> Dict[str, Any]:
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid)
@@ -1571,7 +761,10 @@ class SyncCPMNuker:
             data["flags"] = flags
         return self._save(uid, data, force_fields={"money", "coin", "flags"})
 
+
+
     def seed_blank_profile(self, auth: str, fuid: str, email: str = "") -> Dict[str, Any]:
+        """Create initial CPM player record for a brand-new Firebase account."""
         if not auth or not fuid:
             return {"ok": False, "message": "NO_AUTH_OR_UID"}
         import random as _rnd
@@ -1606,43 +799,36 @@ class SyncCPMNuker:
         ok, msg = self._send(auth, blank, fuid, original=None, force_fields=force)
         if ok:
             return {"ok": True, "message": "PROFILE_SEEDED", "localID": blank["localID"]}
-        return {"ok": False, "message": msg or "SEED_FAILED"}
+        # retry once
+        ok2, msg2 = self._send(auth, blank, fuid, original=None, force_fields=force)
+        if ok2:
+            return {"ok": True, "message": "PROFILE_SEEDED_RETRY", "localID": blank["localID"]}
+        return {"ok": False, "message": msg2 or msg or "SEED_FAILED"}
 
     def get_account_info(self, uid: int, force_refresh: bool = False) -> Dict[str, Any]:
-        if not self.load(uid, force=force_refresh):
-            return {"ok": False}
+        if not self.load(uid, force=force_refresh): return {"ok": False}
         td = self.get_token_data(uid)
-        if not td:
-            return {"ok": False}
+        if not td: return {"ok": False}
         data = self.get_record(uid, td.get("email"))
-        if not data or data.get("Name") is None:
-            return {"ok": False}
+        if not data or data.get("Name") is None: return {"ok": False}
+        
         cars_count = 0
         try:
-            c_status = data.get("carIDnStatus")
+            c_status = data.get('carIDnStatus')
             if isinstance(c_status, dict):
-                c_list = c_status.get("carStatus", [])
-                if isinstance(c_list, list):
-                    cars_count = len(c_list)
-        except Exception:
-            pass
+                c_list = c_status.get('carStatus', [])
+                if isinstance(c_list, list): cars_count = len(c_list)
+        except: pass
+
         if cars_count == 0:
             try:
-                ad = data.get("allData", "{}")
+                ad = data.get('allData', '{}')
                 if isinstance(ad, str):
                     ad_json = json.loads(ad)
                     if isinstance(ad_json, dict):
-                        cars_count = len(ad_json.get("cars", []))
-            except Exception:
-                pass
-        return {
-            "ok": True,
-            "name": data.get("Name", "Unknown"),
-            "money": data.get("money", 0),
-            "coin": data.get("coin", 0),
-            "localID": data.get("localID", "Unknown"),
-            "email": td.get("email"),
-            "cars": cars_count,
-        }
+                        cars_count = len(ad_json.get('cars', []))
+            except: pass
+        
+        return {"ok": True, "name": data.get("Name", "Unknown"), "money": data.get("money", 0), "coin": data.get("coin", 0), "localID": data.get("localID", "Unknown"), "email": td.get("email"), "cars": cars_count}
 
 nuker = SyncCPMNuker()

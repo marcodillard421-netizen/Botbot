@@ -3,97 +3,51 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
-<title>CPM1 PICKLE BOT — Login</title>
+<title>IVAN CPM1 TOOL — Login</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root {
-  --bg: #07090f; --card: #101522; --card-2: #0b0f18;
-  --line: rgba(255,255,255,.11); --text: #f1f5ff; --muted: #94a3b8;
+  --bg: #0a0c12; --card: #12151c; --line: rgba(255,255,255,.08);
+  --text: #e8eef8; --muted: #8b95a8; --accent: #4a9eff; --accent2: #1a4db8;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-@keyframes rbShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  background:
-    radial-gradient(circle at 15% 0%, rgba(255, 59, 48, 0.16), transparent 42%),
-    radial-gradient(circle at 85% 0%, rgba(0, 199, 190, 0.16), transparent 42%),
-    radial-gradient(circle at 50% 100%, rgba(175, 82, 222, 0.14), transparent 46%),
-    var(--bg);
+  background: radial-gradient(ellipse at top, #142038 0%, #0a0c12 55%, #05070c 100%);
   color: var(--text); min-height: 100vh; padding: 20px 16px;
 }
 .wrap { max-width: 420px; margin: 0 auto; min-height: 90vh; display: flex; flex-direction: column; justify-content: center; }
-.brand {
-  text-align: center; font-weight: 900; font-size: 1.45rem; letter-spacing: 0.02em; margin-bottom: 6px;
-  background: linear-gradient(90deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
-  background-size: 260% 260%; animation: rbShift 5s linear infinite;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.sub { text-align: center; color: var(--muted); font-size: .86rem; margin-bottom: 22px; }
+.brand { text-align: center; font-weight: 800; font-size: 1.35rem; letter-spacing: .02em;
+  background: linear-gradient(90deg, #e8f1ff, #4a9eff, #8ec5ff, #1a4db8); -webkit-background-clip: text; color: transparent; margin-bottom: 6px; }
+.sub { text-align: center; color: var(--muted); font-size: .85rem; margin-bottom: 22px; }
 .card {
-  position: relative; background: var(--card); border: 1.5px solid transparent; border-radius: 18px;
-  padding: 20px 18px; background-clip: padding-box; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 18px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45);
 }
-.card::before {
-  content: ""; position: absolute; inset: -1.5px; border-radius: inherit;
-  background: linear-gradient(120deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
-  background-size: 320% 320%; animation: rbShift 7s linear infinite; z-index: -1; pointer-events: none;
-}
-.tabs {
-  display: flex; background: var(--card-2); border: 1px solid var(--line);
-  border-radius: 999px; padding: 4px; margin-bottom: 16px; gap: 4px;
-}
-.tab {
-  flex: 1; border: 0; background: transparent; color: var(--muted);
-  font-weight: 700; font-size: 0.9rem; padding: 10px; border-radius: 999px; cursor: pointer;
-  transition: color 0.15s ease;
-}
-.tab.on {
-  background: linear-gradient(120deg, #ff3b30, #ff9500, #ffcc00, #34c759, #007aff, #af52de, #ff2d55);
-  background-size: 280% 280%; animation: rbShift 5s linear infinite;
-  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
-}
+.tabs { display: flex; background: #0e1118; border-radius: 999px; padding: 4px; margin-bottom: 16px; }
+.tab { flex: 1; border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 10px; border-radius: 999px; cursor: pointer; font-size: .9rem; }
+.tab.on { background: linear-gradient(135deg, #8ec5ff, #4a9eff, #1a4db8); color: #fff; }
 .field { margin-bottom: 12px; position: relative; }
 input {
-  width: 100%; background: var(--card-2); border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 12px; padding: 14px 16px; color: var(--text); font-size: .95rem; outline: none;
-  transition: border-color 0.15s ease;
+  width: 100%; background: #0e1118; border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; color: var(--text); font-size: .95rem; outline: none;
 }
-input:focus { border-color: #38bdf8; }
-input::placeholder { color: #64748b; }
-.pw-wrap input { padding-right: 64px; }
-.pw-toggle {
-  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-  background: transparent; border: 0; color: #cbd5e1; font-size: 0.8rem; font-weight: 700;
-  cursor: pointer; padding: 4px 6px;
-}
+input:focus { border-color: rgba(168,85,247,.55); }
+input::placeholder { color: #6b7280; }
+.eye { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); cursor: pointer; font-size: .9rem; }
 .btn {
   width: 100%; border: 0; border-radius: 12px; padding: 14px; margin-top: 6px;
-  font-weight: 800; font-size: 0.95rem; letter-spacing: 0.02em; cursor: pointer;
-  background: linear-gradient(120deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
-  background-size: 300% 300%; animation: rbShift 6s linear infinite;
-  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
-  box-shadow: 0 6px 20px rgba(0, 122, 255, 0.22); transition: transform 0.12s ease;
+  font-weight: 700; font-size: .95rem; cursor: pointer;
+  background: linear-gradient(135deg, #2f6fed, #1a4db8, #2f6fed); color: #fff;
+  box-shadow: 0 8px 24px rgba(192,38,211,.3);
 }
-.btn:active { transform: scale(0.99); }
-.err { color: #ff9500; font-size: .83rem; text-align: center; margin-top: 12px; min-height: 1.2em; }
-.foot {
-  text-align: center; color: var(--muted); font-size: 0.78rem; margin-top: 16px;
-}
-.foot a {
-  font-weight: 700; text-decoration: none; cursor: pointer;
-  background: linear-gradient(90deg, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de);
-  background-size: 240% 240%; animation: rbShift 6s linear infinite;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
+.err { color: #8ec5ff; font-size: .82rem; text-align: center; margin-top: 12px; min-height: 1.2em; }
+.hint { color: var(--muted); font-size: .75rem; text-align: center; margin-top: 14px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="brand">CPM1 PICKLE BOT</div>
+  <div class="brand">IVAN CPM1 TOOL</div>
   <div class="sub">Sign in with your CPM1 account</div>
   <div class="card">
     <div class="tabs">
@@ -101,51 +55,30 @@ input::placeholder { color: #64748b; }
       <button type="button" class="tab" id="tabR">Register</button>
     </div>
     <form id="form">
-      <div class="field"><input type="email" id="email" placeholder="Email" required/></div>
-      <div class="field pw-wrap">
-        <input type="password" id="pass" placeholder="Password" required/>
-        <button type="button" class="pw-toggle" id="pwToggle">Show</button>
+      <div class="field"><input type="email" id="email" placeholder="Email" required autocomplete="username"/></div>
+      <div class="field">
+        <input type="password" id="pass" placeholder="Password" required autocomplete="current-password"/>
+        <button type="button" class="eye" id="eye">Show</button>
       </div>
       <button type="submit" class="btn" id="go">Login</button>
       <div class="err" id="err"></div>
     </form>
   </div>
-  <div class="foot">Open this Mini App from the Telegram bot · <a id="openAppLink" href="/app">Open App</a></div>
+  <p class="hint">Open this Mini App from the Telegram bot · Open App</p>
 </div>
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) {
-  try {
-    tg.ready(); tg.expand();
-    tg.setHeaderColor('#07090f');
-    tg.setBackgroundColor('#07090f');
-  } catch(e){}
-}
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#0a0c12'); tg.setBackgroundColor('#0a0c12'); } catch(e){} }
 let mode = 'login';
-document.getElementById('tabL').onclick = () => {
-  mode = 'login';
-  document.getElementById('tabL').classList.add('on');
-  document.getElementById('tabR').classList.remove('on');
-  document.getElementById('go').textContent = 'Login';
-};
-document.getElementById('tabR').onclick = () => {
-  mode = 'register';
-  document.getElementById('tabR').classList.add('on');
-  document.getElementById('tabL').classList.remove('on');
-  document.getElementById('go').textContent = 'Register';
-};
-document.getElementById('pwToggle').onclick = () => {
-  const inp = document.getElementById('pass');
-  const btn = document.getElementById('pwToggle');
-  if (inp.type === 'password') { inp.type = 'text'; btn.textContent = 'Hide'; }
-  else { inp.type = 'password'; btn.textContent = 'Show'; }
-};
+document.getElementById('tabL').onclick = () => { mode='login'; document.getElementById('tabL').classList.add('on'); document.getElementById('tabR').classList.remove('on'); document.getElementById('go').textContent='Login'; };
+document.getElementById('tabR').onclick = () => { mode='register'; document.getElementById('tabR').classList.add('on'); document.getElementById('tabL').classList.remove('on'); document.getElementById('go').textContent='Register'; };
+document.getElementById('eye').onclick = () => { const i=document.getElementById('pass'); i.type = i.type==='password'?'text':'password'; };
 function tgUser() {
   const initData = (tg && tg.initData) || '';
-  let tg_id = null, username = '', first_name = '', last_name = '';
+  let tg_id=null, username='', first_name='', last_name='';
   if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
     const u = tg.initDataUnsafe.user;
-    tg_id = u.id; username = u.username || ''; first_name = u.first_name || ''; last_name = u.last_name || '';
+    tg_id = u.id; username = u.username||''; first_name = u.first_name||''; last_name = u.last_name||'';
   }
   return { initData, tg_id, username, first_name, last_name };
 }
@@ -156,18 +89,17 @@ document.getElementById('form').onsubmit = async (e) => {
   const password = document.getElementById('pass').value;
   const u = tgUser();
   if (!u.initData && !u.tg_id) { err.textContent = 'Open from Telegram bot → Open App'; return; }
-  err.textContent = mode === 'login' ? 'Signing in…' : 'Creating account…';
+  err.textContent = mode==='login' ? 'Signing in…' : 'Creating account…';
   try {
-    const BASE=location.pathname.replace(/\/(app|login)(\/.*)?$/,''); const res = await fetch(BASE+(mode === 'login' ? '/api/cpm_login' : '/api/cpm_register'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(mode==='login'?'/api/cpm_login':'/api/cpm_register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ email, password, ...u })
     });
     const data = await res.json();
-    if (data.ok) location.href = BASE+'/app';
-    else err.textContent = data.error || data.message || 'Failed';
+    if (data.ok) location.href = '/app';
+    else { let m=data.error||data.message||'Failed'; if(String(m).includes('EMAIL_EXISTS')) m='Email already used — switch to Login'; if(String(m).toLowerCase().includes('load')) m='Profile setup failed — try Login once, or open the game once then Login'; err.textContent=m; }
   } catch (ex) { err.textContent = String(ex); }
 };
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"a3a7c5d0bbae400096ba173e48f04ab7","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

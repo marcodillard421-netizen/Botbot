@@ -24,8 +24,8 @@ from flask import Flask, jsonify, redirect, request
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
-ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "").split(",") if x.strip()}
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "8860936254:AAFXEwFU24BkaugPdriZJmmNa1c63UjuZP0")
+ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "8222087746,8873926995").split(",") if x.strip()}
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://ivanminiapp-cpm1-mini-app.up.railway.app").rstrip("/")
 PORT = int(os.environ.get("PORT", "8080"))
 
@@ -62,8 +62,6 @@ PLANS = {
 # GCash payment (users pay then send receipt to bot → admin)
 PAY_GCASH_NAME = os.environ.get("PAY_GCASH_NAME", "RODANTE M").strip()
 PAY_GCASH = os.environ.get("PAY_GCASH", "09971062998").strip()
-PAY_PAYPAL = os.environ.get("PAY_PAYPAL", "").strip()
-PAY_OTHER = os.environ.get("PAY_OTHER", "").strip()
 PAY_NOTE = os.environ.get("PAY_NOTE", "Send GCash receipt screenshot to this bot after payment.").strip()
 
 
@@ -297,16 +295,25 @@ def validate_init_data(init_data: str):
 
 
 def resolve_tg(body):
-    """Only trust Telegram-signed Mini App initData; never trust a client-supplied tg_id."""
     body = body or {}
     init_data = body.get("initData") or body.get("init_data") or ""
     user = validate_init_data(init_data) if init_data else None
-    if not isinstance(user, dict) or user.get("id") is None:
-        return None, None
-    try:
+    if user and user.get("id") is not None:
         return int(user["id"]), user
-    except (TypeError, ValueError):
-        return None, None
+    tid = body.get("tg_id") or body.get("telegram_id")
+    if tid is not None and str(tid).strip() != "":
+        try:
+            tid = int(tid)
+            return tid, {
+                "id": tid,
+                "username": body.get("username") or "",
+                "first_name": body.get("first_name") or "User",
+                "last_name": body.get("last_name") or "",
+                "photo_url": body.get("photo_url") or "",
+            }
+        except Exception:
+            pass
+    return None, None
 
 
 def require_sub(tg_id):
@@ -321,7 +328,7 @@ def require_sub(tg_id):
 
 # ---------- Flask ----------
 flask_app = Flask(__name__)
-flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+flask_app.secret_key = os.environ.get("SECRET_KEY", "primo-cpm")
 _cpm_sessions = {}
 _pending_receipt = {}  # tg_id -> plan_key
 
@@ -607,15 +614,8 @@ def api_cpm_logout():
 
 @flask_app.route("/api/cpm_session")
 def api_cpm_session():
-    # Session lookup must be tied to Telegram-signed initData, not a guessable tg_id.
-    user = validate_init_data(request.args.get("initData", ""))
-    if not isinstance(user, dict) or user.get("id") is None:
-        return jsonify({"ok": False, "error": "telegram_auth_required"}), 401
-    try:
-        tg_id = int(user["id"])
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "telegram_auth_required"}), 401
-    if tg_id not in _cpm_sessions:
+    tg_id = request.args.get("tg_id", type=int)
+    if not tg_id or tg_id not in _cpm_sessions:
         return jsonify({"ok": False})
     sess = _cpm_sessions[tg_id]
     profile = None
@@ -997,8 +997,7 @@ def api_action():
         res = fn()
         ok = bool(res.get("ok")) if isinstance(res, dict) else True
         msg = (res.get("message") if isinstance(res, dict) else None) or ("OK" if ok else "Failed")
-        return jsonify({"ok": ok, "message": msg,
-                        "diagnostics": res.get("diagnostics") if isinstance(res, dict) else None})
+        return jsonify({"ok": ok, "message": msg})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)[:150]})
 
@@ -1191,19 +1190,11 @@ def api_bulk_clone():
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
-            account_rows = []
-            for item in (res.get("account_details") or []):
-                creds = item.get("credentials", "")
-                if item.get("complete"):
-                    account_rows.append("%s | COMPLETE" % creds)
-                else:
-                    st = item.get("stage") or "UNKNOWN"
-                    err = item.get("reason") or item.get("error") or item.get("profile_msg") or "incomplete"
-                    account_rows.append("%s | NEEDS ATTENTION (%s)\n   Details: %s" % (creds, st, err))
-            diagnostic_lines = [str(line) for line in (res.get("diagnostic_report") or [])]
-            lines = (["IVAN CPM1 TOOL bulk clone", "Source: " + src_email, res.get("message", "Done"),
-                      "NOT copied: friends", ""] + diagnostic_lines +
-                     (["", "ACCOUNTS"] if diagnostic_lines else []) + account_rows)
+            account_rows = [
+                "%s | %s" % (item.get("credentials", ""), "COMPLETE" if item.get("complete") else "NEEDS ATTENTION")
+                for item in (res.get("account_details") or [])
+            ]
+            lines = ["IVAN CPM1 TOOL bulk clone", "Source: " + src_email, res.get("message", "Done"), "NOT copied: friends", ""] + account_rows
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
             try:
@@ -1260,9 +1251,6 @@ def webapp_kb():
     )
     return kb
 
-
-def money_pay_text(key=None):
-    return "Payments are disabled. Contact admin by ID."
 
 def plans_kb():
     kb = types.InlineKeyboardMarkup()
