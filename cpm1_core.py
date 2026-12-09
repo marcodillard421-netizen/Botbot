@@ -374,7 +374,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (51, "personEquipmentsMale"), (52, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (25, "personEquipmentsMale"), (26, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -1333,25 +1333,6 @@ class SyncCPMNuker:
                         _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
                         diagnostics["attempts"].append({"kind": "slot_%s_%s" % (_label, _slot), "ok": bool(_r.get("ok")), "count": _full_counts[_label].get(_slot)})
                         data = deepcopy(_after)
-        _orig_mapping = list(FIELD_MAPPING)
-        for _fid in list(range(17, 71)):
-            if _fid in (18, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52):
-                continue
-            FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key != "personEquipmentsMale"] + [(_fid, "personEquipmentsMale")]
-            _rec = deepcopy(data)
-            _cur = deepcopy(_rec.get("personEquipmentsMale") or {})
-            _cur["hair"] = sorted(set(_cur.get("hair") or []) | set(eq_male.get("hair") or []))
-            _rec["personEquipmentsMale"] = self._normalize_equipment(_cur, _cur.get("Gender", 0))
-            _r = self._save(uid, _rec, force_fields={"personEquipmentsMale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-            if self.load(uid, force=True):
-                _after = self.get_record(uid, email) or {}
-                _hc = _equipment_counts(_after.get("personEquipmentsMale")).get("hair")
-                diagnostics["attempts"].append({"kind": "field_%d" % _fid, "ok": bool(_r.get("ok")), "hair": _hc})
-                if _hc and _hc > 9:
-                    _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                    data = deepcopy(_after)
-                    break
-        FIELD_MAPPING[:] = _orig_mapping
         diagnostics["after_counts"] = _full_counts
         diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
         if _full_counts:
