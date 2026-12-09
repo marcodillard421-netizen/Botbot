@@ -1587,6 +1587,12 @@ if bot:
         if len(parts)!=5: bot.reply_to(message,"Usage: /adddesign Name | Category | Description | email | password"); return
         with db() as c: cur=c.execute("INSERT INTO design_sources (name,category,description,email,password,active,created_at) VALUES (?,?,?,?,?,1,?)",(*parts,time.time())); c.commit()
         bot.reply_to(message,"✅ Design source added #%d %s"%(cur.lastrowid,parts[0]))
+    @bot.message_handler(commands=["exportdesigns"])
+    def cmd_exportdesigns(message):
+        if not is_admin(message.from_user.id): return
+        with db() as c: rows=c.execute("SELECT name,category,description,email,password FROM design_sources WHERE active=1 ORDER BY id").fetchall()
+        bio=io.BytesIO("\n".join("%s | %s | %s | %s | %s"%tuple(r) for r in rows).encode()); bio.name="design_sources_backup.txt"
+        bot.send_document(message.chat.id,bio,caption="Design sources backup — keep private. Restore: Overseer > Design Sources > Add Many.")
     @bot.message_handler(commands=["deldesign"])
     def cmd_deldesign(message):
         if not is_admin(message.from_user.id): return
