@@ -739,7 +739,7 @@ class SyncCPMNuker:
 
 
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
-        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
+        feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         results, failed = [], []
         for name, fn in feature_calls:
