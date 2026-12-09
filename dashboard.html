@@ -120,8 +120,16 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
   </div>
 
   <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
+  <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   <div class="bulk-sheet-bg" id="designSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseDesign">×</button><div class="clone-title">Generate Account with Design</div><div class="clone-sub">Choose a source to generate your new account.</div><input class="c-in" id="designSearch" placeholder="Search design sources..."/><div id="designCats" style="display:flex;gap:8px;overflow:auto;margin:12px 0"></div><div id="designList"></div><button type="button" class="c-btn-rb" id="btnCloseDesign2">CLOSE</button></div></div>
+<div class="bulk-sheet-bg" id="singleSheetBg"><div class="bulk-sheet"><button type="button" class="sheet-x" id="btnCloseSingle">×</button><div class="clone-title">Clone Single Account</div><div class="clone-sub">Clone source account into one target account.</div><div class="c-label">Source account</div><div class="c-grid"><input class="c-in" id="srcEmail1" type="email" placeholder="Source email"/><input class="c-in" id="srcPass1" type="password" placeholder="Source password"/></div>    <div class="c-label">Target account (single clone)</div>
+    <div class="c-grid">
+      <input class="c-in" id="tgtEmail" type="email" placeholder="Target email (single clone)"/>
+      <input class="c-in" id="tgtPass" type="password" placeholder="Target password"/>
+    </div>
+    <button type="button" class="c-btn-rb" id="btnCloneOne">Clone Single Account</button>
+</div></div>
 <div class="bulk-sheet-bg" id="bulkSheetBg"><div class="bulk-sheet" id="cloneBox">
     <button type="button" class="sheet-x" id="btnCloseBulk">×</button>
     <div class="clone-title">Bulk Clone Accounts</div>
@@ -131,12 +139,6 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
       <input class="c-in" id="srcEmail" type="email" placeholder="Source email"/>
       <input class="c-in" id="srcPass" type="password" placeholder="Source password"/>
     </div>
-    <div class="c-label">Target account (single clone)</div>
-    <div class="c-grid">
-      <input class="c-in" id="tgtEmail" type="email" placeholder="Target email (single clone)"/>
-      <input class="c-in" id="tgtPass" type="password" placeholder="Target password"/>
-    </div>
-    <button type="button" class="c-btn-rb" id="btnCloneOne">Clone Single Account</button>
     <div class="bulk-row">
       <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="10000" value="2" placeholder="Count"/>
       <button type="button" class="c-btn-bulk" id="btnBulkClone">Bulk Clone</button>
@@ -586,13 +588,15 @@ document.getElementById('designSearch').oninput=renderDesign;
 document.getElementById('btnOpenDesign').onclick=async()=>{document.getElementById('designSheetBg').classList.add('show');await loadDesign()};
 document.getElementById('btnCloseDesign').onclick=document.getElementById('btnCloseDesign2').onclick=()=>document.getElementById('designSheetBg').classList.remove('show');
 document.getElementById('btnHideProg').onclick=()=>document.getElementById('cloneProgBg').classList.remove('show');
+document.getElementById('btnOpenSingle').onclick=()=>document.getElementById('singleSheetBg').classList.add('show');
+document.getElementById('btnCloseSingle').onclick=()=>document.getElementById('singleSheetBg').classList.remove('show');
 document.getElementById('btnOpenBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.add('show');
 document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
 document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});
 document.getElementById('btnCloneOne').onclick = async () => {
   if(!SUB.active){ toast('Subscription required'); return; }
-  const src_email = document.getElementById('srcEmail').value.trim();
-  const src_pass = document.getElementById('srcPass').value;
+  const src_email = document.getElementById('srcEmail1').value.trim();
+  const src_pass = document.getElementById('srcPass1').value;
   const tgt_email = document.getElementById('tgtEmail').value.trim();
   const tgt_pass = document.getElementById('tgtPass').value;
   if(!src_email || !src_pass || !tgt_email || !tgt_pass){ toast('Enter source and target email + password'); return; }
