@@ -927,7 +927,7 @@ class SyncCPMNuker:
             return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
         td = self.get_token_data(uid); email = td.get("email") if td else None
         ids = list(range(301)); attempts = []; best = 0
-        combos = [("animations_with_allData", True), ("animations_without_allData", False),
+        combos = [("animations_without_allData", False), ("animations_with_allData", True),
                   ("animations_emojiPacks_with_allData", True), ("favouriteEmojis_with_allData", True), ("animations47_with_allData", True)]
         for kind, with_all in combos:
             self.load(uid, force=True)

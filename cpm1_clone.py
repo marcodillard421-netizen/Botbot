@@ -1714,6 +1714,17 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                         break
                  if _accepted:
                     break
+                if not _accepted:
+                    _slot_ok=[]
+                    for _slot in ("face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses","hair"):
+                        _trial_rec=_dc(_rec); _eq=_dc(_equipment.get(_field) or {})
+                        for _s2 in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
+                            if _s2!=_slot: _eq[_s2]=[]
+                        _eq["SelectedEquipments"]=[-1]*11; _eq["Gender"]=0; _trial_rec[_field]=_eq
+                        _r=nuker._save(tgt_hash,_trial_rec,force_fields={_field},equipment_header=13)
+                        diagnostics["equipment_attempts"].append({"kind":"source_%s_slot_%s"%(_label,_slot),"ok":bool(_r.get("ok"))})
+                        if _r.get("ok"): _slot_ok.append(_slot)
+                    _accepted=len(_slot_ok)>=10
                 _wardrobe_ok[_label] = _accepted
             diagnostics["equipment_wardrobe_results"] = _wardrobe_ok
             clothes_ok = bool(_wardrobe_ok) and all(_wardrobe_ok.values())
