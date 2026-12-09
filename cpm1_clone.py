@@ -1661,31 +1661,47 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
             if isinstance(_equipment.get("personEquipmentsFemale"), dict):
                 _equipment["personEquipmentsFemale"]["Gender"] = 1
             _rec.update(_equipment)
-            _attempts = []
-            if isinstance(_rec.get("allData"), str) and _rec.get("allData"):
-                _attempts.append(("source_equipment_copy_with_allData",
-                                  set(_equipment.keys()) | {"allData"}))
-            _attempts.append(("source_equipment_copy_without_allData",
-                              set(_equipment.keys())))
-            for _kind, _force_fields in _attempts:
-                _eq_diag = []
-                _eq_res = nuker._save(
-                    tgt_hash, _rec,
-                    force_fields=_force_fields,
-                    equipment_header=13,
-                    diagnostics=_eq_diag,
-                )
-                diagnostics["equipment_attempts"].append({
-                    "kind": _kind, "equipment_header": 13,
-                    "fields": sorted(_force_fields),
-                    "ok": bool(_eq_res.get("ok")),
-                    "message": _clone_diag_clean(_eq_res.get("message") or ""),
-                    "save": _eq_diag[-1] if _eq_diag else {},
-                })
-                if _eq_res.get("ok"):
-                    clothes_ok = True
-                    break
-                clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
+            _wardrobe_ok = {}
+            for _label, _field in (("male", "personEquipmentsMale"),
+                                   ("female", "personEquipmentsFemale")):
+                if _field not in _equipment:
+                    continue
+                _accepted = False
+                for _selected_label in ("source_selected", "selected_none"):
+                    _trial_rec = _dc(_rec)
+                    if _selected_label == "selected_none" and isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
+                    for _with_all_data in (True, False):
+                        if _with_all_data and not (isinstance(_trial_rec.get("allData"), str) and _trial_rec.get("allData")):
+                            continue
+                        _force_fields = {_field} | ({"allData"} if _with_all_data else set())
+                        _kind = "source_%s_%s_%s" % (
+                            _label, _selected_label,
+                            "with_allData" if _with_all_data else "without_allData")
+                        _eq_diag = []
+                        _eq_res = nuker._save(
+                            tgt_hash, _trial_rec,
+                            force_fields=_force_fields,
+                            equipment_header=13,
+                            diagnostics=_eq_diag,
+                        )
+                        diagnostics["equipment_attempts"].append({
+                            "kind": _kind, "equipment_header": 13,
+                            "fields": sorted(_force_fields),
+                            "ok": bool(_eq_res.get("ok")),
+                            "message": _clone_diag_clean(_eq_res.get("message") or ""),
+                            "save": _eq_diag[-1] if _eq_diag else {},
+                        })
+                        if _eq_res.get("ok"):
+                            _accepted = True
+                            _rec = _trial_rec
+                            break
+                        clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
+                    if _accepted:
+                        break
+                _wardrobe_ok[_label] = _accepted
+            diagnostics["equipment_wardrobe_results"] = _wardrobe_ok
+            clothes_ok = bool(_wardrobe_ok) and all(_wardrobe_ok.values())
         except Exception as _e:
             clothes_err = str(_e)[:80]
         diagnostics["equipment_copy_ok"] = bool(clothes_ok)
@@ -2076,8 +2092,9 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                 len(profile_diag.get("profile_fields_attempted") or []),
                 (profile_diag.get("profile_save") or {}).get("ok"),
                 profile_diag.get("equipment_copy_ok"),
-                [(a.get("equipment_header"), a.get("ok"),
-                  ((a.get("save") or {}).get("response") or {}).get("result"))
+                [(a.get("kind"), a.get("ok"),
+                  ((a.get("save") or {}).get("response") or {}).get("nested_result",
+                   ((a.get("save") or {}).get("response") or {}).get("result")))
                  for a in (profile_diag.get("equipment_attempts") or [])]),
             "  Clothes: %s" % _clone_diag_clean(clothes_diag.get("conclusion") or
                                                 (profile_diag.get("unlocks") or {}).get("message") or "not reported", 700),

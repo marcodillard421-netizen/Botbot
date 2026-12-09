@@ -859,6 +859,13 @@ class SyncCPMNuker:
         fields = {"time": 1e22, "cars": 1e16, "car_fix": 1e13, "car_collided": 1e12, "car_exchange": 1e13, "car_trade": 1e13, "car_wash": 1e13, "slicer_cut": 1e13, "drift_max": 1e14, "drift": 1e14, "cargo": 1e5, "delivery": 1e5, "race_win": 3e20, "taxi": 1e10, "levels": 10000990000, "gifts": 1e9, "fuel": 1e10, "offroad": 1e10, "speed_banner": 1e9, "reactions": 1e17, "run": 1e9, "real_estate": 1e9, "t_distance": 1e10, "treasure": 1e10, "block_post": 1e10, "push_ups": 1e12, "burnt_tire": 1e10, "passanger_distance": 1e8}
         capped = {key: min(float(value), 1e12) for key, value in fields.items()}
         capped["levels"] = fields["levels"]
+        modest = {key: 1000000.0 for key in fields}
+        modest["levels"] = 10000
+        modest["cargo"] = 100000.0
+        modest["delivery"] = 100000.0
+        int_fields = {key: int(min(float(value), 2147483647)) for key, value in fields.items()}
+        record = self.get_record(uid, td.get("email")) or {}
+        local_id = str(record.get("localID") or "")
         diagnostics["rating_field_count"] = len(fields)
         variants = [
             ("json_RatingData", {"data": json.dumps({"RatingData": fields})}),
@@ -868,10 +875,22 @@ class SyncCPMNuker:
             ("json_RatingData_capped", {"data": json.dumps({"RatingData": capped})}),
             ("object_RatingData_capped", {"data": {"RatingData": capped}}),
             ("json_ratingData", {"data": json.dumps({"ratingData": fields})}),
+            ("json_RatingData_modest", {"data": json.dumps({"RatingData": modest})}),
+            ("object_RatingData_modest", {"data": {"RatingData": modest}}),
+            ("json_RatingData_int32", {"data": json.dumps({"RatingData": int_fields})}),
         ]
         if fuid:
-            variants.append(("json_RatingData_device", {
-                "data": json.dumps({"RatingData": fields, "deviceId": fuid[:8]})}))
+            variants.extend([
+                ("json_RatingData_device", {
+                    "data": json.dumps({"RatingData": fields, "deviceId": fuid[:8]})}),
+                ("object_data_device", {
+                    "data": {"data": json.dumps({"RatingData": fields}),
+                             "deviceId": fuid[:8]}}),
+                ("json_RatingData_account", {
+                    "data": json.dumps({"RatingData": fields,
+                                        "accountID": local_id,
+                                        "deviceId": fuid[:8]})}),
+            ])
         rank_url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SetUserRating6"
         global _WORKING_RANK_URL, _WORKING_RANK_VARIANT
         global _RANK_REJECT_CACHE_UNTIL, _RANK_REJECT_ATTEMPTS
@@ -985,44 +1004,74 @@ class SyncCPMNuker:
             "male": _equipment_counts(data["personEquipmentsMale"]),
             "female": _equipment_counts(data["personEquipmentsFemale"]),
         }
-        attempts = []
-        if isinstance(data.get("allData"), str) and data.get("allData"):
-            attempts.append(("working_ranges_with_allData",
-                             {"personEquipmentsMale", "personEquipmentsFemale", "allData"}))
-        attempts.append(("working_ranges_without_allData",
-                         {"personEquipmentsMale", "personEquipmentsFemale"}))
-        last_message = "SAVE-FAILED"
-        for label, force_fields in attempts:
-            save_diag = []
-            res = self._save(uid, data, force_fields=force_fields,
-                             equipment_header=13, diagnostics=save_diag)
-            diagnostics["attempts"].append({
-                "kind": label, "fields": sorted(force_fields),
-                "equipment_header": 13, "ok": bool(res.get("ok")),
-                "message": _diag_clean(res.get("message"), 180),
-                "save": save_diag[-1] if save_diag else {},
-            })
-            if res.get("ok"):
-                reload_ok = bool(self.load(uid, force=True))
-                diagnostics["reload_ok"] = reload_ok
-                diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-                if reload_ok:
-                    after = self.get_record(uid, email) or {}
-                    diagnostics["after_counts"] = {
-                        "male": _equipment_counts(after.get("personEquipmentsMale")),
-                        "female": _equipment_counts(after.get("personEquipmentsFemale")),
-                    }
-                diagnostics["conclusion"] = "working inline bot ranges accepted (%s)" % label
-                return {"ok": True,
-                        "message": "All clothes unlocked | DIAG clothes: male=%s female=%s; %s" % (
-                            diagnostics["target_counts"]["male"]["total_items"],
-                            diagnostics["target_counts"]["female"]["total_items"],
-                            diagnostics["conclusion"]),
-                        "diagnostics": diagnostics}
-            last_message = str(res.get("message") or last_message)
-        diagnostics["conclusion"] = "working inline bot ranges were also rejected; see attempts"
+        # Both-together was rejected even with the working ranges. Save each
+        # wardrobe separately so one invalid wardrobe cannot block the other,
+        # and try selected-equipment variants: the inline bot's selected IDs
+        # include IDs absent from its own inventory lists.
+        wardrobe_results = {}
+        for label, field, gender in (("male", "personEquipmentsMale", 0),
+                                     ("female", "personEquipmentsFemale", 1)):
+            target = deepcopy(data[field])
+            variants = []
+            variants.append(("working_selected", target))
+            no_selected = deepcopy(target)
+            no_selected["SelectedEquipments"] = [-1] * 11
+            variants.append(("selected_none", no_selected))
+            first_items = deepcopy(target)
+            first_items["SelectedEquipments"] = [
+                (target.get(slot) or [-1])[0] if target.get(slot) else -1
+                for slot in ("hair", "face", "beard", "cap", "mask", "top",
+                             "gloves", "bag", "pants", "shoes", "glasses")
+            ]
+            variants.append(("selected_first_owned", first_items))
+            accepted = None
+            for variant_label, equipment in variants:
+                for with_all_data in (True, False):
+                    if with_all_data and not (isinstance(data.get("allData"), str) and data.get("allData")):
+                        continue
+                    record = deepcopy(data)
+                    record[field] = self._normalize_equipment(equipment, gender)
+                    force_fields = {field} | ({"allData"} if with_all_data else set())
+                    save_diag = []
+                    res = self._save(uid, record, force_fields=force_fields,
+                                     equipment_header=13, diagnostics=save_diag)
+                    diagnostics["attempts"].append({
+                        "kind": "%s_%s_%s" % (label, variant_label,
+                                              "with_allData" if with_all_data else "without_allData"),
+                        "wardrobe": label, "fields": sorted(force_fields),
+                        "equipment_header": 13, "ok": bool(res.get("ok")),
+                        "message": _diag_clean(res.get("message"), 180),
+                        "save": save_diag[-1] if save_diag else {},
+                    })
+                    if res.get("ok"):
+                        accepted = "%s_%s" % (variant_label,
+                                              "with_allData" if with_all_data else "without_allData")
+                        data[field] = record[field]
+                        break
+                if accepted:
+                    break
+            wardrobe_results[label] = accepted
+        diagnostics["wardrobe_results"] = wardrobe_results
+        reload_ok = bool(self.load(uid, force=True))
+        diagnostics["reload_ok"] = reload_ok
+        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
+        if reload_ok:
+            after = self.get_record(uid, email) or {}
+            diagnostics["after_counts"] = {
+                "male": _equipment_counts(after.get("personEquipmentsMale")),
+                "female": _equipment_counts(after.get("personEquipmentsFemale")),
+            }
+        if all(wardrobe_results.values()):
+            diagnostics["conclusion"] = "working ranges accepted separately: %s" % wardrobe_results
+            return {"ok": True,
+                    "message": "All clothes unlocked | DIAG clothes: male=%s female=%s; %s" % (
+                        diagnostics["target_counts"]["male"]["total_items"],
+                        diagnostics["target_counts"]["female"]["total_items"],
+                        diagnostics["conclusion"]),
+                    "diagnostics": diagnostics}
+        diagnostics["conclusion"] = "wardrobe results: %s; see attempts" % wardrobe_results
         return {"ok": False,
-                "message": "Clothes save failed (%s) | DIAG clothes: %s" % (last_message, diagnostics["conclusion"]),
+                "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
                 "diagnostics": diagnostics}
     def unlock_all_features(self, uid: int) -> Dict[str, Any]:
         feature_calls = [("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Animations", self.unlock_animations), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels), ("All Clothes", self.unlock_all_clothes), ("Max Rank", self.set_rank)]
