@@ -218,7 +218,7 @@ class Reader:
         count = self.read_int()
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
-    def read_equipment(self, extra_byte=(key == "personEquipmentsFemale")):
+    def read_equipment(self, extra_byte=False):
         _start = self.pos
         header = self.read_byte()
         LAST_EQUIPMENT_HEADERS.append(header)
@@ -315,7 +315,7 @@ class Writer:
         if lst is None: self._p.append(struct.pack("<i", -1)); return
         self._p.append(struct.pack("<i", len(lst)))
         for item in lst: fn(item)
-    def write_equipment(self, data, header=13, extra_byte=(key == "personEquipmentsFemale")):
+    def write_equipment(self, data, header=13, extra_byte=False):
         if not data:
             self.write_byte(0)
             return
