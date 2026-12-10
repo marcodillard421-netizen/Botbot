@@ -514,7 +514,7 @@ async function runAction(a){
   if(!CPM_OK){ location.href = '/login'; return; }
   if (a === 'bump_one') return openBumperModal(false);
   if (a === 'bump_all') return openBumperModal(true);
-  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy'].includes(a)) return openMultiCloneModal(a);
+  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy', 'map_copy'].includes(a)) return openMultiCloneModal(a);
   const cfg = INPUT_PROMPTS[a];
   if (cfg) {
     return promptModal(cfg.title, cfg.hint, cfg.placeholder, async (rawVal) => {
