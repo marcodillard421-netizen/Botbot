@@ -241,8 +241,8 @@ def remove_admin_id(uid: int) -> tuple[bool, str]:
 def reset_user_cooldown(uid: int):
     with db() as c:
         c.execute("DELETE FROM clone_cooldown WHERE tg_id=?", (int(uid),))
-    set_setting("gen_cd_%s"%uid,"0")
         c.commit()
+    set_setting("gen_cd_%s"%uid,"0")
 
 
 load_admins()
