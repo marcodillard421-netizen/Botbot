@@ -40,32 +40,32 @@ PLANS = {
     "1day": {
         "label": "1 Day",
         "days": 1,
-        "price": "40 Stars / $1",
-        "stars": 40,
+        "price": "50 Stars / $1",
+        "stars": 50,
     },
     "3day": {
         "label": "3 Days",
         "days": 3,
-        "price": "100 Stars / $2.50",
-        "stars": 100,
+        "price": "120 Stars / $3",
+        "stars": 120,
     },
     "10day": {
         "label": "10 Days",
         "days": 10,
-        "price": "250 Stars / $5",
-        "stars": 250,
+        "price": "300 Stars / $6",
+        "stars": 300,
     },
     "30day": {
         "label": "30 Days",
         "days": 30,
-        "price": "400 Stars / $7",
-        "stars": 400,
+        "price": "500 Stars / $8",
+        "stars": 500,
     },
     "lifetime": {
         "label": "Lifetime",
         "days": 36500,
-        "price": "600 Stars / $10",
-        "stars": 600,
+        "price": "700 Stars / $12",
+        "stars": 700,
     },
 }
 
