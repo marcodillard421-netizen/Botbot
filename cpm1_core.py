@@ -1231,9 +1231,9 @@ class SyncCPMNuker:
         eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
-        res = self._save(uid, data, force_fields={"personEquipmentsMale"})
+        res = self._save(uid, data, force_fields={"personEquipmentsMale", "allData"})
         male_msg = res.get("message")
-        res2 = self._save(uid, data, force_fields={"personEquipmentsFemale"})
+        res2 = self._save(uid, data, force_fields={"personEquipmentsFemale", "allData"})
         res = {"ok": bool(res.get("ok") or res2.get("ok")), "message": "male:%s female:%s" % (male_msg, res2.get("message"))}
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
