@@ -1239,14 +1239,10 @@ class SyncCPMNuker:
         for _eq in (_noop["personEquipmentsMale"],_noop["personEquipmentsFemale"]):
             for _k in list(_eq.keys()):
                 if isinstance(_eq[_k],list): _eq[_k]=[]
-        for _slot in ["hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses","SelectedEquipments"]:
-            _t=deepcopy(_noop); _t["personEquipmentsMale"][_slot]=deepcopy(data["personEquipmentsMale"].get(_slot) or [])
+        for _hv in ([0],[1],[2],[3],[0,1],[1,2],list(range(20)),list(range(3,20))):
+            _t=deepcopy(_noop); _t["personEquipmentsMale"]["hair"]=_hv
             r0=self._save(uid, _t, force_fields={"personEquipmentsMale","allData"})
-            probe.append("M%s:%s" % (_slot, "OK" if r0.get("ok") else "FAIL"))
-        for _slot in ["hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses","SelectedEquipments"]:
-            _t=deepcopy(_noop); _t["personEquipmentsFemale"][_slot]=deepcopy(data["personEquipmentsFemale"].get(_slot) or [])
-            r0=self._save(uid, _t, force_fields={"personEquipmentsFemale","allData"})
-            probe.append("F%s:%s" % (_slot, "OK" if r0.get("ok") else "FAIL"))
+            probe.append("hair%s:%s" % (_hv[:3], "OK" if r0.get("ok") else "FAIL"))
         self.load(uid, force=True)
         rec=self.get_record(uid, td.get("email") if td else None) or {}
         mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s" % (mc.get("total_items"), mc.get("hair")))
