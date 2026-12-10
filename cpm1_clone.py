@@ -20,27 +20,40 @@ _signup_lock = threading.Lock()
 _signup_next = {}
 _signup_idx = [0]
 _signup_sessions = {}
+_signup_cooldown = {}
 SIGNUP_IPS = [x.strip() for x in os.environ.get("SIGNUP_IPS","").split(",") if x.strip()]
+def _mark_signup_limited(ip):
+    if ip:
+        with _signup_lock:
+            _signup_cooldown[ip] = time.time() + 600
 def _signup_session():
     if not SIGNUP_IPS:
         return http_session, ""
-    with _signup_lock:
-        ip = SIGNUP_IPS[_signup_idx[0] % len(SIGNUP_IPS)]; _signup_idx[0] += 1
-        sess = _signup_sessions.get(ip)
-        if sess is None:
-            class _SrcAdapter(requests.adapters.HTTPAdapter):
-                def init_poolmanager(self, *a, **kw):
-                    kw["source_address"] = (ip, 0)
-                    return super().init_poolmanager(*a, **kw)
-            sess = requests.Session()
-            sess.mount("https://", _SrcAdapter(pool_connections=5, pool_maxsize=20, max_retries=0))
-            _signup_sessions[ip] = sess
-        now = time.time()
-        wait = max(0.0, _signup_next.get(ip, 0.0) - now)
-        _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 0.7
-    if wait:
-        time.sleep(wait)
-    return sess, ip
+    while True:
+        with _signup_lock:
+            now = time.time()
+            available = [x for x in SIGNUP_IPS if _signup_cooldown.get(x, 0) <= now]
+            if not available:
+                wait_all = max(1.0, min(_signup_cooldown.get(x, now) for x in SIGNUP_IPS) - now)
+                ip = None
+            else:
+                ip = available[_signup_idx[0] % len(available)]; _signup_idx[0] += 1
+                sess = _signup_sessions.get(ip)
+                if sess is None:
+                    class _SrcAdapter(requests.adapters.HTTPAdapter):
+                        def init_poolmanager(self, *a, **kw):
+                            kw["source_address"] = (ip, 0)
+                            return super().init_poolmanager(*a, **kw)
+                    sess = requests.Session()
+                    sess.mount("https://", _SrcAdapter(pool_connections=5, pool_maxsize=20, max_retries=0))
+                    _signup_sessions[ip] = sess
+                wait = max(0.0, _signup_next.get(ip, 0.0) - now)
+                _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 2.5
+        if ip is None:
+            time.sleep(min(wait_all, 30.0)); continue
+        if wait:
+            time.sleep(wait)
+        return sess, ip
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
@@ -1350,7 +1363,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                         "seed_profile": None}
     reg_ok = False
     t_email = t_pass = ""
-    for attempt in range(5):
+    for attempt in range(12):
         task_diagnostics["registration_attempts"] += 1
         t_email = _rand_gmail()
         t_pass = _rand_password()
@@ -1369,7 +1382,8 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                 task_diagnostics["registration_error"] = _err
             if "TOO_MANY_ATTEMPTS" in r.text:
                 task_diagnostics["registration_error"] = "TOO_MANY_ATTEMPTS_TRY_LATER"
-                break
+                _mark_signup_limited(_ip)
+                continue
         except Exception as exc:
             task_diagnostics["registration_error"] = _clone_diag_clean(exc)
             pass
@@ -1949,10 +1963,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         h, m = divmod(m, 60)
         return "%dh %dm" % (h, m)
 
-    rate_limited = threading.Event()
     def _one(i):
-        if rate_limited.is_set():
-            return i, "", "", {"success":False,"stage":"STOPPED","error":"TOO_MANY_ATTEMPTS_TRY_LATER","diagnostics":{}}
         if cancel_cb and cancel_cb():
             return i, "", "", {"success":False,"stage":"STOPPED","error":"stopped by user","diagnostics":{}}
         try:
@@ -2111,8 +2122,6 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         for fut in as_completed(futs):
             try:
                 i, email, pw, status = fut.result()
-                if status and "TOO_MANY_ATTEMPTS" in str(status.get("error") or ""):
-                    rate_limited.set()
                 if email and pw:
                     accounts[i] = "%s:%s" % (email, pw)
                     if account_cb:
