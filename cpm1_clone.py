@@ -1335,6 +1335,12 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
             if "idToken" in r.text:
                 reg_ok = True
                 break
+            try:
+                _err = ((r.json().get("error") or {}).get("message") or "")[:120]
+            except Exception:
+                _err = r.text[:120]
+            if _err:
+                task_diagnostics["registration_error"] = _err
             if "TOO_MANY_ATTEMPTS" in r.text:
                 task_diagnostics["registration_error"] = "TOO_MANY_ATTEMPTS_TRY_LATER"
                 break
@@ -2179,7 +2185,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
     failure_reasons = {}
     for st in statuses:
         if st and not st.get("success"):
-            k = str(st.get("error") or st.get("stage") or "unknown")[:120]
+            k = str(st.get("error") or st.get("reason") or st.get("stage") or "unknown")[:160]
             failure_reasons[k] = failure_reasons.get(k, 0) + 1
     return {
         "failure_reasons": failure_reasons,
