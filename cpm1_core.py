@@ -1235,13 +1235,13 @@ class SyncCPMNuker:
         res={"ok": False, "message": "probe"}
         orig_mapping=list(FIELD_MAPPING)
         FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(41,"personEquipmentsMale"),(42,"personEquipmentsFemale")]
-        _noop=deepcopy(data); _noop["personEquipmentsMale"]=_orig_m; _noop["personEquipmentsFemale"]=_orig_f
+        _noop=deepcopy(data); _noop["personEquipmentsMale"]=deepcopy(_orig_m); _noop["personEquipmentsFemale"]=deepcopy(_orig_f); _noop["personEquipmentsMale"]["SelectedEquipments"]=[-1]*11; _noop["personEquipmentsFemale"]["SelectedEquipments"]=[-1]*11
         for _label,_fields,_rec in [("noopM",{"personEquipmentsMale","allData"},_noop),("noopF",{"personEquipmentsFemale","allData"},_noop),("noopMnoAll",{"personEquipmentsMale"},_noop),("fullM",{"personEquipmentsMale","allData"},data),("fullF",{"personEquipmentsFemale","allData"},data)]:
             r0=self._save(uid, _rec, force_fields=_fields)
             probe.append("%s:%s" % (_label, r0.get("message")))
         self.load(uid, force=True)
         rec=self.get_record(uid, td.get("email") if td else None) or {}
-        mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s serM %s serF %s origM %s origF %s" % (mc.get("total_items"), mc.get("hair"), serialize_field(41,_orig_m,key="personEquipmentsMale").hex(), serialize_field(42,_orig_f,key="personEquipmentsFemale").hex(), _orig_m, _orig_f))
+        mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s" % (mc.get("total_items"), mc.get("hair")))
         FIELD_MAPPING[:]=orig_mapping
         if not res.get("ok"): res={"ok": False, "message": " ".join(probe)}
         self.load(uid, force=True)
