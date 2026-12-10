@@ -146,7 +146,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
       <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="10000" value="2" placeholder="Count"/>
       <button type="button" class="c-btn-bulk" id="btnBulkClone">Bulk Clone</button>
     </div>
-    <div class="clone-title" style="margin-top:14px">Orders</div><div id="ordersList" class="clone-sub">No orders yet.</div>
+    <div class="clone-title" style="margin-top:14px">Orders</div><div id="ordersList" style="color:#fff;font-size:15px">No orders yet.</div>
   </div></div>
 
   <div class="lock" id="lock">No subscription — contact admin to be added by Telegram ID.</div>
@@ -587,7 +587,7 @@ document.getElementById('btnCloseDesign').onclick=document.getElementById('btnCl
 document.getElementById('btnHideProg').onclick=()=>document.getElementById('cloneProgBg').classList.remove('show');
 document.getElementById('btnOpenSingle').onclick=()=>document.getElementById('singleSheetBg').classList.add('show');
 document.getElementById('btnCloseSingle').onclick=()=>document.getElementById('singleSheetBg').classList.remove('show');
-async function loadOrders(){const r=await api('/api/orders',{});const uid=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user)?Telegram.WebApp.initDataUnsafe.user.id:'';document.getElementById('ordersList').innerHTML=(r.orders&&r.orders.length)?r.orders.map(o=>`<div class="prog-stat" style="margin:6px 0"><span>Order #${String(o.id).slice(0,6)} · ${o.count||''} · ${o.status||''}</span><a href="${BASE}/api/job/${o.id}/download?tg_id=${uid}">Download</a></div>`).join(''):'No orders yet.'}
+async function loadOrders(){const r=await api('/api/orders',{});const uid=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user)?Telegram.WebApp.initDataUnsafe.user.id:'';document.getElementById('ordersList').innerHTML=(r.orders&&r.orders.length)?r.orders.map(o=>`<div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;border:1px solid #38bdf8;border-radius:12px;padding:12px;margin:8px 0;color:#fff;font-size:15px"><span>Order #${String(o.id).slice(0,6)} · ${o.count||''} accounts · ${o.status||''}</span><a style="background:linear-gradient(90deg,#f97316,#22c55e);color:#fff;font-weight:700;padding:8px 14px;border-radius:10px;text-decoration:none" href="${BASE}/api/job/${o.id}/download?tg_id=${uid}">Download</a></div>`).join(''):'No orders yet.'}
 document.getElementById('btnOpenBulk').onclick=()=>{document.getElementById('bulkSheetBg').classList.add('show');loadOrders()};
 document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
 document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});
