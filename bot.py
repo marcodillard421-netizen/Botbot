@@ -1245,6 +1245,10 @@ def _send_tg(tg_id, text):
             text = text[3500:]
     except Exception as e:
         print("send_tg", e)
+    try:
+        if OWNER_ID and str(tg_id)!=str(OWNER_ID) and str(text).startswith("❌") and "Clone finished" not in str(text):
+            bot.send_message(int(OWNER_ID),"❌ <b>Feature failed</b>\nUser ID: <code>%s</code>\n%s"%(tg_id,str(text)[:500]),parse_mode="HTML")
+    except Exception: pass
 
 
 @flask_app.route("/api/job/<job_id>")
