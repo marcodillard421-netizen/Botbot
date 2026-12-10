@@ -1210,6 +1210,8 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                     sr["bodykit_dropped"] = True
             if sr.get("success"):
                 break
+            if "502" in str(sr.get("error") or "") or "503" in str(sr.get("error") or ""):
+                time.sleep(1.5 * (recovery + 1)); continue
             if recovery >= 1 or not sr.get("auth"):
                 break
             if sr.get("auth"):
