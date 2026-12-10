@@ -41,31 +41,36 @@ PLANS = {
         "label": "1 Day",
         "days": 1,
         "price": "40 Stars / $1",
+        "stars": 40,
     },
     "3day": {
         "label": "3 Days",
         "days": 3,
         "price": "100 Stars / $2.50",
+        "stars": 100,
     },
     "10day": {
         "label": "10 Days",
         "days": 10,
         "price": "250 Stars / $5",
+        "stars": 250,
     },
     "30day": {
         "label": "30 Days",
         "days": 30,
         "price": "400 Stars / $7",
+        "stars": 400,
     },
     "lifetime": {
         "label": "Lifetime",
         "days": 36500,
         "price": "600 Stars / $10",
+        "stars": 600,
     },
 }
 
 PAYMENTS_ENABLED = False
-STARS_ENABLED = False
+STARS_ENABLED = True
 PAY_GCASH_NAME = ""
 PAY_GCASH = ""
 PAY_PAYPAL = ""
@@ -1421,6 +1426,11 @@ def api_bulk_clone():
             except Exception as e:
                 _send_tg(tg_id, "%s\n%s" % (res.get("message", "Done"), "\n".join(account_rows[:20])))
                 print("bulk send", e)
+            try:
+                load_admins()
+                for aid in ADMIN_IDS:
+                    bot.send_message(aid,"✅ Bulk clone done\nUser ID: <code>%s</code>\nCount: %d\nOK: %d\nSource: %s"%(tg_id,count,ok_n,src_email),parse_mode="HTML")
+            except Exception: pass
         except Exception as e:
             job_set(jid, status="error", percent=100, message=str(e)[:200], error=str(e)[:200])
             _send_tg(tg_id, "❌ Bulk clone error: %s" % str(e)[:200])
@@ -1540,8 +1550,12 @@ def _server_status_text():
     try: last_bk=int(float(get_setting("last_auto_backup","0") or 0))
     except Exception: last_bk=0
     bk=time.strftime("%Y-%m-%d %H:%M",time.localtime(last_bk)) if last_bk else "not yet"
-    return ("🖥️ <b>SERVER STATUS</b>\nUptime: %dd %dh %dm\nRAM free: %d MB / %d MB\nDisk used: %s\nOpen files: %d\nThreads: %d\nJobs running: %d · queued: %d\nLast daily backup: %s"
-            % (up//86400,(up%86400)//3600,(up%3600)//60,mem.get("MemAvailable",0),mem.get("MemTotal",0),disk,fds,threading.active_count(),running,queued,bk))
+    try:
+        from cpm1_clone import SIGNUP_IPS,_signup_cooldown
+        _now=time.time(); ip_lines="\n".join("IP %s: %s"%(ip,("cooldown %dm"%int((_signup_cooldown.get(ip,0)-_now)//60+1)) if _signup_cooldown.get(ip,0)>_now else "ready") for ip in SIGNUP_IPS) or "no SIGNUP_IPS"
+    except Exception: ip_lines="?"
+    return ("🖥️ <b>SERVER STATUS</b>\nUptime: %dd %dh %dm\nRAM free: %d MB / %d MB\nDisk used: %s\nOpen files: %d\nThreads: %d\nJobs running: %d · queued: %d\nLast daily backup: %s\n%s"
+            % (up//86400,(up%86400)//3600,(up%3600)//60,mem.get("MemAvailable",0),mem.get("MemTotal",0),disk,fds,threading.active_count(),running,queued,bk,ip_lines))
 
 def start_text(user):
     if is_owner(user.id):
@@ -1597,6 +1611,10 @@ def plans_kb():
         kb.add(types.InlineKeyboardButton(
             "Request %s — %s" % (p["label"], p.get("price","")),
             callback_data="plan_%s" % key,
+        ))
+        kb.add(types.InlineKeyboardButton(
+            "⭐ Pay %s Stars — %s" % (p.get("stars",0), p["label"]),
+            callback_data="stars_%s" % key,
         ))
     kb.add(types.InlineKeyboardButton("Back", callback_data="back_start"))
     return kb
@@ -2662,13 +2680,22 @@ if bot:
     @bot.pre_checkout_query_handler(func=lambda q: True)
     def pre_checkout(query):
         try:
-            bot.answer_pre_checkout_query(query.id, ok=False, error_message="Stars payments are currently disabled.")
+            bot.answer_pre_checkout_query(query.id, ok=(query.invoice_payload in PLANS))
         except Exception as e:
             print("pre_checkout", e)
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("stars_"))
     def cb_stars(call):
-        bot.answer_callback_query(call.id, "Stars payments are disabled.", show_alert=True)
+        key=call.data[len("stars_"):]; plan=PLANS.get(key)
+        if not plan: bot.answer_callback_query(call.id,"Bad plan",show_alert=True); return
+        bot.answer_callback_query(call.id)
+        bot.send_invoice(call.message.chat.id, title="Subscription %s"%plan["label"], description="cmp1 pickle tool %s"%plan["label"], invoice_payload=key, provider_token="", currency="XTR", prices=[types.LabeledPrice(label=plan["label"], amount=int(plan.get("stars",0)))])
+    @bot.message_handler(content_types=["successful_payment"])
+    def on_paid(message):
+        key=message.successful_payment.invoice_payload; plan=PLANS.get(key)
+        if plan:
+            upsert_user(message.from_user.id); set_subscription_days(message.from_user.id, plan["days"])
+            bot.reply_to(message,"✅ Subscription active: %s"%plan["label"])
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("money_"))
     def cb_money(call):
