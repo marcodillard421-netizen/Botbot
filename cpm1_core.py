@@ -1247,7 +1247,7 @@ class SyncCPMNuker:
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
         after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
-        _ad=data.get("allData"); diag="DIAG clothes lens floats %s ints %s fcar %s wheels %s vinyls %s emojis %s levels %s headers %s before %s save %s" % (len(data.get("floats") or []), len(data.get("integers") or []), len(data.get("fcar") or []), len(data.get("favouriteWheels") or []), len(data.get("favouriteVinyls") or []), len(data.get("favouriteEmojis") or []), len(data.get("LevelsDoneTime") or []), LAST_EQUIPMENT_HEADERS[:4], before["male"], res.get("message"))
+        diag="DIAG clothes save %s" % res.get("message")
         ok = bool(res.get("ok"))
         return {"ok": ok, "message": ("✅ OK | " if ok else "❌ Failed | ") + diag, "diagnostics": {"before": before, "after": after}}
 
