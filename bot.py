@@ -1587,7 +1587,7 @@ def webapp_kb(tg_id: int | None = None):
             types.InlineKeyboardButton("💎 Request Subscription", callback_data="sub_plans"),
             types.InlineKeyboardButton("🎟️ Redeem Promo", callback_data="redeem_promo"),
         )
-    kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="sub_plans"))
+    kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="plans_prices"))
     return kb
 
 
@@ -1699,8 +1699,12 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data=="sub_plans")
     def cb_sub_plans(call):
         bot.answer_callback_query(call.id)
-        bot.send_message(call.message.chat.id,"<b>Plans & Prices</b>\n" + "\n".join("· %s — %s" % (p["label"], p.get("price","")) for p in PLANS.values()) + "\n\nPick a plan to request:",reply_markup=plans_kb(),parse_mode="HTML")
+        bot.send_message(call.message.chat.id,"<b>Request subscription</b>\nPick a plan:",reply_markup=plans_kb(),parse_mode="HTML")
 
+    @bot.callback_query_handler(func=lambda c: c.data=="plans_prices")
+    def cb_plans_prices(call):
+        bot.answer_callback_query(call.id)
+        bot.send_message(call.message.chat.id,"<b>Plans & Prices</b>\n" + "\n".join("· %s — %s" % (p["label"], p.get("price","")) for p in PLANS.values()),parse_mode="HTML")
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("subreq_"))
     def cb_subreq(call):
         if not is_admin(call.from_user.id):
