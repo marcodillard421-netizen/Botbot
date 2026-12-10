@@ -1581,7 +1581,7 @@ def start_text(user):
         else:
             sub = "❌ Not added yet (send your ID to admin)"
     return (
-        "<b>cmp1 pickle tool</b>\n"
+        "🚀 <b>CPM1 Big Boy Pickle Bot</b> 🥒\n"
         "━━━━━━━━━━━━━━━━\n"
         "👤 %s\n"
         "🆔 <code>%s</code>\n"
@@ -1589,8 +1589,10 @@ def start_text(user):
         "━━━━━━━━━━━━━━━━\n"
         "📦 %s\n"
         "━━━━━━━━━━━━━━━━\n"
-        "Features run in the <b>Mini App</b>.\n"
-        "Send message to owner @Tallshort420"
+        "✨ <b>Your CPM command center is ready.</b>\n"
+        "🚀 Open the Mini App to access your tools.\n"
+        "💎 Choose a subscription to unlock premium access.\n"
+        "📸 Payment receipts are sent directly to @Tallshort420."
     ) % (user.first_name or "User", user.id, user.username or "—", sub)
 
 
@@ -1614,6 +1616,7 @@ def webapp_kb(tg_id: int | None = None):
             types.InlineKeyboardButton("🎟️ Redeem Promo", callback_data="redeem_promo"),
         )
     kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="plans_prices"))
+    kb.row(types.InlineKeyboardButton("ℹ️ Information of Bot", callback_data="bot_info"))
     return kb
 
 
@@ -1727,6 +1730,15 @@ if bot:
         bot.answer_callback_query(call.id)
         bot.send_message(call.message.chat.id,"<b>Request subscription</b>\nPick a plan:",reply_markup=plans_kb(),parse_mode="HTML")
 
+    @bot.callback_query_handler(func=lambda c: c.data=="bot_info")
+    def cb_bot_info(call):
+        bot.answer_callback_query(call.id)
+        kb=types.InlineKeyboardMarkup(); kb.add(types.InlineKeyboardButton("⬅️ Main Menu", callback_data="main_menu"))
+        bot.send_message(call.message.chat.id,"👑 <b>CPM1 Big Boy Pickle Bot · FEATURES</b>\n━━━━━━━━━━━━━━━━\n\n👤 <b>Account:</b> Change Name, Change ID, Change Email, Change Password, Rainbow Name/ID, Refresh Account.\n\n💰 <b>Economy:</b> Money, Coins, Custom Money and Custom Coins.\n\n🛠️ <b>Unlocks:</b> Paid Engine, Paid Horns, No Damage, Infinite Fuel, Smoke, Animations, Wheels, Houses and Levels.\n\n🚗 <b>Vehicles:</b> Unlock all/single vehicles, vinyls, bodykits and supported vehicle customization tools.\n\n✨ <b>Exclusive:</b> Bulk Clone and Generate Account with Design.\n\n🔒 Features depend on subscription and account permissions.\n📩 Support: @Tallshort420",reply_markup=kb,parse_mode="HTML")
+    @bot.callback_query_handler(func=lambda c: c.data=="main_menu")
+    def cb_main_menu(call):
+        bot.answer_callback_query(call.id)
+        bot.send_message(call.message.chat.id,start_text(call.from_user),reply_markup=webapp_kb(call.from_user.id),parse_mode="HTML")
     @bot.callback_query_handler(func=lambda c: c.data=="plans_prices")
     def cb_plans_prices(call):
         bot.answer_callback_query(call.id)
