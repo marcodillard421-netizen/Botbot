@@ -138,10 +138,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <div class="clone-title">Bulk Clone Accounts</div>
     <div class="clone-sub">Create new accounts automatically and clone your profile + cars into all of them.</div>
     <div class="c-label">Source account</div>
-    <div class="c-grid">
-      <input class="c-in" id="srcEmail" type="email" placeholder="Source email"/>
-      <input class="c-in" id="srcPass" type="password" placeholder="Source password"/>
-    </div>
+    <input class="c-in" id="srcEmail" type="text" placeholder="Source email:password" style="width:100%"/>
     <div class="bulk-row">
       <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="10000" value="2" placeholder="Count"/>
       <button type="button" class="c-btn-bulk" id="btnBulkClone">Bulk Clone</button>
@@ -516,7 +513,7 @@ async function runAction(a){
   if(!CPM_OK){ location.href = '/login'; return; }
   if (a === 'bump_one') return openBumperModal(false);
   if (a === 'bump_all') return openBumperModal(true);
-  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy'].includes(a)) return openMultiCloneModal(a);
+  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy', 'map_copy'].includes(a)) return openMultiCloneModal(a);
   const cfg = INPUT_PROMPTS[a];
   if (cfg) {
     return promptModal(cfg.title, cfg.hint, cfg.placeholder, async (rawVal) => {
@@ -608,10 +605,9 @@ document.getElementById('btnCloneOne').onclick = async () => {
 
 document.getElementById('btnBulkClone').onclick = async () => {
   if(!SUB.active){ toast('Subscription required'); return; }
-  const src_email = document.getElementById('srcEmail').value.trim();
-  const src_pass = document.getElementById('srcPass').value;
+  const _src = document.getElementById('srcEmail').value.trim(); const _i=_src.indexOf(':'); const src_email=_i>0?_src.slice(0,_i):''; const src_pass=_i>0?_src.slice(_i+1):'';
   const count = parseInt(document.getElementById('bulkCount').value || '1', 10) || 1;
-  if(!src_email || !src_pass){ toast('Enter source email + password'); return; }
+  if(!src_email || !src_pass){ toast('Enter source email:password'); return; }
   toast('Starting bulk clone…');
   const r = await api('/api/bulk_clone', { src_email, src_pass, count });
   toast(r.ok?'✅ OK':'❌ Failed');
