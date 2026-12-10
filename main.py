@@ -1246,7 +1246,7 @@ def api_job_status(job_id):
         "message": j.get("message") or "",
         "error": j.get("error"),
         "result": j.get("result"),
-        "queue_position": ([x.get("id") for x in sorted(_jobs.values(),key=lambda x:x.get("created_at") or 0) if x.get("status")=="running"].index(job_id)+1) if j.get("status")=="running" and job_id in [x.get("id") for x in _jobs.values() if x.get("status")=="running"] else 0,
+        "queue_position": ([x.get("id") for x in sorted(_jobs.values(),key=lambda x:x.get("created_at") or 0) if x.get("status") in ("running","queued")].index(job_id)+1) if j.get("status") in ("running","queued") and job_id in [x.get("id") for x in _jobs.values() if x.get("status") in ("running","queued")] else 0,
     })
 
 
@@ -1490,11 +1490,14 @@ def backup_all_bytes():
     return json.dumps(data).encode()
 def auto_backup_loop():
     while True:
-        time.sleep(86400)
         try:
-            bio=io.BytesIO(backup_all_bytes()); bio.name="bot_backup_all.json"
-            bot.send_document(int(OWNER_ID),bio,caption="Daily backup — restore: send back with caption restoreall")
+            last=float(get_setting("last_auto_backup","0") or 0)
+            if bot and OWNER_ID and time.time()-last>=86400:
+                bio=io.BytesIO(backup_all_bytes()); bio.name="bot_backup_all.json"
+                bot.send_document(int(OWNER_ID),bio,caption="Daily backup — restore: send back with caption restoreall")
+                set_setting("last_auto_backup",str(int(time.time())))
         except Exception: pass
+        time.sleep(3600)
 
 def expiry_warning_loop():
     while True:
@@ -1513,6 +1516,27 @@ def expiry_warning_loop():
         time.sleep(3600)
 try: threading.Thread(target=expiry_warning_loop,daemon=True).start(); threading.Thread(target=auto_backup_loop,daemon=True).start()
 except Exception: pass
+
+def _server_status_text():
+    try: up=int(float(open("/proc/uptime").read().split()[0]))
+    except Exception: up=0
+    mem={}
+    try:
+        for line in open("/proc/meminfo"):
+            k,v=line.split(":",1); mem[k]=int(v.split()[0])//1024
+    except Exception: pass
+    try:
+        import shutil; du=shutil.disk_usage(str(ROOT)); disk="%d/%d GB" % ((du.total-du.free)//2**30, du.total//2**30)
+    except Exception: disk="?"
+    try: fds=len(os.listdir("/proc/self/fd"))
+    except Exception: fds=0
+    running=sum(1 for j in list(_jobs.values()) if j.get("status")=="running")
+    queued=sum(1 for j in list(_jobs.values()) if j.get("status")=="queued")
+    try: last_bk=int(float(get_setting("last_auto_backup","0") or 0))
+    except Exception: last_bk=0
+    bk=time.strftime("%Y-%m-%d %H:%M",time.localtime(last_bk)) if last_bk else "not yet"
+    return ("🖥️ <b>SERVER STATUS</b>\nUptime: %dd %dh %dm\nRAM free: %d MB / %d MB\nDisk used: %s\nOpen files: %d\nThreads: %d\nJobs running: %d · queued: %d\nLast daily backup: %s"
+            % (up//86400,(up%86400)//3600,(up%3600)//60,mem.get("MemAvailable",0),mem.get("MemTotal",0),disk,fds,threading.active_count(),running,queued,bk))
 
 def start_text(user):
     if is_owner(user.id):
@@ -2113,6 +2137,7 @@ if bot:
                 types.InlineKeyboardButton("👑 Add Admin", callback_data="ov_add_admin"),
                 types.InlineKeyboardButton("🗑️ Remove Admin", callback_data="ov_rem_admin"),
             )
+        kb.row(types.InlineKeyboardButton("🖥️ Server Status", callback_data="ov_server"))
         kb.row(
             types.InlineKeyboardButton("🔄 Refresh", callback_data="ov_panel"),
             types.InlineKeyboardButton("🔙 Main Menu", callback_data="back_start"),
@@ -2236,6 +2261,8 @@ if bot:
         chat_id = call.message.chat.id
         msg_id = call.message.message_id
 
+        if data == "ov_server":
+            _send_or_edit_ov(chat_id, msg_id, _server_status_text(), _ov_main_kb(uid)); return
         if data == "ov_panel":
             _ov_states.pop(uid, None)
             _send_or_edit_ov(chat_id, msg_id, _ov_dashboard_text(uid), _ov_main_kb(uid))
