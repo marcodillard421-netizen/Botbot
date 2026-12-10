@@ -1237,8 +1237,14 @@ class SyncCPMNuker:
         for pair in [(51,52)]:
             FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(pair[0],"personEquipmentsMale"),(pair[1],"personEquipmentsFemale")]
             r1=None
-            for _hdr in (13,14,15,12,1):
-                r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"}, equipment_header=_hdr)
+            for _hdr in (13,):
+                r1=None
+                for _ver in (8,9,10,11):
+                    r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"}, equipment_header=_hdr, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver)
+                    self.load(uid, force=True)
+                    _rec2=self.get_record(uid, td.get("email") if td else None) or {}
+                    _mc2=_equipment_counts(_rec2.get("personEquipmentsMale"))
+                    probe.append("v%s:%s m%s/%s" % (_ver, r1.get("message"), _mc2.get("total_items"), _mc2.get("hair")))
                 self.load(uid, force=True)
                 _rec=self.get_record(uid, td.get("email") if td else None) or {}
                 _mc=_equipment_counts(_rec.get("personEquipmentsMale"))
