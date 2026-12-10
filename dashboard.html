@@ -594,7 +594,7 @@ function renderDesign(){
  const q=document.getElementById('designSearch').value.toLowerCase();
  const list=DESIGN.filter(x=>(DESIGN_CAT==='All'||(x.category||'Other')===DESIGN_CAT)&&((x.name+' '+x.description+' '+x.category).toLowerCase().includes(q)));
  document.getElementById('designList').innerHTML=list.length?list.map((x,i)=>`<button class="row rb-border" data-design="${x.id}"><span class="ico">${String(i+1).padStart(2,'0')}</span><span><b>${x.name}</b><br><small>${x.description||''}</small><br><small>${(x.category||'OTHER').toUpperCase()}</small></span></button>`).join(''):'<div class="clone-sub">No design sources yet.</div>';
- document.querySelectorAll('[data-design]').forEach(b=>b.onclick=async()=>{if(!SUB.active){toast('Subscription required');return} toast('Generating…'); const r=await api('/api/generate_design',{source_id:Number(b.dataset.design)}); toast(r.ok?'✅ OK':'❌ Failed'); if(r.ok&&r.job_id){document.getElementById('designSheetBg').classList.remove('show');document.getElementById('bulkSheetBg').classList.add('show');pollJob(r.job_id,1)}});
+ document.querySelectorAll('[data-design]').forEach(b=>b.onclick=async()=>{if(!SUB.active){toast('Subscription required');return} toast('Generating…'); const r=await api('/api/generate_design',{source_id:Number(b.dataset.design)}); toast(r.ok?'✅ OK':('⏳ '+(r.message||'Failed'))); if(r.ok&&r.job_id){document.getElementById('designSheetBg').classList.remove('show');document.getElementById('bulkSheetBg').classList.add('show');pollJob(r.job_id,1)}});
 }
 document.getElementById('designSearch').oninput=renderDesign;
 let CARS=[];

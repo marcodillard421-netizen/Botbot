@@ -2067,6 +2067,7 @@ if bot:
         if not is_owner(uid):
             kb.row(types.InlineKeyboardButton("➕ Add Person",callback_data="ov_grant_pick"),types.InlineKeyboardButton("➖ Remove Person",callback_data="ov_revoke_ask"))
             kb.row(types.InlineKeyboardButton("🚫 Ban User",callback_data="ov_ban_ask"),types.InlineKeyboardButton("✅ Unban User",callback_data="ov_unban_ask"))
+            kb.row(types.InlineKeyboardButton("⏱ Reset Generator Cooldown",callback_data="ov_cd_ask"))
             kb.row(types.InlineKeyboardButton("🔙 Main Menu",callback_data="back_start"))
             return kb
         kb.row(types.InlineKeyboardButton("📩 Sub Requests", callback_data="ov_subreqs"),types.InlineKeyboardButton("🎟️ Promo Codes", callback_data="ov_promo"))
@@ -2209,7 +2210,7 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("ov_"))
     def cb_overseer(call):
         uid = call.from_user.id
-        if not is_admin(uid) or (not is_owner(uid) and not (call.data in ("ov_panel","ov_grant_pick","ov_revoke_ask") or str(call.data).startswith("ov_grant_plan_"))):
+        if not is_admin(uid) or (not is_owner(uid) and not (call.data in ("ov_panel","ov_grant_pick","ov_revoke_ask","ov_cd_ask") or str(call.data).startswith("ov_grant_plan_"))):
             bot.answer_callback_query(call.id, "Owner only", show_alert=True)
             return
         bot.answer_callback_query(call.id)
