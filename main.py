@@ -40,22 +40,27 @@ PLANS = {
     "1day": {
         "label": "1 Day",
         "days": 1,
+        "price": "40 Stars / $1",
     },
     "3day": {
         "label": "3 Days",
         "days": 3,
+        "price": "100 Stars / $2.50",
     },
     "10day": {
         "label": "10 Days",
         "days": 10,
+        "price": "250 Stars / $5",
     },
     "30day": {
         "label": "30 Days",
         "days": 30,
+        "price": "400 Stars / $7",
     },
     "lifetime": {
         "label": "Lifetime",
         "days": 36500,
+        "price": "600 Stars / $10",
     },
 }
 
@@ -1576,12 +1581,14 @@ def webapp_kb(tg_id: int | None = None):
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
             types.InlineKeyboardButton("👑 Overseer Panel" if is_owner(tg_id) else "🛡️ Admin Panel", callback_data="ov_panel"),
         )
+        kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="sub_plans"))
     else:
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
             types.InlineKeyboardButton("💎 Request Subscription", callback_data="sub_plans"),
             types.InlineKeyboardButton("🎟️ Redeem Promo", callback_data="redeem_promo"),
         )
+    kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="sub_plans"))
     return kb
 
 
@@ -1589,7 +1596,7 @@ def plans_kb():
     kb = types.InlineKeyboardMarkup()
     for key, p in PLANS.items():
         kb.add(types.InlineKeyboardButton(
-            "Request %s" % p["label"],
+            "Request %s — %s" % (p["label"], p.get("price","")),
             callback_data="plan_%s" % key,
         ))
     kb.add(types.InlineKeyboardButton("Back", callback_data="back_start"))
@@ -1693,7 +1700,7 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data=="sub_plans")
     def cb_sub_plans(call):
         bot.answer_callback_query(call.id)
-        bot.send_message(call.message.chat.id,"<b>Request subscription</b>\nPick a plan:",reply_markup=plans_kb(),parse_mode="HTML")
+        bot.send_message(call.message.chat.id,"<b>Plans & Prices</b>\n" + "\n".join("· %s — %s" % (p["label"], p.get("price","")) for p in PLANS.values()) + "\n\nPick a plan to request:",reply_markup=plans_kb(),parse_mode="HTML")
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("subreq_"))
     def cb_subreq(call):
