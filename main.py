@@ -1722,7 +1722,8 @@ if bot:
     @bot.callback_query_handler(func=lambda c: c.data=="plans_prices")
     def cb_plans_prices(call):
         bot.answer_callback_query(call.id)
-        bot.send_message(call.message.chat.id,"<b>Plans & Prices</b>\n" + "\n".join("· %s — %s" % (p["label"], p.get("price","")) for p in PLANS.values()),parse_mode="HTML")
+        kb=types.InlineKeyboardMarkup(); kb.add(types.InlineKeyboardButton("💬 Message Owner", url="https://t.me/Tallshort420"))
+        bot.send_message(call.message.chat.id,"<b>Plans & Prices</b>\n" + "\n".join("· %s — %s" % (p["label"], p.get("price","")) for p in PLANS.values()) + "\n\n<b>Payment</b>\nVenmo: @Marco-Dillard-1\nPayPal.me: @MDillard241\n\nAfter paying, message owner with your Telegram ID.",reply_markup=kb,parse_mode="HTML")
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("subreq_"))
     def cb_subreq(call):
         if not is_admin(call.from_user.id):
