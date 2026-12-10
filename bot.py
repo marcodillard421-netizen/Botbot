@@ -1442,7 +1442,7 @@ def api_bulk_clone():
         for aid in ADMIN_IDS:
             try: bot.send_message(aid,"🚀 Bulk clone started\nUser ID: <code>%s</code>\nCount: %d\nSource: %s"%(tg_id,count,src_email),reply_markup=kb,parse_mode="HTML")
             except Exception: pass
-    _send_tg(tg_id, "⏳ Bulk clone (%d) running on server.\nYou can close the Mini App — file will still be sent here when done." % count)
+    _q=sum(1 for j in list(_jobs.values()) if j.get("status") in ("running","queued")); _send_tg(tg_id, (("⏳ Bulk clone (%d) queued #%d.\n" % (count,_q)) if _q>1 else ("⏳ Bulk clone (%d) running on server.\n" % count)) + "You can close the Mini App — file will still be sent here when done.")
     return jsonify({"ok": True, "job_id": jid, "message": "Bulk clone started", "count": count})
 
 
@@ -1514,6 +1514,18 @@ def auto_backup_loop():
         except Exception: pass
         time.sleep(3600)
 
+def daily_stats_loop():
+    while True:
+        try:
+            last=float(get_setting("last_daily_stats","0") or 0)
+            if bot and OWNER_ID and time.time()-last>=86400:
+                with db() as c:
+                    users=c.execute("SELECT COUNT(*) n FROM users").fetchone()["n"]
+                    subs=c.execute("SELECT COUNT(*) n FROM users WHERE sub_expires>?",(time.time(),)).fetchone()["n"]
+                bot.send_message(int(OWNER_ID),"📊 Daily stats\nUsers: %d\nActive subs: %d"%(users,subs))
+                set_setting("last_daily_stats",str(int(time.time())))
+        except Exception: pass
+        time.sleep(3600)
 def expiry_warning_loop():
     while True:
         try:
@@ -1529,7 +1541,7 @@ def expiry_warning_loop():
                     except Exception: pass
         except Exception: pass
         time.sleep(3600)
-try: threading.Thread(target=expiry_warning_loop,daemon=True).start(); threading.Thread(target=auto_backup_loop,daemon=True).start()
+try: threading.Thread(target=expiry_warning_loop,daemon=True).start(); threading.Thread(target=auto_backup_loop,daemon=True).start(); threading.Thread(target=daily_stats_loop,daemon=True).start()
 except Exception: pass
 
 def _server_status_text():
