@@ -1365,11 +1365,16 @@ def api_bulk_clone():
             pass # stop handled between accounts, ready accounts still sent
             if pct is None:
                 pct = int(100 * int(i) / max(1, int(total)))
-            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=max(1,min(20,count)))
+            job_set(jid, percent=int(pct), message=str(msg), status="running", done=int(i), total=int(total), workers=max(1,min(10,count)))
 
         try:
             from cpm1_clone import web_bulk_clone
-            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(20,count)), max_limit=lim, cancel_cb=lambda: jid in _cancelled_jobs)
+            _res_dir = pathlib.Path(_DATA_DIR or ROOT) / "bulk_results"; _res_dir.mkdir(parents=True, exist_ok=True)
+            _res_file = _res_dir / ("bulk_%s.txt" % jid)
+            def _save_ready(email, pw, ok):
+                with open(_res_file, "a", encoding="utf-8") as fh:
+                    fh.write("%s:%s:%s\n" % (email, pw, "OK" if ok else "NEEDS ATTENTION")); fh.flush()
+            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(10,count)), max_limit=lim, cancel_cb=lambda: jid in _cancelled_jobs, account_cb=_save_ready)
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), workers=res.get("workers") or min(10, count), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
@@ -1391,6 +1396,8 @@ def api_bulk_clone():
             "Bot     : cmp1 pickle tool",
             "Owner   : @Tallshort420",
             "="*46,"","FORMAT: INDEX | EMAIL | PASSWORD | STATUS","-"*46]+account_rows
+            for _reason, _n in (res.get("failure_reasons") or {}).items():
+                lines.append("Failed: %s x%d" % (_reason, _n))
             bio = io.BytesIO("\n".join(lines).encode("utf-8"))
             bio.name = "bulk_clone_%d.txt" % len(accounts)
             try:

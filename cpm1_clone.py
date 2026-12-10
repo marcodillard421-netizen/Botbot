@@ -14,8 +14,8 @@ import math
 import time
 
 # Parallel cloning
-CLONE_WORKERS = 20          # bulk account workers
-CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
+CLONE_WORKERS = 10          # bulk account workers
+CAR_CLONE_WORKERS = 5       # maximum parallel car saves per account
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
@@ -1335,6 +1335,9 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
             if "idToken" in r.text:
                 reg_ok = True
                 break
+            if "TOO_MANY_ATTEMPTS" in r.text:
+                task_diagnostics["registration_error"] = "TOO_MANY_ATTEMPTS_TRY_LATER"
+                break
         except Exception as exc:
             task_diagnostics["registration_error"] = _clone_diag_clean(exc)
             pass
@@ -1353,7 +1356,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
     if not reg_ok:
         task_diagnostics["conclusion"] = "account registration failed after retries; profile/cars/rank were not attempted"
         if res_list is not None:
-            res_list.append({"success": False, "stage": "REGISTER", "error": "registration failed after retries",
+            res_list.append({"success": False, "stage": "REGISTER", "error": task_diagnostics.get("registration_error") or "registration failed after retries",
                              "diagnostics": task_diagnostics})
         if progress_cb: progress_cb(i, "done")
         return "", ""
@@ -1881,7 +1884,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     }
 
 
-def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None):
+def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None, account_cb=None):
     """Create N accounts with up to 20 parallel workers — full data including king rank except friends + player ID."""
     lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
@@ -1914,7 +1917,10 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         h, m = divmod(m, 60)
         return "%dh %dm" % (h, m)
 
+    rate_limited = threading.Event()
     def _one(i):
+        if rate_limited.is_set():
+            return i, "", "", {"success":False,"stage":"STOPPED","error":"TOO_MANY_ATTEMPTS_TRY_LATER","diagnostics":{}}
         if cancel_cb and cancel_cb():
             return i, "", "", {"success":False,"stage":"STOPPED","error":"stopped by user","diagnostics":{}}
         try:
@@ -1926,7 +1932,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=10)
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=5)
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
         profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
@@ -1960,7 +1966,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                     src_uid=src_uid,
                     verify=True,
                     preserve_bodykits=True,
-                    car_workers=10,
+                    car_workers=5,
                 )
                 cars_ok = int(re_cars.get("ok") or 0)
                 clone_result = re_cars
@@ -2073,8 +2079,13 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         for fut in as_completed(futs):
             try:
                 i, email, pw, status = fut.result()
+                if status and "TOO_MANY_ATTEMPTS" in str(status.get("error") or ""):
+                    rate_limited.set()
                 if email and pw:
                     accounts[i] = "%s:%s" % (email, pw)
+                    if account_cb:
+                        try: account_cb(email, pw, bool(status and status.get("success")))
+                        except Exception: pass
                 statuses[i] = status
             except Exception as exc:
                 statuses[futs[fut]] = {"success": False, "stage": "WORKER", "error": str(exc)[:120]}
@@ -2165,7 +2176,13 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         ])
     if failed_n > detailed:
         diagnostic_report.append("Detailed diagnostics shown for first %d incomplete accounts; %d more incomplete." % (detailed, failed_n - detailed))
+    failure_reasons = {}
+    for st in statuses:
+        if st and not st.get("success"):
+            k = str(st.get("error") or st.get("stage") or "unknown")[:120]
+            failure_reasons[k] = failure_reasons.get(k, 0) + 1
     return {
+        "failure_reasons": failure_reasons,
         "ok": len(accounts) > 0,
         "message": "Created %d/%d accounts · full clone %d/%d complete · %d need attention (%d workers · %s)" % (len(accounts), count, complete_n, count, failed_n, workers, total_time),
         "diagnostics": {"version": DIAGNOSTIC_VERSION, "source": source_diag},
