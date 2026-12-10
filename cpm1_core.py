@@ -1231,10 +1231,20 @@ class SyncCPMNuker:
         eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
         data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
-        res = self._save(uid, data, force_fields={"personEquipmentsMale", "allData"})
-        male_msg = res.get("message")
-        res2 = self._save(uid, data, force_fields={"personEquipmentsFemale", "allData"})
-        res = {"ok": bool(res.get("ok") or res2.get("ok")), "message": "male:%s female:%s" % (male_msg, res2.get("message"))}
+        probe=[]
+        res={"ok": False, "message": "probe"}
+        orig_mapping=list(FIELD_MAPPING)
+        for pair in [(17,19),(19,20),(21,22),(23,24),(25,26),(27,28),(29,30),(31,32),(33,34),(35,36),(37,38),(39,40),(41,42),(49,50),(51,52)]:
+            FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(pair[0],"personEquipmentsMale"),(pair[1],"personEquipmentsFemale")]
+            r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
+            self.load(uid, force=True)
+            rec=self.get_record(uid, td.get("email") if td else None) or {}
+            mc=_equipment_counts(rec.get("personEquipmentsMale")); fc=_equipment_counts(rec.get("personEquipmentsFemale"))
+            probe.append("%s:%s m%s/%s f%s" % (pair, r1.get("message"), mc.get("total_items"), mc.get("hair"), fc.get("total_items")))
+            if mc.get("hair",0)>5 and mc.get("total_items",0)>50:
+                res={"ok": True, "message": " ".join(probe)}; break
+        FIELD_MAPPING[:]=orig_mapping
+        if not res.get("ok"): res={"ok": False, "message": " ".join(probe)}
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
         after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
