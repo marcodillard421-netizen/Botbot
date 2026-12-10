@@ -1234,9 +1234,16 @@ class SyncCPMNuker:
         probe=[]
         res={"ok": False, "message": "probe"}
         orig_mapping=list(FIELD_MAPPING)
-        for pair in [(17,19),(19,20),(21,22),(23,24),(25,26),(27,28),(29,30),(31,32),(33,34),(35,36),(37,38),(39,40),(41,42),(49,50),(51,52)]:
+        for pair in [(51,52)]:
             FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(pair[0],"personEquipmentsMale"),(pair[1],"personEquipmentsFemale")]
-            r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
+            r1=None
+            for _hdr in (13,14,15,12,1):
+                r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"}, equipment_header=_hdr)
+                self.load(uid, force=True)
+                _rec=self.get_record(uid, td.get("email") if td else None) or {}
+                _mc=_equipment_counts(_rec.get("personEquipmentsMale"))
+                probe.append("hdr%s:%s m%s/%s" % (_hdr, r1.get("message"), _mc.get("total_items"), _mc.get("hair")))
+                if _mc.get("hair",0)>5: break
             self.load(uid, force=True)
             rec=self.get_record(uid, td.get("email") if td else None) or {}
             mc=_equipment_counts(rec.get("personEquipmentsMale")); fc=_equipment_counts(rec.get("personEquipmentsFemale"))
