@@ -2030,16 +2030,11 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         profile_ok = bool(profile_result.get("ok"))
         # "Some cars copied" is not a complete clone.
         cars_ok_enough = (cars_total == 0) or (cars_ok >= cars_total)
-        complete = bool(email and pw and profile_ok and rank_ok and cars_ok_enough)
-        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("RANK" if not rank_ok else ("CARS" if not cars_ok_enough else "PARTIAL")))
+        complete = bool(email and pw and profile_ok and cars_ok_enough)
+        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("CARS" if not cars_ok_enough else "PARTIAL"))
         problems = []
         if not profile_ok:
             problems.append("PROFILE: " + str(profile_result.get("message") or "profile copy failed")[:100])
-        if not rank_ok:
-            rank_note = str(profile_result.get("message") or "")
-            rank_match = re.search(r"king_rank:([^·]+)", rank_note)
-            detail = rank_msg or (rank_match.group(1).strip() if rank_match else "rank save was not confirmed")
-            problems.append("KING RANK: " + detail[:160])
         if not cars_ok_enough:
             car_detail = "CARS: %d/%d copied" % (cars_ok, cars_total)
             _failed = clone_result.get("failed") or []
