@@ -374,7 +374,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (25, "personEquipmentsMale"), (26, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -1222,324 +1222,24 @@ class SyncCPMNuker:
         return normalized
 
     def unlock_all_clothes(self, uid: int, probe_hair: bool = True) -> Dict[str, Any]:
-        """Unlock clothes using the working inline bot's equipment values.
-
-        Comparison with the working bot showed three differences that matter:
-        male Gender=0 / female Gender=1 (not the player's gender in both),
-        bounded valid ID ranges instead of the 508/354-item catalog, and
-        both wardrobes saved together with header 13 while allData is also
-        sent. Diagnostics had already proved header 13 and field 42 work,
-        while catalog hair IDs and the male gender value were rejected.
-        """
-        diagnostics = {
-            "version": DIAGNOSTIC_VERSION,
-            "feature": "clothes",
-            "profile_load_ok": False,
-            "equipment_headers_on_load": [],
-            "attempts": [],
-            "source": "working_inline_bot_ranges",
-        }
         if not self.load(uid, force=True):
-            diagnostics["conclusion"] = "profile load failed before any clothes save"
-            return {"ok": False, "message": "ACCOUNT LOAD FAILED. Login again. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        diagnostics["profile_load_ok"] = True
-        diagnostics["equipment_headers_on_load"] = list(LAST_EQUIPMENT_HEADERS[:4])
+            return {"ok": False, "message": "❌ Failed | DIAG clothes: load failed"}
         td = self.get_token_data(uid)
-        if not td:
-            diagnostics["conclusion"] = "no session token; clothes save was not attempted"
-            return {"ok": False, "message": "No session token. Login again. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        email = td.get("email")
-        data = deepcopy(self.get_record(uid, email))
-        if not data or data.get("Name") is None:
-            diagnostics["conclusion"] = "loaded profile record was empty/corrupt; clothes save was not attempted"
-            return {"ok": False, "message": "PROFILE DATA CORRUPTED. Re-login. | DIAG clothes: " + diagnostics["conclusion"],
-                    "diagnostics": diagnostics}
-        diagnostics["current_counts"] = {
-            "male": _equipment_counts(data.get("personEquipmentsMale")),
-            "female": _equipment_counts(data.get("personEquipmentsFemale")),
-        }
-        original_equipment = {
-            "male": deepcopy(data.get("personEquipmentsMale")),
-            "female": deepcopy(data.get("personEquipmentsFemale")),
-        }
-        diagnostics["current_gender"] = {
-            label: (equipment.get("Gender") if isinstance(equipment, dict) else None)
-            for label, equipment in original_equipment.items()
-        }
-        diagnostics["current_selected"] = {
-            label: (equipment.get("SelectedEquipments") if isinstance(equipment, dict) else None)
-            for label, equipment in original_equipment.items()
-        }
+        data = deepcopy(self.get_record(uid, td.get("email") if td else None))
+        before = {"male": _equipment_counts(data.get("personEquipmentsMale")), "female": _equipment_counts(data.get("personEquipmentsFemale"))}
         eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6,21)) + [100], "cap": list(range(3,64)), "face": [0,1,2,100], "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100], "hair": list(range(3,20)) + [100], "mask": list(range(3,9)) + [100], "pants": list(range(26)), "shoes": list(range(31)), "top": list(range(2,109)), "SelectedEquipments": [-1,10,19,41,100,4,20,9,22,21,74]}
         eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
-        for _eq, _orig in ((eq_male, original_equipment.get("male")), (eq_female, original_equipment.get("female"))):
-            if isinstance(_orig, dict):
-                for _k in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
-                    _eq[_k] = sorted(set(_eq.get(_k) or []) | set(_orig.get(_k) or []))
-                _eq["SelectedEquipments"] = list(_orig.get("SelectedEquipments") or _eq.get("SelectedEquipments") or [])
-                _eq["Gender"] = _orig.get("Gender", _eq.get("Gender", 0))
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, eq_male.get("Gender", 0))
-        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, eq_female.get("Gender", 1))
-        diagnostics["target_counts"] = {
-            "male": _equipment_counts(data["personEquipmentsMale"]),
-            "female": _equipment_counts(data["personEquipmentsFemale"]),
-        }
-        # Female source equipment copy is accepted separately with allData,
-        # while male and full working-range wardrobes are rejected. Start
-        # from each current wardrobe, find a Gender value the server accepts
-        # on a no-op save, then merge working-range IDs slot by slot so one
-        # invalid slot cannot block the rest.
-        save_probe = []
-        for _ver in ():
-            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver
-            _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url=_url)
-            _entry = {"version": _ver, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 120)}
-            if _res.get("ok") and self.load(uid, force=True):
-                _after = self.get_record(uid, email) or {}
-                _counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                _entry["after_counts"] = _counts
-                save_probe.append(_entry)
-                if _counts["male"]["total_items"] >= 300 and _counts["female"]["total_items"] >= 150:
-                    diagnostics["save_probe"] = save_probe
-                    return {"ok": True, "message": "All clothes unlocked | DIAG clothes: save_version=%s after_counts=%s" % (_ver, _counts), "diagnostics": diagnostics}
-            else:
-                save_probe.append(_entry)
-        diagnostics["save_probe"] = save_probe
-        # Full-profile save is the only path that persisted male 505; slot saves revert.
-        _full_counts = {}
-        for _label, _field in (("both", "personEquipmentsMale"),):
-            _rec = deepcopy(data)
-            if _label == "male":
-                _rec["personEquipmentsFemale"] = deepcopy(original_equipment.get("female"))
-            _res = self._save(uid, _rec, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-            diagnostics["attempts"].append({"kind": "full_profile_" + _label, "ok": bool(_res.get("ok")), "message": _diag_clean(_res.get("message"), 180)})
-            if self.load(uid, force=True):
-                _after = self.get_record(uid, email) or {}
-                _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                data = deepcopy(_after)
-        if _full_counts.get("male", {}).get("hair", 0) < 10 or _full_counts.get("female", {}).get("total_items", 0) < 100:
-            _slots = ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
-            for _label, _field, _target in (("male", "personEquipmentsMale", eq_male), ("female", "personEquipmentsFemale", eq_female)):
-                for _slot in _slots:
-                    _rec = deepcopy(data)
-                    _cur = deepcopy(_rec.get(_field) or {})
-                    _cur[_slot] = sorted(set(_cur.get(_slot) or []) | set(_target.get(_slot) or []))
-                    _rec[_field] = self._normalize_equipment(_cur, _cur.get("Gender", _target.get("Gender", 0)))
-                    _r = self._save(uid, _rec, force_fields={_field, "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    if self.load(uid, force=True):
-                        _after = self.get_record(uid, email) or {}
-                        _full_counts = {"male": _equipment_counts(_after.get("personEquipmentsMale")), "female": _equipment_counts(_after.get("personEquipmentsFemale"))}
-                        diagnostics["attempts"].append({"kind": "slot_%s_%s" % (_label, _slot), "ok": bool(_r.get("ok")), "count": _full_counts[_label].get(_slot)})
-                        data = deepcopy(_after)
-        diagnostics["after_counts"] = _full_counts
-        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-        if _full_counts:
-            return {"ok": _full_counts.get("female", {}).get("total_items", 0) >= 100, "message": "Clothes full-profile save | DIAG clothes: after_counts=%s headers=%s current_counts=%s integers_nonzero=%s floats_nonzero=%s flags=%s record=%s selected=%s raw=%s raw2=%s attempts=%s record_diag=%s" % (_full_counts, diagnostics["equipment_headers_on_reload"], diagnostics.get("current_counts"), {i: v for i, v in enumerate(data.get("integers") or []) if v}, {i: v for i, v in enumerate(data.get("floats") or []) if v}, data.get("flags"), {k: (len(v) if isinstance(v,(list,dict,str)) else type(v).__name__) for k,v in data.items()}, diagnostics.get("current_selected"), LAST_EQUIPMENT_RAW[:2], LAST_AFTER_FEMALE_RAW[:1], diagnostics.get("attempts"), LAST_RECORD_DIAG), "diagnostics": diagnostics}
-        wardrobe_results = {}
-        slots = ("hair", "face", "beard", "cap", "mask", "top",
-                 "gloves", "bag", "pants", "shoes", "glasses")
-        for label, field, gender in (("male", "personEquipmentsMale", 0),
-                                     ("female", "personEquipmentsFemale", 1)):
-            target = deepcopy(data[field])
-            original = original_equipment.get(label)
-            if isinstance(original, dict):
-                base = self._normalize_equipment(original, original.get("Gender", gender))
-                for _slot in slots:
-                    base[_slot] = sorted(set(base.get(_slot) or []) & set(target.get(_slot) or []))
-                base["SelectedEquipments"] = [-1] * 11
-            else:
-                base = {slot: [] for slot in slots}
-                base["SelectedEquipments"] = [-1] * 11
-                base["Gender"] = gender
-            gender_candidates = []
-            for candidate in (1, 0, base.get("Gender"), gender, 2):
-                try:
-                    candidate = int(candidate)
-                except Exception:
-                    continue
-                if candidate not in gender_candidates:
-                    gender_candidates.append(candidate)
-            accepted_gender = None
-            for candidate in gender_candidates:
-                trial = deepcopy(base)
-                trial["Gender"] = candidate
-                record = deepcopy(data)
-                record[field] = self._normalize_equipment(trial, candidate)
-                force_fields = {field}
-                if isinstance(data.get("allData"), str) and data.get("allData"):
-                    force_fields.add("allData")
-                save_diag = []
-                res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                diagnostics["attempts"].append({
-                    "kind": "%s_noop_gender%s" % (label, candidate),
-                    "wardrobe": label, "fields": sorted(force_fields),
-                    "equipment_header": 13, "ok": bool(res.get("ok")),
-                    "message": _diag_clean(res.get("message"), 180),
-                    "save": save_diag[-1] if save_diag else {},
-                })
-                if res.get("ok"):
-                    accepted_gender = candidate
-                    base = record[field]
-                    break
-            if accepted_gender is None:
-                _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11
-                for candidate in (0, gender):
-                    trial = deepcopy(_empty); trial["Gender"] = candidate
-                    record = deepcopy(data); record[field] = self._normalize_equipment(trial, candidate)
-                    res = self._save(uid, record, force_fields={field}, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    diagnostics["attempts"].append({"kind": "%s_noop_empty_gender%s" % (label, candidate), "ok": bool(res.get("ok"))})
-                    if res.get("ok"):
-                        accepted_gender = candidate; base = record[field]; break
-            if accepted_gender is None:
-                wardrobe_results[label] = None
-                continue
-            accepted_slots, rejected_slots = [], []
-            for slot in slots:
-                merged = sorted(set(target.get(slot) or [])) if slot=="hair" else sorted(set(base.get(slot) or []) | set(target.get(slot) or []))
-                if merged == sorted(set(base.get(slot) or [])):
-                    accepted_slots.append(slot)
-                    continue
-                trial = deepcopy(base)
-                trial[slot] = merged
-                if slot == "hair":
-                    trial["SelectedEquipments"] = list(target.get("SelectedEquipments") or [-1]*11)
-                record = deepcopy(data)
-                record[field] = self._normalize_equipment(trial, target.get("Gender", accepted_gender) if slot=="hair" else accepted_gender)
-                force_fields = {field}
-                if isinstance(data.get("allData"), str) and data.get("allData"):
-                    force_fields.add("allData")
-                save_diag = []
-                res = self._save(uid, record, force_fields=force_fields,
-                                 equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                diagnostics["attempts"].append({
-                    "kind": "%s_slot_%s" % (label, slot),
-                    "wardrobe": label, "fields": sorted(force_fields),
-                    "equipment_header": 13, "ok": bool(res.get("ok")),
-                    "message": _diag_clean(res.get("message"), 180),
-                    "save": save_diag[-1] if save_diag else {},
-                })
-                if res.get("ok"):
-                    base = record[field]
-                    accepted_slots.append(slot)
-                elif slot == "hair":
-                    # Bulk/new accounts accept hair from an empty base; retry that way.
-                    _empty = {s2: [] for s2 in slots}; _empty["SelectedEquipments"] = [-1]*11; _empty["Gender"] = accepted_gender
-                    _empty["hair"] = list(target.get("hair") or [])
-                    _rec2 = deepcopy(data); _rec2[field] = self._normalize_equipment(_empty, accepted_gender)
-                    _res2 = self._save(uid, _rec2, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                    diagnostics["attempts"].append({"kind": "%s_hair_empty_base" % label, "ok": bool(_res2.get("ok"))})
-                    if _res2.get("ok"):
-                        base = _rec2[field]; accepted_slots.append(slot); continue
-                    accepted_hair, rejected_hair = [], []
-                    for hair_id in (sorted((set(target.get(slot) or []) | set(range(31))) - set(base.get(slot) or [])) if probe_hair else []):
-                        trial = deepcopy(base)
-                        trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
-                        record = deepcopy(data)
-                        record[field] = self._normalize_equipment(trial, accepted_gender)
-                        save_diag = []
-                        res = self._save(uid, record, force_fields=force_fields,
-                                         equipment_header=13, diagnostics=save_diag, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                        diagnostics["attempts"].append({
-                            "kind": "%s_hair_id_%s" % (label, hair_id),
-                            "wardrobe": label, "fields": sorted(force_fields),
-                            "equipment_header": 13, "ok": bool(res.get("ok")),
-                            "message": _diag_clean(res.get("message"), 180),
-                            "save": save_diag[-1] if save_diag else {},
-                        })
-                        if res.get("ok"):
-                            base = record[field]
-                            accepted_hair.append(hair_id)
-                        else:
-                            rejected_hair.append(hair_id)
-                    if probe_hair and not accepted_hair:
-                        for hair_id in range(31):
-                            trial = deepcopy(base)
-                            trial[slot] = sorted(set(base.get(slot) or []) | {hair_id})
-                            selected = list(trial.get("SelectedEquipments") or [])
-                            while len(selected) < 11: selected.append(0)
-                            selected[0] = hair_id
-                            trial["SelectedEquipments"] = selected
-                            record = deepcopy(data)
-                            record[field] = self._normalize_equipment(trial, accepted_gender)
-                            res = self._save(uid, record, force_fields=force_fields, equipment_header=13, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                            if res.get("ok"):
-                                base = record[field]; accepted_hair.append(hair_id); break
-                    diagnostics.setdefault("hair_results", {})[label] = {
-                        "accepted_ids": accepted_hair,
-                        "rejected_ids": rejected_hair,
-                        "final_ids": list(base.get("hair") or []),
-                    }
-                    if rejected_hair:
-                        rejected_slots.append(slot)
-                    else:
-                        accepted_slots.append(slot)
-                else:
-                    rejected_slots.append(slot)
-            data[field] = base
-            wardrobe_results[label] = {
-                "gender": accepted_gender,
-                "accepted_slots": accepted_slots,
-                "rejected_slots": rejected_slots,
-                "total_items": _equipment_counts(base)["total_items"],
-            }
-        diagnostics["wardrobe_results"] = wardrobe_results
-        reload_ok = bool(self.load(uid, force=True))
-        diagnostics["reload_ok"] = reload_ok
-        diagnostics["equipment_headers_on_reload"] = list(LAST_EQUIPMENT_HEADERS[:4])
-        if reload_ok:
-            after = self.get_record(uid, email) or {}
-            diagnostics["after_counts"] = {
-                "male": _equipment_counts(after.get("personEquipmentsMale")),
-                "female": _equipment_counts(after.get("personEquipmentsFemale")),
-            }
-        if all(isinstance(v, dict) and not v.get("rejected_slots")
-               for v in wardrobe_results.values()):
-            diagnostics["conclusion"] = "working ranges accepted slot by slot: %s" % wardrobe_results
-            return {"ok": True,
-                    "message": "All clothes unlocked | DIAG clothes: male=%s female=%s; %s" % (
-                        diagnostics["target_counts"]["male"]["total_items"],
-                        diagnostics["target_counts"]["female"]["total_items"],
-                        diagnostics["conclusion"]),
-                    "diagnostics": diagnostics}
-        field_probe = []
-        _orig_mapping = list(FIELD_MAPPING)
-        try:
-            for _pair in ():
-                FIELD_MAPPING[:] = [(fid, key) for fid, key in _orig_mapping if key not in ("personEquipmentsMale", "personEquipmentsFemale")] + [(_pair[0], "personEquipmentsMale"), (_pair[1], "personEquipmentsFemale")]
-                _res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale", "allData"}, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially8")
-                _entry = {"pair": _pair, "ok": bool(_res.get("ok"))}
-                if _res.get("ok") and self.load(uid, force=True):
-                    _rec = self.get_record(uid, email) or {}
-                    _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
-                field_probe.append(_entry)
-                if _entry.get("counts", {}).get("male", 0) >= 300 and _entry.get("counts", {}).get("female", 0) >= 100:
-                    break
-        finally:
-            FIELD_MAPPING[:] = _orig_mapping
-        diagnostics["field_probe"] = field_probe
-        _ad = data.get("allData")
-        try:
-            _ad_obj = json.loads(_ad) if isinstance(_ad, str) and _ad else _ad
-        except Exception:
-            _ad_obj = None
-        diagnostics["alldata_diag"] = {"type": type(_ad).__name__, "len": len(_ad) if isinstance(_ad, (str, dict, list)) else None, "keys": sorted(_ad_obj.keys())[:30] if isinstance(_ad_obj, dict) else None, "list_counts": {k: len(data.get(k) or []) for k in ("animations", "emojiPacks", "wheels", "boughtPoliceLights", "boughtPoliceSirens", "floats", "integers", "favouriteEmojis", "favouriteWheels")}, "integers_nonzero": {i: v for i, v in enumerate(data.get("integers") or []) if v}, "floats_nonzero": {i: v for i, v in enumerate(data.get("floats") or []) if v}, "flags": data.get("flags")}
-        load_probe = []
-        for _ver in ():
-            _url = "https://europe-west1-cp-multiplayer.cloudfunctions.net/GetPlayerRecords%d" % _ver
-            _ok = bool(self.load(uid, force=True, load_url=_url))
-            _entry = {"version": _ver, "ok": _ok}
-            if _ok:
-                _rec = self.get_record(uid, email) or {}
-                _entry["counts"] = {"male": _equipment_counts(_rec.get("personEquipmentsMale"))["total_items"], "female": _equipment_counts(_rec.get("personEquipmentsFemale"))["total_items"]}
-            load_probe.append(_entry)
-        diagnostics["load_probe"] = load_probe
-        diagnostics["conclusion"] = "wardrobe results: %s; hair_results=%s after_counts=%s headers=%s save_probe=%s load_probe=%s field_probe=%s alldata=%s" % (wardrobe_results, diagnostics.get("hair_results"), diagnostics.get("after_counts"), diagnostics.get("equipment_headers_on_reload"), diagnostics.get("save_probe"), diagnostics.get("load_probe"), diagnostics.get("field_probe"), diagnostics.get("alldata_diag"))
-        return {"ok": False,
-                "message": "Clothes save failed | DIAG clothes: %s" % diagnostics["conclusion"],
-                "diagnostics": diagnostics}
+        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
+        data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
+        res = self._save(uid, data, force_fields={"personEquipmentsMale", "personEquipmentsFemale"})
+        self.load(uid, force=True)
+        after_rec = self.get_record(uid, td.get("email") if td else None) or {}
+        after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
+        diag = "DIAG clothes fields 41/42 before male %s female %s after male %s female %s save %s" % (before["male"], before["female"], after["male"], after["female"], res.get("message"))
+        ok = bool(res.get("ok"))
+        return {"ok": ok, "message": ("✅ OK | " if ok else "❌ Failed | ") + diag, "diagnostics": {"before": before, "after": after}}
+
+
     def unlock_all_features(self, uid: int, fast: bool = False) -> Dict[str, Any]:
         feature_calls = [("Animations", self.unlock_animations), ("W16 Engine", self.unlock_w16), ("Horns", self.unlock_horns), ("No Damage", self.disable_damage), ("Unlimited Fuel", self.unlimited_fuel), ("Smoke", self.unlock_smoke), ("Wheels", self.unlock_wheels), ("Houses", self.unlock_houses), ("All Levels", self.complete_all_levels)]
         if not self.load(uid, force=True): return {"ok": False, "message": "ACCOUNT LOAD FAILED."}
@@ -1552,9 +1252,7 @@ class SyncCPMNuker:
             else: failed.append(f"{name}: {res.get('message', 'Failed')}")
         verified = [name for name, diag in feature_diagnostics.items()
                     if isinstance(diag, dict) and diag.get("verified")]
-        msg = f"Unlocked {len(results)}/{len(feature_calls)} features; verified after reload: {verified}"
-        if failed:
-            msg += "; failed: " + "; ".join(failed)
+        msg = ("✅ OK verified after reload: %s" % verified) if not failed else ("❌ Failed: " + "; ".join(failed))
         return {"ok": not failed, "message": msg[:3000],
                 "diagnostics": {"version": DIAGNOSTIC_VERSION, "features": feature_diagnostics}}
 
