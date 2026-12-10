@@ -70,7 +70,7 @@ PLANS = {
 }
 
 PAYMENTS_ENABLED = False
-STARS_ENABLED = True
+STARS_ENABLED = False
 PAY_GCASH_NAME = ""
 PAY_GCASH = ""
 PAY_PAYPAL = ""
@@ -2763,22 +2763,16 @@ if bot:
     @bot.pre_checkout_query_handler(func=lambda q: True)
     def pre_checkout(query):
         try:
-            bot.answer_pre_checkout_query(query.id, ok=(query.invoice_payload in PLANS))
+            bot.answer_pre_checkout_query(query.id, ok=False, error_message="Contact owner @Tallshort420 to pay.")
         except Exception as e:
             print("pre_checkout", e)
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("stars_"))
     def cb_stars(call):
-        key=call.data[len("stars_"):]; plan=PLANS.get(key)
-        if not plan: bot.answer_callback_query(call.id,"Bad plan",show_alert=True); return
-        bot.answer_callback_query(call.id)
-        bot.send_invoice(call.message.chat.id, title="Subscription %s"%plan["label"], description="cmp1 pickle tool %s"%plan["label"], invoice_payload=key, provider_token="", currency="XTR", prices=[types.LabeledPrice(label=plan["label"], amount=int(plan.get("stars",0)))])
+        bot.answer_callback_query(call.id, "Contact owner @Tallshort420 to pay.", show_alert=True)
     @bot.message_handler(content_types=["successful_payment"])
     def on_paid(message):
-        key=message.successful_payment.invoice_payload; plan=PLANS.get(key)
-        if plan:
-            upsert_user(message.from_user.id); set_subscription_days(message.from_user.id, plan["days"])
-            bot.reply_to(message,"✅ Subscription active: %s"%plan["label"])
+        bot.reply_to(message,"Contact owner @Tallshort420.")
 
     @bot.callback_query_handler(func=lambda c: c.data and c.data.startswith("money_"))
     def cb_money(call):
