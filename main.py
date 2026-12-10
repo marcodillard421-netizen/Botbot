@@ -29,8 +29,8 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 _ADMIN_RAW = [int(x) for x in os.environ.get("ADMIN_IDS", "8387050494").split(",") if x.strip()]
 ADMIN_IDS = set(_ADMIN_RAW)
 OWNER_ID = _ADMIN_RAW[0] if _ADMIN_RAW else None
-WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://botbot-188c.onrender.com").rstrip("/")
-PORT = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or "26039")
+WEBAPP_URL = (os.environ.get("WEBAPP_URL") or os.environ.get("PUBLIC_URL") or os.environ.get("APP_URL") or os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("RAILWAY_PUBLIC_DOMAIN") and ("https://"+os.environ["RAILWAY_PUBLIC_DOMAIN"]) or "").rstrip("/")
+PORT = int(os.environ.get("SERVER_PORT") or os.environ.get("PORT") or "5000")
 
 _DATA_DIR = os.environ.get("DATA_DIR") or next((d for d in ("/var/data","/data") if os.path.isdir(d) and os.access(d,os.W_OK)), "")
 DB = os.environ.get("DB_PATH") or (str(pathlib.Path(_DATA_DIR)/"miniapp.db") if _DATA_DIR else str(ROOT / "miniapp.db"))
