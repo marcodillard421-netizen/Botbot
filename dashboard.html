@@ -146,20 +146,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
       <input class="c-in bulk-count" id="bulkCount" type="number" min="1" max="10000" value="2" placeholder="Count"/>
       <button type="button" class="c-btn-bulk" id="btnBulkClone">Bulk Clone</button>
     </div>
-    <div class="prog-wrap" id="jobProgBox">
-      <div class="prog-top">
-        <div class="prog-msg" id="jobMsg">Starting…</div>
-        <div class="prog-pct" id="jobPct">0%</div>
-      </div>
-      <div class="prog-meta" id="jobMeta"></div>
-      <div class="prog-bar-bg"><div class="prog-bar" id="jobBar"></div></div>
-      <div class="prog-stats">
-        <div class="prog-stat"><span>Ready</span><b id="jobReady">0 / 0</b></div>
-        <div class="prog-stat"><span>Workers</span><b id="jobWorkers">-</b></div>
-        <div class="prog-stat"><span>Status</span><b id="jobStatus">Waiting</b></div>
-        <div class="prog-stat"><span>Elapsed</span><b id="jobElapsed">0s</b></div>
-      </div>
-    </div>
+    <div class="clone-title" style="margin-top:14px">Orders</div><div id="ordersList" class="clone-sub">No orders yet.</div>
   </div></div>
 
   <div class="lock" id="lock">No subscription — contact admin to be added by Telegram ID.</div>
@@ -543,33 +530,22 @@ async function runAction(a){
 let _jobPollTimer = null;
 function pollJob(jobId, requestedCount){
   if (_jobPollTimer) clearInterval(_jobPollTimer);
-  const box = document.getElementById('jobProgBox');
-  const bar = document.getElementById('jobBar');
-  const pctEl = document.getElementById('jobPct');
-  const msgEl = document.getElementById('jobMsg');
-  const metaEl = document.getElementById('jobMeta');
   const startedAt = Date.now();
-  box.style.display = 'block'; document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch(BASE+'/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
+  document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch(BASE+'/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
   let misses=0; const tick = async () => {
     try {
       const r = await fetch(BASE+'/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
-      if (!r || !r.ok) { if(++misses>=5){clearInterval(_jobPollTimer);_jobPollTimer=null;msgEl.textContent='Server restarted — job lost, start again';document.getElementById('wpOrder').textContent='Server restarted — job lost, start again';} return; } misses=0;
+      if (!r || !r.ok) { if(++misses>=5){clearInterval(_jobPollTimer);_jobPollTimer=null;document.getElementById('wpOrder').textContent='Server restarted — job lost, start again';} return; } misses=0;
       const pct = Math.max(0, Math.min(100, Number(r.percent || 0)));
       const done = r.done != null ? Number(r.done) : null;
       const total = r.total != null ? Number(r.total) : (requestedCount || null);
       const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-      bar.style.width = pct + '%'; document.getElementById('clonePct').textContent=pct+'%'; document.getElementById('wpRing').style.setProperty('--p',pct+'%');
-      pctEl.textContent = pct + '%';
-      msgEl.textContent = r.message || r.status || 'Running…';
+      document.getElementById('clonePct').textContent=pct+'%'; document.getElementById('wpRing').style.setProperty('--p',pct+'%');
       const parts = [];
       if (done !== null && total) parts.push(done + '/' + total + ' accounts');
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
-      metaEl.textContent = parts.join(' · '); const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpOrder').textContent='Order #'+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':(r.status==='queued'?'Queued · Queue #':'Running · Queue #')+(r.queue_position||1));
-      document.getElementById('jobReady').textContent=(done||0)+' / '+(total||0);
-      document.getElementById('jobWorkers').textContent=String(Math.max(1,Math.min(20,total||r.workers||1)));
-      document.getElementById('jobStatus').textContent=r.status||'running';
-      document.getElementById('jobElapsed').textContent=elapsed+'s';
+      const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpOrder').textContent='Order #'+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':(r.status==='queued'?'Queued · Queue #':'Running · Queue #')+(r.queue_position||1));
       if (r.status === 'done' || r.status === 'error') {
         clearInterval(_jobPollTimer);
         _jobPollTimer = null;
@@ -611,7 +587,8 @@ document.getElementById('btnCloseDesign').onclick=document.getElementById('btnCl
 document.getElementById('btnHideProg').onclick=()=>document.getElementById('cloneProgBg').classList.remove('show');
 document.getElementById('btnOpenSingle').onclick=()=>document.getElementById('singleSheetBg').classList.add('show');
 document.getElementById('btnCloseSingle').onclick=()=>document.getElementById('singleSheetBg').classList.remove('show');
-document.getElementById('btnOpenBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.add('show');
+async function loadOrders(){const r=await api('/api/orders',{});const uid=(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user)?Telegram.WebApp.initDataUnsafe.user.id:'';document.getElementById('ordersList').innerHTML=(r.orders&&r.orders.length)?r.orders.map(o=>`<div class="prog-stat" style="margin:6px 0"><span>Order #${String(o.id).slice(0,6)} · ${o.count||''} · ${o.status||''}</span><a href="${BASE}/api/job/${o.id}/download?tg_id=${uid}">Download</a></div>`).join(''):'No orders yet.'}
+document.getElementById('btnOpenBulk').onclick=()=>{document.getElementById('bulkSheetBg').classList.add('show');loadOrders()};
 document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
 document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});
 document.getElementById('btnCloneOne').onclick = async () => {

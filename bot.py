@@ -1354,6 +1354,24 @@ def api_clone():
     return jsonify({"ok": True, "job_id": jid, "message": "Clone started"})
 
 
+@flask_app.route("/api/orders",methods=["POST"])
+def api_orders():
+    body=request.get_json(silent=True) or {}; tg_id=body.get("tg_id")
+    out=[]
+    for j in list(_jobs.values()):
+        if str(j.get("owner"))==str(tg_id):
+            out.append({"id":j.get("id"),"status":j.get("status"),"count":j.get("count"),"source":j.get("source"),"created_at":j.get("created_at")})
+    out.sort(key=lambda x:x.get("created_at") or 0,reverse=True)
+    return jsonify({"ok":True,"orders":out[:20]})
+@flask_app.route("/api/job/<job_id>/download")
+def api_job_download(job_id):
+    j=job_get(job_id)
+    if not j or str(j.get("owner"))!=str(request.args.get("tg_id")):
+        return jsonify({"ok":False,"error":"not_found"}),404
+    f=pathlib.Path(_DATA_DIR or ROOT)/"bulk_results"/("bulk_%s.txt"%job_id)
+    if not f.is_file(): return jsonify({"ok":False,"error":"file_not_ready"}),404
+    from flask import send_file
+    return send_file(str(f),as_attachment=True,download_name="bulk_clone_%s.txt"%job_id[:6])
 @flask_app.route("/api/job/<job_id>/stop",methods=["POST"])
 def api_job_stop(job_id):
     _cancelled_jobs.add(job_id); job_set(job_id,status="stopping",message="Stopping — sending ready accounts")
@@ -1444,7 +1462,7 @@ def api_bulk_clone():
             _send_tg(tg_id, "❌ Bulk clone error: %s" % str(e)[:200])
 
     log_clone(tg_id,"bulk",count); set_last_clone(tg_id)
-    start_job("bulk_clone", work, job_id=jid)
+    job_set(jid, owner=int(tg_id), count=count, source=src_email, created_at=time.time()); start_job("bulk_clone", work, job_id=jid)
     if bot:
         load_admins(); kb=types.InlineKeyboardMarkup(); kb.add(types.InlineKeyboardButton("🛑 Cancel Bulk Clone",callback_data="canceljob_%s"%jid))
         for aid in ADMIN_IDS:
