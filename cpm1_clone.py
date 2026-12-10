@@ -48,7 +48,7 @@ def _signup_session():
                     sess.mount("https://", _SrcAdapter(pool_connections=5, pool_maxsize=20, max_retries=0))
                     _signup_sessions[ip] = sess
                 wait = max(0.0, _signup_next.get(ip, 0.0) - now)
-                _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 5.0
+                _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 10.0
         if ip is None:
             time.sleep(min(wait_all, 30.0)); continue
         if wait:
