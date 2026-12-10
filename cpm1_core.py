@@ -1241,7 +1241,7 @@ class SyncCPMNuker:
             probe.append("%s:%s" % (_label, r0.get("message")))
         self.load(uid, force=True)
         rec=self.get_record(uid, td.get("email") if td else None) or {}
-        mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s" % (mc.get("total_items"), mc.get("hair")))
+        mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s serM %s serF %s origM %s origF %s" % (mc.get("total_items"), mc.get("hair"), serialize_field(41,_orig_m,key="personEquipmentsMale").hex(), serialize_field(42,_orig_f,key="personEquipmentsFemale").hex(), _orig_m, _orig_f))
         FIELD_MAPPING[:]=orig_mapping
         if not res.get("ok"): res={"ok": False, "message": " ".join(probe)}
         self.load(uid, force=True)
