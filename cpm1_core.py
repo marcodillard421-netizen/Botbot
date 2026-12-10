@@ -1255,7 +1255,7 @@ class SyncCPMNuker:
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
         after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
-        diag = "DIAG clothes allDataKeys %s fields 51/52" % (sorted(__import__("json").loads(data.get("allData")).keys())[:40] if isinstance(data.get("allData"),str) and data.get("allData").strip().startswith("{") else type(data.get("allData")).__name__) + " | DIAG clothes fields 51/52 before male %s female %s after male %s female %s save %s" % (before["male"], before["female"], after["male"], after["female"], res.get("message"))
+        _ad=data.get("allData"); diag="DIAG clothes allData len %s head %r before %s after %s save %s" % (len(_ad) if hasattr(_ad,"__len__") else 0, str(_ad)[:300], before["male"], after["male"], res.get("message"))
         ok = bool(res.get("ok"))
         return {"ok": ok, "message": ("✅ OK | " if ok else "❌ Failed | ") + diag, "diagnostics": {"before": before, "after": after}}
 
