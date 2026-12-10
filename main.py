@@ -399,7 +399,7 @@ def request_kb(rid):
 
 def notify_sub_request(rid,tg_id,username,plan):
     if not bot: return
-    load_admins(); text="📩 <b>Subscription request #%d</b>\nUser: @%s (<code>%s</code>)\nRequested: <b>%s</b>\nPick days to give:"%(rid,username or "-",tg_id,PLANS.get(plan,{}).get("label",plan))
+    load_admins(); text="📩 <b>Subscription request #%d</b>\nUser: @%s (<code>%s</code>)\nRequested: <b>%s — %s</b>\nPick days to give:"%(rid,username or "-",tg_id,PLANS.get(plan,{}).get("label",plan),PLANS.get(plan,{}).get("price",""))
     for aid in ADMIN_IDS:
         try: bot.send_message(aid,text,reply_markup=request_kb(rid),parse_mode="HTML")
         except Exception: pass
@@ -1581,7 +1581,6 @@ def webapp_kb(tg_id: int | None = None):
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
             types.InlineKeyboardButton("👑 Overseer Panel" if is_owner(tg_id) else "🛡️ Admin Panel", callback_data="ov_panel"),
         )
-        kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="sub_plans"))
     else:
         kb.row(
             types.InlineKeyboardButton("📊 My Status", callback_data="my_status"),
@@ -1684,7 +1683,7 @@ if bot:
             return
         rid,created=create_sub_request(call.from_user.id,call.from_user.username or "",key)
         if created: notify_sub_request(rid,call.from_user.id,call.from_user.username or "",key)
-        text = "<b>Request sent: %s</b>\n\nOverseer will pick your days." % plan["label"]
+        text = "<b>Request sent: %s — %s</b>\n\nOwner will approve after payment." % (plan["label"], plan.get("price",""))
         try:
             bot.edit_message_text(
                 text,
