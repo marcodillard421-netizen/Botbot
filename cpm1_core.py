@@ -1234,16 +1234,14 @@ class SyncCPMNuker:
         probe=[]
         res={"ok": False, "message": "probe"}
         orig_mapping=list(FIELD_MAPPING)
-        for pair in [(41,42),(51,52)]:
-            FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(pair[0],"personEquipmentsMale"),(pair[1],"personEquipmentsFemale")]
-            _noop=deepcopy(data); _noop["personEquipmentsMale"]=_orig_m; _noop["personEquipmentsFemale"]=_orig_f
-            r0=self._save(uid, _noop, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
-            probe.append("noop%s:%s" % (pair, r0.get("message")))
-            r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
-            self.load(uid, force=True)
-            rec=self.get_record(uid, td.get("email") if td else None) or {}
-            mc=_equipment_counts(rec.get("personEquipmentsMale"))
-            probe.append("full%s:%s m%s/%s" % (pair, r1.get("message"), mc.get("total_items"), mc.get("hair")))
+        FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(41,"personEquipmentsMale"),(42,"personEquipmentsFemale")]
+        _noop=deepcopy(data); _noop["personEquipmentsMale"]=_orig_m; _noop["personEquipmentsFemale"]=_orig_f
+        for _label,_fields,_rec in [("noopM",{"personEquipmentsMale","allData"},_noop),("noopF",{"personEquipmentsFemale","allData"},_noop),("noopMnoAll",{"personEquipmentsMale"},_noop),("fullM",{"personEquipmentsMale","allData"},data),("fullF",{"personEquipmentsFemale","allData"},data)]:
+            r0=self._save(uid, _rec, force_fields=_fields)
+            probe.append("%s:%s" % (_label, r0.get("message")))
+        self.load(uid, force=True)
+        rec=self.get_record(uid, td.get("email") if td else None) or {}
+        mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s" % (mc.get("total_items"), mc.get("hair")))
         FIELD_MAPPING[:]=orig_mapping
         if not res.get("ok"): res={"ok": False, "message": " ".join(probe)}
         self.load(uid, force=True)
