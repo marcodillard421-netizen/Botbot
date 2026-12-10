@@ -241,6 +241,7 @@ def remove_admin_id(uid: int) -> tuple[bool, str]:
 def reset_user_cooldown(uid: int):
     with db() as c:
         c.execute("DELETE FROM clone_cooldown WHERE tg_id=?", (int(uid),))
+    set_setting("gen_cd_%s"%uid,"0")
         c.commit()
 
 
@@ -310,6 +311,13 @@ def clone_cooldown_seconds_for(tg_id):
     return NON_ADMIN_CLONE_COOLDOWN
 
 
+def gen_cooldown_remaining(tg_id):
+    if is_owner(tg_id): return 0
+    try: last=float(get_setting("gen_cd_%s"%tg_id,"0") or 0)
+    except Exception: last=0
+    return max(0,int(300-(time.time()-last))) if last else 0
+def set_gen_cooldown(tg_id):
+    if not is_owner(tg_id): set_setting("gen_cd_%s"%tg_id,str(int(time.time())))
 def clone_cooldown_remaining(tg_id):
     cd_total = clone_cooldown_seconds_for(tg_id)
     if cd_total <= 0:
@@ -1475,8 +1483,8 @@ def api_generate_design():
     if not tg_id: return jsonify({"ok":False,"error":"telegram_required"}),401
     if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id)}),403
     if not require_sub(tg_id): return jsonify({"ok":False,"error":"subscription_required"}),403
-    cd=clone_cooldown_remaining(tg_id)
-    if cd>0: return jsonify({"ok":False,"error":"cooldown","message":"Clone cooldown: wait %d min %d sec"%(cd//60,cd%60)}),429
+    cd=gen_cooldown_remaining(tg_id)
+    if cd>0: return jsonify({"ok":False,"error":"cooldown","cooldown_seconds":cd,"message":"Generator cooldown: wait %d min %d sec"%(cd//60,cd%60)}),429
     with db() as c: src=c.execute("SELECT * FROM design_sources WHERE id=? AND active=1",(body.get("source_id"),)).fetchone()
     if not src: return jsonify({"ok":False,"error":"source_not_found"})
     jid=_new_job_id()
@@ -1492,7 +1500,7 @@ def api_generate_design():
             _em,_pw=(item.get("credentials","").split(":",1)+[""])[:2]; _send_tg(tg_id,"✅ <b>Designed account generated</b>\nSource: %s (%s)\n<code>%s</code>\n<code>%s</code>\nStatus: %s"%(src["name"],src["id"],_em,_pw,"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
         except Exception as e:
             job_set(jid,status="error",percent=100,message=str(e)[:200]); _send_tg(tg_id,"❌ Generate design error: %s"%str(e)[:200])
-    log_clone(tg_id,"design",1); set_last_clone(tg_id); _send_tg(tg_id,"⏳ Your designed account is being generated. I'll send the credentials here when it's ready."); start_job("generate_design",work,job_id=jid)
+    log_clone(tg_id,"design",1); set_gen_cooldown(tg_id); _send_tg(tg_id,"⏳ Your designed account is being generated. I'll send the credentials here when it's ready."); start_job("generate_design",work,job_id=jid)
     return jsonify({"ok":True,"job_id":jid,"message":"Generating design account"})
 
 
