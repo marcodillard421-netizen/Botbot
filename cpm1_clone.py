@@ -54,10 +54,10 @@ def _signup_session():
         if wait:
             time.sleep(wait)
         return sess, ip
-BULK_CLONE_LIMIT_NON_ADMIN = 150
+BULK_CLONE_LIMIT_NON_ADMIN = 50
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
-BULK_CLONE_LIMIT_ADMIN = 300
-BULK_CLONE_LIMIT_OWNER = 1000
+BULK_CLONE_LIMIT_ADMIN = 100
+BULK_CLONE_LIMIT_OWNER = 5000
 
 def resolve_bulk_clone_limit(role=None, max_limit=None):
     """Resolve bulk clone account cap for owner (1000), admin (300), or non-admin (150)."""

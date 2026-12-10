@@ -313,11 +313,11 @@ def clone_cooldown_remaining(tg_id):
 
 def clone_limit_for(tg_id):
     if is_owner(tg_id):
-        return 10000
+        return 5000
     if is_admin(tg_id):
-        return 300
+        return 100
     if is_paid_sub(tg_id):
-        return 150
+        return 50
     if free_access_enabled():
         return FREE_CLONE_LIMIT
     return 0
@@ -1540,9 +1540,9 @@ def _server_status_text():
 
 def start_text(user):
     if is_owner(user.id):
-        sub = "👑 Owner · Unlimited (No cooldown · 10,000 limit)"
+        sub = "👑 Owner · Unlimited (No cooldown · 5,000 limit)"
     elif is_admin(user.id):
-        sub = "🛡️ Admin · Unlimited (30 min cooldown · 300 limit)"
+        sub = "🛡️ Admin · Unlimited (30 min cooldown · 100 limit)"
     else:
         st = sub_status(user.id)
         if st.get("active"):
@@ -1971,7 +1971,7 @@ if bot:
             "🧬 Users with clone cooldown: %d\n"
             "🆓 Free access: ❌ OFF\n"
             "💳 Payments / Stars: ❌ OFF\n"
-            "⏱ Cooldowns: Owner = None (10,000 limit) · Admin = 30 min · Non-admin = 45 min"
+            "⏱ Cooldowns: Owner = None (5,000 limit) · Admin = 30 min · Non-admin = 45 min"
         ) % (
             total, active, day_1, day_3, day_10, day_30, lifetime,
             seen_24h, joined_24h, clones_tracked,
