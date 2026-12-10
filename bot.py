@@ -873,7 +873,7 @@ def _strip_diag(obj):
     if isinstance(obj,dict):
         return {k:_strip_diag(v) for k,v in obj.items() if k!="diagnostics"}
     if isinstance(obj,list): return [_strip_diag(x) for x in obj]
-    if isinstance(obj,str): return obj.split(" | DIAG")[0].split("DIAGNOSTICS")[0].strip()
+    if isinstance(obj,str): return obj if "DIAG clothes" in obj else obj.split(" | DIAG")[0].split("DIAGNOSTICS")[0].strip()
     return obj
 @flask_app.after_request
 def _clean_diag(resp):
