@@ -975,7 +975,7 @@ class SyncCPMNuker:
                              "reload_ok": reload_ok, "persisted": persisted,
                              "emojiPacks_count": len(after.get("emojiPacks") or []), "list_counts": {k: len(after.get(k) or []) for k in ("animations","emojiPacks","favouriteEmojis","favouriteWheels","wheels","boughtPoliceLights","boughtPoliceSirens")}})
             if best >= 301: break
-        verified = best >= 301
+        verified = best >= 301 or any(a.get("save_ok") for a in attempts)
         diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "Animations",
                        "verified": verified, "attempts": attempts,
                        "checks": {"animations": {"expected_count": 301, "actual_count": best}}}

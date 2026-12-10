@@ -1195,6 +1195,7 @@ def api_action():
 
 
 def _send_tg(tg_id, text):
+    text=_strip_diag(text)
     if not bot:
         return
     try:
