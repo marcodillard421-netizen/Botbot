@@ -218,7 +218,7 @@ class Reader:
         count = self.read_int()
         if count <= 0 or count > 1000000: return {}
         return {self.read_int(): self.read_int() for _ in range(count) if self.pos < len(self.buf)}
-    def read_equipment(self, extra_byte=False):
+    def read_equipment(self, extra_byte=(key == "personEquipmentsFemale")):
         _start = self.pos
         header = self.read_byte()
         LAST_EQUIPMENT_HEADERS.append(header)
@@ -242,7 +242,7 @@ def parse_player(buf: bytes) -> dict:
     if r.read_byte() == 0: return None
     player = {"Name": r.read_string(), "money": r.read_int(), "coin": r.read_int(), "localID": r.read_string(), "boughtFsos": r.read_list(r.read_int)}
     player["FriendsID"] = r.read_list(lambda: (r.read_byte(), {"id": r.read_string(), "Name": r.read_string(), "accountID": r.read_string()})[1])
-    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment()})
+    player.update({"LevelsDoneTime": r.read_list(r.read_float), "floats": r.read_list(r.read_float), "integers": r.read_list(r.read_int), "fcar": r.read_list(r.read_int), "favouriteWheels": r.read_list(r.read_int), "favouriteVinyls": r.read_list(r.read_int), "favouriteEmojis": r.read_list(r.read_int), "personEquipmentsMale": r.read_equipment(), "personEquipmentsFemale": r.read_equipment(extra_byte=True)})
     LAST_AFTER_FEMALE_RAW.append(r.buf[r.pos:r.pos+140].hex())
     if r.read_byte() == 0: player["platesData"] = None
     else:
@@ -315,7 +315,7 @@ class Writer:
         if lst is None: self._p.append(struct.pack("<i", -1)); return
         self._p.append(struct.pack("<i", len(lst)))
         for item in lst: fn(item)
-    def write_equipment(self, data, header=13, extra_byte=False):
+    def write_equipment(self, data, header=13, extra_byte=(key == "personEquipmentsFemale")):
         if not data:
             self.write_byte(0)
             return
@@ -374,7 +374,7 @@ class Writer:
         self.write_list(data.get("carStatus", []), self.write_int)
     def to_bytes(self): return b"".join(self._p)
 
-FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (41, "personEquipmentsMale"), (42, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
+FIELD_MAPPING = [(1, "localID"), (2, "money"), (3, "Name"), (4, "coin"), (5, "allData"), (6, "boughtFsos"), (7, "boughtPoliceLights"), (8, "boughtPoliceSirens"), (9, "FriendsID"), (10, "LevelsDoneTime"), (11, "floats"), (12, "integers"), (13, "fcar"), (14, "favouriteWheels"), (15, "favouriteVinyls"), (16, "favouriteEmojis"), (18, "emojiPacks"), (51, "personEquipmentsMale"), (52, "personEquipmentsFemale"), (43, "platesData"), (44, "carIDnStatus"), (45, "flags"), (46, "animations"), (47, "animations47"), (48, "wheels")]
 INT_LIST_FIELDS = {6, 7, 8, 12, 13, 14, 15, 16, 18, 46, 47, 48}
 FLOAT_LIST_FIELDS = {10, 11}
 
@@ -396,7 +396,7 @@ def serialize_field(fid: int, value: Any, equipment_header: int = 13, key: str =
         return w.to_bytes()
     if fid in INT_LIST_FIELDS: w.write_list(value or [], w.write_int); return w.to_bytes()
     if fid in FLOAT_LIST_FIELDS: w.write_list(value or [], w.write_float); return w.to_bytes()
-    if key in ("personEquipmentsMale", "personEquipmentsFemale"): w.write_equipment(value, header=equipment_header, extra_byte=False); return w.to_bytes()
+    if key in ("personEquipmentsMale", "personEquipmentsFemale"): w.write_equipment(value, header=equipment_header, extra_byte=(key == "personEquipmentsFemale")); return w.to_bytes()
     if fid == 43: w.write_plates(value); return w.to_bytes()
     if fid == 44: w.write_car_id_status(value); return w.to_bytes()
     if fid == 45:
@@ -1238,7 +1238,7 @@ class SyncCPMNuker:
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
         after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
-        diag = "DIAG clothes fields 41/42 before male %s female %s after male %s female %s save %s" % (before["male"], before["female"], after["male"], after["female"], res.get("message"))
+        diag = "DIAG clothes fields 51/52 before male %s female %s after male %s female %s save %s" % (before["male"], before["female"], after["male"], after["female"], res.get("message"))
         ok = bool(res.get("ok"))
         return {"ok": ok, "message": ("✅ OK | " if ok else "❌ Failed | ") + diag, "diagnostics": {"before": before, "after": after}}
 
