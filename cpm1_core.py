@@ -1249,7 +1249,7 @@ class SyncCPMNuker:
         self.load(uid, force=True)
         after_rec = self.get_record(uid, td.get("email") if td else None) or {}
         after = {"male": _equipment_counts(after_rec.get("personEquipmentsMale")), "female": _equipment_counts(after_rec.get("personEquipmentsFemale"))}
-        _ad=data.get("allData"); diag="DIAG clothes allData len %s head %r before %s after %s save %s" % (len(_ad) if hasattr(_ad,"__len__") else 0, str(_ad)[:300], before["male"], after["male"], res.get("message"))
+        _ad=data.get("allData"); diag="DIAG clothes headers %s raw %s before %s after %s save %s" % (LAST_EQUIPMENT_HEADERS[:4], LAST_EQUIPMENT_RAW[:2], before["male"], after["male"], res.get("message"))
         ok = bool(res.get("ok"))
         return {"ok": ok, "message": ("✅ OK | " if ok else "❌ Failed | ") + diag, "diagnostics": {"before": before, "after": after}}
 
