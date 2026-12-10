@@ -1705,7 +1705,7 @@ if bot:
                         c.execute("INSERT OR REPLACE INTO car_ids VALUES(?,?,?,?,?)",(int(parts[0]),parts[1],parts[2] if len(parts)>2 else "",parts[3] if len(parts)>3 else "",parts[4] if len(parts)>4 else "")); added+=1
                 c.commit()
             bot.reply_to(message,"✅ Imported %d car IDs"%added); return
-        if "restoreall" in cap:
+        if "restoreall" in cap or (message.document.file_name or "").startswith("bot_backup_all"):
             if not is_owner(message.from_user.id): return
             info=bot.get_file(message.document.file_id); data=json.loads(bot.download_file(info.file_path).decode("utf-8","ignore"))
             with db() as c:
