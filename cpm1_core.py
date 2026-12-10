@@ -1239,10 +1239,9 @@ class SyncCPMNuker:
         for _eq in (_noop["personEquipmentsMale"],_noop["personEquipmentsFemale"]):
             for _k in list(_eq.keys()):
                 if isinstance(_eq[_k],list): _eq[_k]=[]
-        for _hv in ([0],[1],[2],[3],[0,1],[1,2],list(range(20)),list(range(3,20))):
-            _t=deepcopy(_noop); _t["personEquipmentsMale"]["hair"]=_hv
-            r0=self._save(uid, _t, force_fields={"personEquipmentsMale","allData"})
-            probe.append("hair%s:%s" % (_hv[:3], "OK" if r0.get("ok") else "FAIL"))
+        _t=deepcopy(data); _t["personEquipmentsMale"]["hair"]=[]; _t["personEquipmentsFemale"]["hair"]=[]
+        r1=self._save(uid, _t, force_fields={"personEquipmentsMale","allData"}); probe.append("fullMnoHair:%s" % ("OK" if r1.get("ok") else "FAIL"))
+        r2=self._save(uid, _t, force_fields={"personEquipmentsFemale","allData"}); probe.append("fullFnoHair:%s" % ("OK" if r2.get("ok") else "FAIL"))
         self.load(uid, force=True)
         rec=self.get_record(uid, td.get("email") if td else None) or {}
         mc=_equipment_counts(rec.get("personEquipmentsMale")); probe.append("m%s/%s" % (mc.get("total_items"), mc.get("hair")))
