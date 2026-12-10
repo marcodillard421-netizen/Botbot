@@ -1489,7 +1489,7 @@ def api_generate_design():
             accounts=res.get("accounts") or []
             job_set(jid,status="done" if res.get("ok") else "error",percent=100,message=res.get("message","Done"),workers=1)
             item=(res.get("account_details") or [{}])[0]
-            _send_tg(tg_id,"✅ <b>Designed account generated</b>\nSource: %s (%s)\n%s\nStatus: %s"%(src["name"],src["id"],item.get("credentials",""),"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
+            _em,_pw=(item.get("credentials","").split(":",1)+[""])[:2]; _send_tg(tg_id,"✅ <b>Designed account generated</b>\nSource: %s (%s)\n<code>%s</code>\n<code>%s</code>\nStatus: %s"%(src["name"],src["id"],_em,_pw,"COMPLETE" if item.get("complete") else item.get("stage","NEEDS ATTENTION")))
         except Exception as e:
             job_set(jid,status="error",percent=100,message=str(e)[:200]); _send_tg(tg_id,"❌ Generate design error: %s"%str(e)[:200])
     log_clone(tg_id,"design",1); set_last_clone(tg_id); _send_tg(tg_id,"⏳ Your designed account is being generated. I'll send the credentials here when it's ready."); start_job("generate_design",work,job_id=jid)
