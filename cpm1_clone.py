@@ -26,7 +26,7 @@ def _mark_signup_limited(ip):
     if ip:
         with _signup_lock:
             _signup_cooldown[ip] = time.time() + 600
-def _signup_session():
+def _signup_session(cancel_cb=None):
     if not SIGNUP_IPS:
         return http_session, ""
     while True:
@@ -50,7 +50,9 @@ def _signup_session():
                 wait = max(0.0, _signup_next.get(ip, 0.0) - now)
                 _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 10.0
         if ip is None:
-            time.sleep(min(wait_all, 30.0)); continue
+            if cancel_cb and cancel_cb():
+                return None, ""
+            time.sleep(min(wait_all, 5.0)); continue
         if wait:
             time.sleep(wait)
         return sess, ip
@@ -1359,7 +1361,7 @@ def _rand_password():
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
 
 
-def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None):
+def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None, cancel_cb=None):
     task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
                         "registration_attempts": 0, "registration_ok": False,
                         "seed_profile": None}
@@ -1370,7 +1372,11 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
         t_email = _rand_gmail()
         t_pass = _rand_password()
         try:
-            _sess, _ip = _signup_session()
+            if cancel_cb and cancel_cb():
+                break
+            _sess, _ip = _signup_session(cancel_cb)
+            if _sess is None:
+                break
             r = _sess.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
             task_diagnostics["registration_http_status"] = r.status_code
             if "idToken" in r.text:
@@ -1977,7 +1983,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=5)
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=5, cancel_cb=cancel_cb)
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
         profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
