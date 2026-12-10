@@ -1234,7 +1234,7 @@ class SyncCPMNuker:
         probe=[]
         res={"ok": False, "message": "probe"}
         orig_mapping=list(FIELD_MAPPING)
-        FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(41,"personEquipmentsMale"),(42,"personEquipmentsFemale")]
+        FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")]; FIELD_MAPPING[16:16]=[(41,"personEquipmentsMale"),(42,"personEquipmentsFemale")]
         _noop=deepcopy(data); _noop["personEquipmentsMale"]=deepcopy(_orig_m); _noop["personEquipmentsFemale"]=deepcopy(_orig_f)
         for _eq in (_noop["personEquipmentsMale"],_noop["personEquipmentsFemale"]):
             for _k in list(_eq.keys()):
