@@ -645,7 +645,7 @@ class SyncCPMNuker:
         return False
 
     def _send(self, auth: str, record: Dict[str, Any], fuid: str, original: Optional[Dict[str, Any]] = None, force_fields: Optional[set] = None, equipment_header: int = 13, diagnostics: Optional[list] = None, save_url: Optional[str] = None) -> Tuple[bool, str]:
-        _ad=data.get("allData"); diag="DIAG clothes allData type %s len %s head %s | " % (type(_ad).__name__, len(_ad) if hasattr(_ad,"__len__") else 0, str(_ad)[:200]) + "before male %s female %s after male %s female %s save %s" % (before["male"], before["female"], after["male"], after["female"], res.get("message"))
+        diag = {
             "version": DIAGNOSTIC_VERSION,
             "endpoint": "europe-west1/SavePlayerRecordsPartially8",
             "auth_present": bool(auth),
