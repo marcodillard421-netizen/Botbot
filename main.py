@@ -1157,6 +1157,16 @@ def api_action():
             start_job("plate_copy", work_pc)
             return jsonify({"ok": True, "message": "Copy plates started — result on Telegram"})
 
+        if action == "map_copy":
+            parsed, perr = _parse_clone_inputs(value, sess["email"], sess["password"], need_cid=False)
+            if perr:
+                return jsonify({"ok": False, "error": perr})
+            def work_mc():
+                from cpm1_clone import copy_map_from_account
+                res = copy_map_from_account(parsed["se"], parsed["spa"], parsed["te"], parsed["tpa"])
+                _send_tg(tg_id, "%s Copy map: %s" % ("✅" if res.get("ok") else "❌", res.get("message", "")))
+            start_job("map_copy", work_mc)
+            return jsonify({"ok": True, "message": "Copy map started — result on Telegram"})
         if action in ("bump_front", "bump_rear", "bump_both", "bump_front_all", "bump_rear_all", "bump_both_all"):
             email, password = sess["email"], sess["password"]
             if "both" in action:

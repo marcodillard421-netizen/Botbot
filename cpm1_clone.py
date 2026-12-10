@@ -2718,3 +2718,42 @@ def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=No
 # Ensure module is discoverable as 'cpm1_clone' even if loaded under another name
 import sys as _sys
 _sys.modules.setdefault("cpm1_clone", _sys.modules.get(__name__))
+
+def copy_map_from_account(src_email, src_pass, tgt_email, tgt_pass):
+    import hashlib, uuid
+    base="https://cpm-1.ogames.kz/api/sandbox-service/v1"
+    s=nuker.login(src_email,src_pass); t=nuker.login(tgt_email,tgt_pass)
+    if not s.get("ok"): return {"ok":False,"message":"Source login failed"}
+    if not t.get("ok"): return {"ok":False,"message":"Target login failed"}
+    sh={"Authorization":"Bearer "+s["auth"],"X-Firebase-Token":"Bearer "+s["auth"],"Accept":"*/*","User-Agent":"UnityPlayer/2022.3.62f2 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)","X-Unity-Version":"2022.3.62f2"}
+    th={"User-Agent":"UnityPlayer/2022.3.62f2 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)","Accept":"*/*","Content-Type":"application/json; charset=utf-8","X-Client-Platform":"ANDROID","X-Client-Version":"4.10.0.1","X-Client-DeviceId":hashlib.md5(t["firebase_uid"].encode()).hexdigest(),"X-Firebase-Token":"Bearer "+t["auth"],"X-Unity-Version":"2022.3.62f2"}
+    try:
+        r=requests.get(f"{base}/maps/author/{s['firebase_uid']}",headers=sh,timeout=30)
+        if r.status_code!=200: return {"ok":False,"message":"List maps HTTP %s"%r.status_code}
+        lj=r.json()
+    except Exception as e: return {"ok":False,"message":str(e)[:120]}
+    maps=[]
+    if isinstance(lj,dict):
+        for k in ("result","data","maps","items"):
+            if isinstance(lj.get(k),list): maps=lj[k]; break
+        if not maps and (lj.get("id") or lj.get("_id")): maps=[lj]
+    elif isinstance(lj,list): maps=lj
+    cloned=0
+    for i,m in enumerate(maps):
+        if not isinstance(m,dict): continue
+        sid=str(m.get("id") or m.get("_id") or ""); full=m
+        if not (isinstance(m.get("data"),dict) and isinstance(m["data"].get("p"),list)) and sid:
+            for url in (f"{base}/map/{sid}",f"{base}/maps/{sid}"):
+                try:
+                    gr=requests.get(url,headers=sh,timeout=45)
+                    if gr.status_code==200: full=gr.json(); break
+                except Exception: pass
+        data=full.get("data") if isinstance(full,dict) else None
+        if not isinstance(data,dict) or not isinstance(data.get("p"),list): continue
+        data=dict(data); data["v"]=max(3,int(data.get("v") or 3)); data.setdefault("cv",1)
+        name=(full.get("name") or "").strip() or f"map_{i+1}"
+        try:
+            ur=requests.post(f"{base}/map/updateOrCreate",headers={**th,"X-Request-Nonce":str(uuid.uuid4())},json={"name":name,"data":data},timeout=60)
+            if ur.status_code==200: cloned+=1
+        except Exception: pass
+    return {"ok":cloned>0,"message":"Copied %d/%d maps"%(cloned,len(maps))}
