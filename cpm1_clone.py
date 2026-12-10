@@ -28,8 +28,12 @@ def _signup_session():
         ip = SIGNUP_IPS[_signup_idx[0] % len(SIGNUP_IPS)]; _signup_idx[0] += 1
         sess = _signup_sessions.get(ip)
         if sess is None:
+            class _SrcAdapter(requests.adapters.HTTPAdapter):
+                def init_poolmanager(self, *a, **kw):
+                    kw["source_address"] = (ip, 0)
+                    return super().init_poolmanager(*a, **kw)
             sess = requests.Session()
-            sess.mount("https://", requests.adapters.HTTPAdapter(pool_connections=5, pool_maxsize=20, max_retries=0, source_address=(ip, 0)))
+            sess.mount("https://", _SrcAdapter(pool_connections=5, pool_maxsize=20, max_retries=0))
             _signup_sessions[ip] = sess
         now = time.time()
         wait = max(0.0, _signup_next.get(ip, 0.0) - now)
