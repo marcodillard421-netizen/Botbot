@@ -17,14 +17,26 @@ import time
 CLONE_WORKERS = 10          # bulk account workers
 CAR_CLONE_WORKERS = 5       # maximum parallel car saves per account
 _signup_lock = threading.Lock()
-_signup_next = [0.0]
-def _pace_signup():
+_signup_next = {}
+_signup_idx = [0]
+_signup_sessions = {}
+SIGNUP_IPS = [x.strip() for x in os.environ.get("SIGNUP_IPS","").split(",") if x.strip()]
+def _signup_session():
+    if not SIGNUP_IPS:
+        return http_session, ""
     with _signup_lock:
+        ip = SIGNUP_IPS[_signup_idx[0] % len(SIGNUP_IPS)]; _signup_idx[0] += 1
+        sess = _signup_sessions.get(ip)
+        if sess is None:
+            sess = requests.Session()
+            sess.mount("https://", requests.adapters.HTTPAdapter(pool_connections=5, pool_maxsize=20, max_retries=0, source_address=(ip, 0)))
+            _signup_sessions[ip] = sess
         now = time.time()
-        wait = max(0.0, _signup_next[0] - now)
-        _signup_next[0] = max(now, _signup_next[0]) + 0.7
+        wait = max(0.0, _signup_next.get(ip, 0.0) - now)
+        _signup_next[ip] = max(now, _signup_next.get(ip, 0.0)) + 0.7
     if wait:
         time.sleep(wait)
+    return sess, ip
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
@@ -1339,8 +1351,8 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
         t_email = _rand_gmail()
         t_pass = _rand_password()
         try:
-            _pace_signup()
-            r = http_session.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
+            _sess, _ip = _signup_session()
+            r = _sess.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
             task_diagnostics["registration_http_status"] = r.status_code
             if "idToken" in r.text:
                 reg_ok = True
