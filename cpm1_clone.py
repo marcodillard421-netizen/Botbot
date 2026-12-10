@@ -16,6 +16,15 @@ import time
 # Parallel cloning
 CLONE_WORKERS = 10          # bulk account workers
 CAR_CLONE_WORKERS = 5       # maximum parallel car saves per account
+_signup_lock = threading.Lock()
+_signup_next = [0.0]
+def _pace_signup():
+    with _signup_lock:
+        now = time.time()
+        wait = max(0.0, _signup_next[0] - now)
+        _signup_next[0] = max(now, _signup_next[0]) + 0.7
+    if wait:
+        time.sleep(wait)
 BULK_CLONE_LIMIT_NON_ADMIN = 150
 BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
 BULK_CLONE_LIMIT_ADMIN = 300
@@ -1330,6 +1339,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
         t_email = _rand_gmail()
         t_pass = _rand_password()
         try:
+            _pace_signup()
             r = http_session.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
             task_diagnostics["registration_http_status"] = r.status_code
             if "idToken" in r.text:

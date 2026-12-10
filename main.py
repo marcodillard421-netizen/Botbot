@@ -497,6 +497,7 @@ _pending_receipt = {}
 _jobs = {}
 _cancelled_jobs=set()
 _job_lock = threading.Lock()
+_bulk_lock = threading.Lock()  # one bulk/generator job at a time
 _JOBS_DIR = Path(os.environ.get("JOBS_DIR") or (Path(__file__).resolve().parent / "jobs_data"))
 try:
     _JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -569,6 +570,12 @@ def start_job(name, target, *args, job_id=None, **kwargs):
     )
 
     def runner():
+        _queued = name in ("bulk_clone", "generate_design")
+        if _queued:
+            if not _bulk_lock.acquire(blocking=False):
+                job_set(jid, status="queued", message="Queued — waiting for current bulk clone")
+                _bulk_lock.acquire()
+            job_set(jid, status="running", message="Starting…")
         try:
             target(*args, **kwargs)
             cur = job_get(jid) or {}
@@ -577,6 +584,10 @@ def start_job(name, target, *args, job_id=None, **kwargs):
         except Exception as e:
             print("job", name, "error", e)
             job_set(jid, status="error", percent=100, message=str(e)[:200], error=str(e)[:200])
+        finally:
+            if _queued:
+                try: _bulk_lock.release()
+                except Exception: pass
 
     th = threading.Thread(target=runner, name="job-%s-%s" % (name, jid), daemon=False)
     th.start()
