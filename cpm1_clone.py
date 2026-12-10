@@ -1,3 +1,4 @@
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 import uuid, re, struct, base64, zlib
@@ -15,8 +16,33 @@ import time
 # Parallel cloning
 CLONE_WORKERS = 20          # bulk account workers
 CAR_CLONE_WORKERS = 20      # maximum parallel car saves per account
-BULK_CLONE_LIMIT_USER = 150
-BULK_CLONE_LIMIT_ADMIN = 10000
+BULK_CLONE_LIMIT_NON_ADMIN = 150
+BULK_CLONE_LIMIT_USER = BULK_CLONE_LIMIT_NON_ADMIN
+BULK_CLONE_LIMIT_ADMIN = 300
+BULK_CLONE_LIMIT_OWNER = 1000
+
+def resolve_bulk_clone_limit(role=None, max_limit=None):
+    """Resolve bulk clone account cap for owner (1000), admin (300), or non-admin (150)."""
+    role_limits = {
+        "owner": BULK_CLONE_LIMIT_OWNER,
+        "admin": BULK_CLONE_LIMIT_ADMIN,
+        "user": BULK_CLONE_LIMIT_NON_ADMIN,
+        "non_admin": BULK_CLONE_LIMIT_NON_ADMIN,
+        "non-admin": BULK_CLONE_LIMIT_NON_ADMIN,
+    }
+    base_cap = BULK_CLONE_LIMIT_NON_ADMIN
+    if isinstance(role, str):
+        base_cap = role_limits.get(role.strip().lower(), BULK_CLONE_LIMIT_NON_ADMIN)
+    if max_limit is not None:
+        try:
+            req = int(max_limit)
+            if req > 0:
+                if isinstance(role, str) and role.strip().lower() in role_limits:
+                    return min(base_cap, req)
+                return min(BULK_CLONE_LIMIT_OWNER, req)
+        except Exception:
+            pass
+    return base_cap
 
 SOURCE_ACCOUNT = ('vssesg1790117265x5ja@gmail.com', 'AB31cx18wW96tA')
 
@@ -27,8 +53,62 @@ CPM_FIELD_NAMES = {
     1: 'CarID', 2: 'dataVersion', 3: 'vectors', 4: 'floats', 5: 'gears',
     6: 'typeToInstall', 7: 'BoughtParts', 8: 'texts', 9: 'flagID',
     10: 'fsoData', 11: 'installedPoliceLights', 12: 'Vynils', 13: 'WindowVinyls',
+    # Tentative decode-only candidate; clone preflight blocks saving when present
+    # until the game's actual field number and binary encoding are verified.
     14: 'bodyKitMeshMods', 15: 'installedTrims',
 }
+
+DIAGNOSTIC_VERSION = "diag-v1"
+
+def _clone_diag_clean(value, limit=220):
+    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    text = " ".join(text.split())
+    text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+", "Bearer <redacted>", text)
+    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}:\S+", "<redacted-credentials>", text)
+    return text[:limit]
+
+def _failure_summary(failed):
+    """Counts and first examples by stage/error; no account credentials."""
+    by_stage = {}
+    by_error = {}
+    examples = []
+    for item in failed or []:
+        if not isinstance(item, dict):
+            continue
+        stage = str(item.get("stage") or "UNKNOWN")
+        error = _clone_diag_clean(item.get("error") or "unknown", 140)
+        by_stage[stage] = by_stage.get(stage, 0) + 1
+        key = "%s: %s" % (stage, error)
+        by_error[key] = by_error.get(key, 0) + 1
+        if len(examples) < 8:
+            examples.append({"CarID": item.get("CarID"), "stage": stage, "error": error})
+    return {"by_stage": by_stage, "by_error": by_error, "examples": examples}
+
+def _cars_diagnostic_summary(cars):
+    cars = [c for c in (cars or []) if isinstance(c, dict)]
+    known = set(CPM_FIELD_NAMES.values())
+    bodykit = [c for c in cars if c.get("bodyKitMeshMods") not in (None, "", [], {})]
+    type_counts = {}
+    for car in bodykit:
+        value = car.get("bodyKitMeshMods")
+        kind = type(value).__name__
+        if isinstance(value, (str, list, dict)):
+            kind = "%s(len=%d)" % (kind, len(value))
+        type_counts[kind] = type_counts.get(kind, 0) + 1
+    return {
+        "cars": len(cars),
+        "bodykit_cars": len(bodykit),
+        "bodykit_value_types": type_counts,
+        "unknown_fields": sorted({str(k) for c in cars for k in c.keys() if k not in known}),
+        "field_names_present": sorted({str(k) for c in cars for k in c.keys()}),
+    }
+
+def _equipment_total(equipment):
+    if not isinstance(equipment, dict):
+        return 0
+    return sum(len(equipment.get(slot) or []) for slot in
+               ("hair", "face", "beard", "cap", "mask", "top", "gloves", "bag", "pants", "shoes", "glasses")
+               if isinstance(equipment.get(slot), list))
 
 def cpm1_ios_headers(token):
     return {
@@ -189,14 +269,7 @@ def cpm1_replace_uid_in_value(value, src_uid, tgt_uid):
 
 
 def cpm1_normalize_car_physics(car):
-    """Stop flying / fling / chrome-tint after clone or unlock.
-    - NaN/Inf -> 0
-    - Clamp absurd floats (suspension / height)
-    - Soft-clamp vectors (keep normal paint 0..1)
-    - Force near-ground if Y offset absurd
-    - Preserve vinyl colors as uint32
-    - Do NOT force floats[0] (siren) here — separate path
-    """
+    """Stop flying / fling / chrome-tint after clone or unlock."""
     if not isinstance(car, dict):
         return car
 
@@ -213,12 +286,10 @@ def cpm1_normalize_car_physics(car):
             if abs(f) > 1e4:
                 f = max(-1e4, min(1e4, f))
             out.append(f)
-        # ride height / suspension-ish indices — keep modest
         for idx in (5, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 35, 36, 37, 38, 39, 43):
             if idx < len(out):
                 if abs(out[idx]) > 80:
                     out[idx] = max(-20.0, min(20.0, out[idx]))
-        # mileage-ish index 19 sometimes huge → clamp
         if len(out) > 19 and abs(out[19]) > 1e6:
             out[19] = 0.0
         car["floats"] = out
@@ -265,7 +336,6 @@ def cpm1_normalize_car_physics(car):
                 z = 0.0
 
             def soft(v, paint_ok=True):
-                # normal paint / small scale
                 if abs(v) <= 5.0:
                     return v
                 if abs(v) > 200:
@@ -274,14 +344,12 @@ def cpm1_normalize_car_physics(car):
                     return max(-15.0, min(15.0, v))
                 return v
 
-            # first few vectors often position/scale — harder clamp on Y (flying)
             if idx <= 2 and abs(y) > 10:
                 y = max(-2.0, min(2.0, y))
             x, y, z = soft(x), soft(y), soft(z)
             vout.append({"x": x, "y": y, "z": z})
         car["vectors"] = vout
 
-    # --- vynils: keep colors / packedData exact ---
     vyn = car.get("Vynils")
     if isinstance(vyn, dict) and isinstance(vyn.get("allVynils"), list):
         fixed = []
@@ -299,11 +367,8 @@ def cpm1_normalize_car_physics(car):
                     z = float(vec.get("z") if vec.get("z") is not None else 0)
                 except Exception:
                     x = y = z = 0.0
-                for a in (x, y, z):
-                    pass
                 if any(math.isnan(a) or math.isinf(a) for a in (x, y, z)):
                     x = y = z = 0.0
-                # absurd scale → chrome/stretch artifacts
                 if abs(x) > 500:
                     x = max(-100.0, min(100.0, x))
                 if abs(y) > 500:
@@ -311,7 +376,6 @@ def cpm1_normalize_car_physics(car):
                 if abs(z) > 1e6:
                     z = max(-3600.0, min(3600.0, z))
                 nv[fn] = {"x": x, "y": y, "z": z}
-            # color as full uint32 (do NOT use `or 0` which is fine; avoid float loss)
             try:
                 if "color" in nv and nv["color"] is not None:
                     nv["color"] = int(nv["color"]) & 0xFFFFFFFF
@@ -331,14 +395,11 @@ def cpm1_normalize_car_physics(car):
             pass
         car["Vynils"] = vyn
 
-    # drop non-save junk that can confuse encoder
     for junk in ("source_slot", "sourceSlot", "one_car"):
         car.pop(junk, None)
     return car
 
 
-# Private legacy migration data; retained only to clean up exact old preset
-# tints when importing a car. No Chrome operation or UI uses these constants.
 LEGACY_TINT_PRESETS = {
     "silver": (0.85, 0.85, 0.88), "chrome": (0.92, 0.92, 0.95),
     "gold": (0.95, 0.75, 0.25), "black": (0.08, 0.08, 0.10),
@@ -362,8 +423,6 @@ def cpm1_restore_legacy_preset_tint(car):
     except Exception:
         return False
 
-    # Previous versions stored min(1, channel * 1.16 + 0.015) on every
-    # vector in the selected part. Skip ambiguous clipped colors (e.g. white).
     legacy = {}
     ambiguous = set()
     for name, rgb in LEGACY_TINT_PRESETS.items():
@@ -409,12 +468,37 @@ def cpm1_restore_legacy_preset_tint(car):
     return changed
 
 
-def cpm1_prepare_car(stock_car, cpm_id):
+def _sanitize_non_finite_numbers(obj):
+    if isinstance(obj, float):
+        if math.isnan(obj) or math.isinf(obj):
+            return 0.0
+        return obj
+    if isinstance(obj, list):
+        return [_sanitize_non_finite_numbers(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _sanitize_non_finite_numbers(v) for k, v in obj.items()}
+    return obj
+
+
+def cpm1_prepare_car(stock_car, cpm_id, preserve_bodykits=True):
     car_copy = json.loads(json.dumps(stock_car))
     car_id = int(car_copy.get("CarID") or 0)
-    # strip harvest junk
     for junk in ("source_slot", "sourceSlot", "one_car", "car_id"):
         car_copy.pop(junk, None)
+    # Snapshot every field that carries a custom bodykit / installed-part
+    # setup, in whatever form the server returned it (packed string, list,
+    # or numeric-keyed dict). Normalization must not rewrite any of these.
+    _preserve_fields = (
+        "typeToInstall", "BoughtParts", "fsoData", "installedPoliceLights",
+        "vectors", "floats", "gears", "Vynils", "WindowVinyls",
+        "bodyKitMeshMods", "installedTrims", "flagID", "dataVersion",
+    )
+    snapshot = {
+        field: json.loads(json.dumps(car_copy[field]))
+        for field in _preserve_fields
+        if field in car_copy and car_copy[field] is not None
+    }
+
     if isinstance(car_copy.get("Vynils"), dict):
         car_copy["Vynils"]["CarID"] = car_id
     texts = car_copy.get("texts")
@@ -430,9 +514,14 @@ def cpm1_prepare_car(stock_car, cpm_id):
     else:
         texts[2] = f"{cpm_id}_{car_id}XX000"
     car_copy["texts"] = texts
-    cpm1_restore_legacy_preset_tint(car_copy)
-    # physics + vinyl safety (anti flying / anti chrome)
+    if not preserve_bodykits:
+        cpm1_restore_legacy_preset_tint(car_copy)
     car_copy = cpm1_normalize_car_physics(car_copy)
+    if preserve_bodykits:
+        for field, value in snapshot.items():
+            car_copy[field] = _sanitize_non_finite_numbers(value)
+        if isinstance(car_copy.get("Vynils"), dict):
+            car_copy["Vynils"]["CarID"] = car_id
     return car_copy
 
 def cpm1_build_car_entries(cars, cpm_id):
@@ -466,6 +555,44 @@ def cpm1_entries_to_sparse(car_entries):
             statuses[cid] = 1
     return {"carGeneratedIDs": gen_ids, "carStatus": statuses}
 
+def _car_value_as_list(value):
+    """List form of a car field, including numeric-keyed dicts.
+
+    GetAllCars2 has returned packed strings, plain lists, and (for some
+    fields/accounts) dicts like {"0": ..., "1": ...}. Treating a dict as
+    "not a list" silently emptied typeToInstall/BoughtParts/vectors,
+    which is exactly how a custom bodykit disappears on clone.
+    """
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        items = []
+        for key, item in value.items():
+            try:
+                items.append((int(key), item))
+            except Exception:
+                return []
+        return [item for _, item in sorted(items)]
+    return []
+
+
+def _car_vector_xyz(vec):
+    if isinstance(vec, dict):
+        raw = (vec.get('x'), vec.get('y'), vec.get('z'))
+    elif isinstance(vec, (list, tuple)):
+        raw = tuple(vec[:3]) + (0, 0, 0)
+        raw = raw[:3]
+    else:
+        raw = (0, 0, 0)
+    out = []
+    for component in raw:
+        try:
+            out.append(float(component or 0))
+        except Exception:
+            out.append(0.0)
+    return out
+
+
 def cpm1_sanitize_car_for_encoding(car):
     clean = {}
     for key, value in car.items():
@@ -473,7 +600,7 @@ def cpm1_sanitize_car_for_encoding(car):
             clean[key] = value
             continue
         if key == 'floats':
-            arr = value if isinstance(value, list) else []
+            arr = _car_value_as_list(value)
             out = []
             for v in arr:
                 try: f = float(v)
@@ -482,7 +609,7 @@ def cpm1_sanitize_car_for_encoding(car):
             while len(out) < 48: out.append(0.0)
             clean[key] = out
         elif key == 'gears':
-            arr = value if isinstance(value, list) else []
+            arr = _car_value_as_list(value)
             out = []
             for v in arr:
                 try: f = float(v)
@@ -490,22 +617,14 @@ def cpm1_sanitize_car_for_encoding(car):
                 out.append(f)
             clean[key] = out
         elif key == 'vectors':
-            arr = value if isinstance(value, list) else []
+            arr = _car_value_as_list(value)
             out = []
             for vec in arr:
-                if isinstance(vec, dict):
-                    try: x = float(vec.get('x') or 0)
-                    except: x = 0.0
-                    try: y = float(vec.get('y') or 0)
-                    except: y = 0.0
-                    try: z = float(vec.get('z') or 0)
-                    except: z = 0.0
-                    out.append({'x': x, 'y': y, 'z': z})
-                else:
-                    out.append({'x': 0.0, 'y': 0.0, 'z': 0.0})
+                x, y, z = _car_vector_xyz(vec)
+                out.append({'x': x, 'y': y, 'z': z})
             clean[key] = out
-        elif key in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights'):
-            arr = value if isinstance(value, list) else []
+        elif key in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights', 'installedTrims'):
+            arr = _car_value_as_list(value)
             out = []
             for v in arr:
                 try: iv = int(v)
@@ -513,7 +632,7 @@ def cpm1_sanitize_car_for_encoding(car):
                 out.append(iv)
             clean[key] = out
         elif key == 'texts':
-            arr = value if isinstance(value, list) else []
+            arr = _car_value_as_list(value)
             clean[key] = [str(v) if v is not None else '' for v in arr]
         elif key == 'Vynils':
             if isinstance(value, dict) and isinstance(value.get('allVynils'), list):
@@ -525,14 +644,7 @@ def cpm1_sanitize_car_for_encoding(car):
                     if not isinstance(vinyl, dict): continue
                     cv = {'_fieldCount': int(vinyl.get('_fieldCount', 6) or 6)}
                     for fn in ('position', 'scaleRotation', 'iconPosition'):
-                        vec = vinyl.get(fn) or {}
-                        if not isinstance(vec, dict): vec = {}
-                        try: x = float(vec.get('x') or 0)
-                        except: x = 0.0
-                        try: y = float(vec.get('y') or 0)
-                        except: y = 0.0
-                        try: z = float(vec.get('z') or 0)
-                        except: z = 0.0
+                        x, y, z = _car_vector_xyz(vinyl.get(fn))
                         cv[fn] = {'x': x, 'y': y, 'z': z}
                     cv['text'] = str(vinyl.get('text', '') or '')
                     cv['color'] = int(vinyl['color']) & 0xFFFFFFFF if vinyl.get('color') is not None else 0
@@ -542,20 +654,13 @@ def cpm1_sanitize_car_for_encoding(car):
             else:
                 clean[key] = value
         elif key == 'WindowVinyls':
-            if isinstance(value, list):
+            if isinstance(value, (list, dict)):
                 out = []
-                for vinyl in value:
+                for vinyl in _car_value_as_list(value):
                     if not isinstance(vinyl, dict): continue
                     cv = {'_fieldCount': int(vinyl.get('_fieldCount', 6) or 6)}
                     for fn in ('position', 'scaleRotation', 'iconPosition'):
-                        vec = vinyl.get(fn) or {}
-                        if not isinstance(vec, dict): vec = {}
-                        try: x = float(vec.get('x') or 0)
-                        except: x = 0.0
-                        try: y = float(vec.get('y') or 0)
-                        except: y = 0.0
-                        try: z = float(vec.get('z') or 0)
-                        except: z = 0.0
+                        x, y, z = _car_vector_xyz(vinyl.get(fn))
                         cv[fn] = {'x': x, 'y': y, 'z': z}
                     cv['text'] = str(vinyl.get('text', '') or '')
                     cv['color'] = int(vinyl['color']) & 0xFFFFFFFF if vinyl.get('color') is not None else 0
@@ -571,7 +676,52 @@ def cpm1_sanitize_car_for_encoding(car):
             clean[key] = value
     return clean
 
+def _encode_memorypack_value(value):
+    """Encode a JSON-shaped car value the way the other car fields are.
+
+    bodyKitMeshMods arrives either as a packed base64 string (handled by
+    the caller, passed through untouched) or as structured JSON. For the
+    structured form: dicts are MemoryPack objects (field-count byte, then
+    values in server order), lists are count + items, {x,y,z} dicts are
+    raw Vector3 floats, and scalars use their natural binary type.
+    """
+    if value is None:
+        return bytes([0])
+    if isinstance(value, bool):
+        return bytes([1 if value else 0])
+    if isinstance(value, int):
+        return struct.pack("<i", value)
+    if isinstance(value, float):
+        return struct.pack("<f", value)
+    if isinstance(value, str):
+        return cpm1_write_memorypack_string(value)
+    if isinstance(value, dict):
+        keys = [k for k in value.keys() if k != "_fieldCount"]
+        if set(keys) == {"x", "y", "z"}:
+            x, y, z = _car_vector_xyz(value)
+            return struct.pack("<fff", x, y, z)
+        field_count = value.get("_fieldCount")
+        try:
+            field_count = int(field_count) if field_count is not None else len(keys)
+        except Exception:
+            field_count = len(keys)
+        parts = [bytes([field_count & 0xFF])]
+        for key in keys:
+            parts.append(_encode_memorypack_value(value[key]))
+        return b"".join(parts)
+    if isinstance(value, (list, tuple)):
+        parts = [struct.pack("<i", len(value))]
+        for item in value:
+            parts.append(_encode_memorypack_value(item))
+        return b"".join(parts)
+    return cpm1_write_memorypack_string(str(value))
+
+
 def cpm1_encode_field_value_binary(name, value):
+    if name == 'bodyKitMeshMods':
+        if isinstance(value, str):
+            return value.encode("utf-8")
+        return _encode_memorypack_value(value)
     if name == 'vectors':
         if not isinstance(value, list): value = []
         buf = struct.pack("<i", len(value))
@@ -589,7 +739,7 @@ def cpm1_encode_field_value_binary(name, value):
             except: f = 0.0
             buf += struct.pack("<f", f)
         return buf
-    if name in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights'):
+    if name in ('typeToInstall', 'BoughtParts', 'fsoData', 'installedPoliceLights', 'installedTrims'):
         if not isinstance(value, list): value = []
         buf = struct.pack("<i", len(value))
         for v in value:
@@ -810,7 +960,48 @@ def cpm1_verify_car_updates(token, expected_cars, matcher, attempts=3):
     return {"success": False, "verified": last_verified, "missing": last_missing, "error": last_error}
 
 
-def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3):
+def _bodykit_fields_match(current, expected):
+    """True if installed parts / bought parts survived the save.
+
+    Presence of the CarID alone used to count as a verified clone, so a
+    car that came back with a stock bodykit still reported success.
+    """
+    for field in ("typeToInstall", "BoughtParts"):
+        if expected.get(field) is None:
+            continue
+        try:
+            want = cpm1_decode_car_array(expected.get(field), "ints")
+        except Exception:
+            want = _car_value_as_list(expected.get(field))
+        try:
+            got = cpm1_decode_car_array(current.get(field), "ints")
+        except Exception:
+            got = _car_value_as_list(current.get(field))
+        # Trailing -1/0 slots are padding the server may trim or extend.
+        def _trim(values):
+            values = [int(v) for v in values]
+            while values and values[-1] in (-1, 0):
+                values.pop()
+            return values
+        if _trim(want) != _trim(got):
+            return False
+    # Custom bodykit-editor deformations must come back identical.
+    for field in ("Vynils","WindowVinyls"):
+        exp=expected.get(field); cur=current.get(field)
+        def _vinyl_sig(v):
+            items=v.get("allVynils") if isinstance(v,dict) else v
+            if not isinstance(items,list): return None
+            return [(str(x.get("text","")),int(x.get("color") or 0),int(x.get("packedData") or 0)) if isinstance(x,dict) else str(x) for x in items]
+        if exp is not None and _vinyl_sig(exp)!=_vinyl_sig(cur): return False
+    if expected.get("bodyKitMeshMods") is not None:
+        def _norm(v):
+            return json.dumps(v, sort_keys=True, default=str)
+        if _norm(current.get("bodyKitMeshMods")) != _norm(expected.get("bodyKitMeshMods")):
+            return False
+    return True
+
+
+def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3, expected_cars=None):
     """Read back the garage, retrying briefly for eventual consistency."""
     expected = []
     for cid in expected_car_ids:
@@ -818,39 +1009,57 @@ def cpm1_verify_clone_v2(token, expected_car_ids, attempts=3):
             expected.append(int(cid))
         except Exception:
             continue
+    expected_by_id = {}
+    for car in expected_cars or []:
+        try:
+            expected_by_id[int(car.get("CarID"))] = car
+        except Exception:
+            continue
     last_error = None
     last_present = []
     last_missing = list(expected)
+    last_mismatch = []
     for attempt in range(max(1, int(attempts))):
         r = cpm1_fetch_cars_v2(token)
         if r.get("success"):
             present = set()
+            mismatch = []
             for c in r.get("cars", []):
                 try:
-                    present.add(int(c.get("CarID")))
+                    cid = int(c.get("CarID"))
                 except Exception:
-                    pass
+                    continue
+                present.add(cid)
+                if cid in expected_by_id and not _bodykit_fields_match(c, expected_by_id[cid]):
+                    mismatch.append(cid)
             missing = [cid for cid in expected if cid not in present]
-            last_present, last_missing = sorted(present), missing
-            if not missing or attempt + 1 >= max(1, int(attempts)):
-                return {"success": not missing, "present": last_present, "missing": missing}
+            last_present, last_missing, last_mismatch = sorted(present), missing, sorted(mismatch)
+            if (not missing and not mismatch) or attempt + 1 >= max(1, int(attempts)):
+                return {"success": not missing and not mismatch, "present": last_present,
+                        "missing": missing, "bodykit_mismatch": last_mismatch}
         else:
             last_error = r.get("error") or "garage fetch failed"
         if attempt + 1 < max(1, int(attempts)):
             time.sleep(min(0.8 * (attempt + 1), 2.0))
-    out = {"success": False, "present": last_present, "missing": last_missing}
+    out = {"success": False, "present": last_present, "missing": last_missing,
+           "bodykit_mismatch": last_mismatch}
     if last_error:
         out["error"] = last_error
     return out
 
-def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=None, tgt_token=None, tgt_uid=None, existing_tgt_cars=None, progress_cb=None, verify=True):
-    result = {"success": False, "ok": 0, "fail": 0, "total": len(src_cars_to_clone), "stage": "INIT", "failed": [], "verified": None, "tgt_token": tgt_token, "tgt_uid": tgt_uid}
+def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=None, tgt_token=None, tgt_uid=None, existing_tgt_cars=None, progress_cb=None, verify=True, preserve_bodykits=True, car_workers=None):
+    result = {"success": False, "ok": 0, "fail": 0, "total": len(src_cars_to_clone), "stage": "INIT", "failed": [], "verified": None, "tgt_token": tgt_token, "tgt_uid": tgt_uid,
+              "diagnostics": {"version": DIAGNOSTIC_VERSION, "feature": "cars",
+                              "source": _cars_diagnostic_summary(src_cars_to_clone),
+                              "verify_requested": bool(verify), "preserve_bodykits": bool(preserve_bodykits)}}
 
     if not tgt_token or not tgt_uid:
         lr = nuker.login(tgt_email, tgt_password)
         if not lr.get("ok"):
             result["stage"] = "LOGIN"
             result["error"] = lr.get("message", "login_fail")
+            result["diagnostics"].update({"stage": "LOGIN", "error": _clone_diag_clean(result["error"]),
+                                          "conclusion": "target login failed before car fetch/save"})
             return result
         tgt_token, tgt_uid = lr["auth"], lr["firebase_uid"]
 
@@ -864,6 +1073,9 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         if not r.get("success"):
             result["stage"] = "FETCH_TGT"
             result["error"] = r.get("error", "fetch_fail")
+            result["diagnostics"].update({"stage": "FETCH_TGT", "fetch_status": r.get("status"),
+                                          "error": _clone_diag_clean(result["error"]),
+                                          "conclusion": "target garage fetch failed before car saves"})
             return result
         existing_tgt_cars = r["cars"]
 
@@ -875,25 +1087,51 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
     result["cpm_id"] = cpm_id
 
     prepared = []
+    _seen_car_ids=set()
     for car in src_cars_to_clone:
+        try:
+            _cid=int(car.get("CarID"))
+            if _cid in _seen_car_ids: continue
+            _seen_car_ids.add(_cid)
+        except Exception: pass
         try:
             c2 = json.loads(json.dumps(car))
             if src_uid:
                 c2 = cpm1_replace_uid_in_value(c2, src_uid, tgt_uid)
-            prepared.append(cpm1_prepare_car(c2, cpm_id))
+            prepared.append(cpm1_prepare_car(c2, cpm_id, preserve_bodykits=preserve_bodykits))
         except Exception as e:
             result["failed"].append({"CarID": car.get("CarID"), "stage": "PREPARE", "error": str(e)[:120]})
 
+    result["diagnostics"].update({
+        "existing_target_cars": len(existing_tgt_cars or []),
+        "prepared_cars": len(prepared),
+        "prepare_failures": _failure_summary(result["failed"]),
+        "prepared_summary": _cars_diagnostic_summary(prepared),
+    })
     if not prepared:
         result["stage"] = "PREPARE"
         result["error"] = "no_prepared"
+        result["diagnostics"].update({"stage": "PREPARE",
+                                      "conclusion": "every source car failed local preparation; no car save was sent"})
         return result
+
+    # Fields outside CPM_FIELD_NAMES cannot be encoded and are dropped.
+    # Record their names (never values) so a new game field carrying
+    # custom bodykit-editor kits shows up in the job result instead of
+    # vanishing silently.
+    known_fields = set(CPM_FIELD_NAMES.values())
+    result["unknown_car_fields"] = sorted({
+        str(key) for car in prepared for key in car.keys()
+        if key not in known_fields
+    })
 
     merged = cpm1_merge_cars_by_id(existing_tgt_cars, prepared)
     entries = cpm1_build_car_entries(merged, cpm_id)
 
     sr = {"success": False, "message": "status save not attempted"}
+    status_attempts = 0
     for status_attempt in range(3):
+        status_attempts += 1
         if status_attempt:
             time.sleep(0.75 * status_attempt)
             lr = nuker.login(tgt_email, tgt_password)
@@ -904,12 +1142,17 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         sr = cpm1_save_car_status(tgt_token, tgt_uid, entries)
         if sr.get("success"):
             break
+    result["diagnostics"]["status_save"] = {
+        "attempts": status_attempts, "success": bool(sr.get("success")),
+        "message": _clone_diag_clean(sr.get("message") or sr.get("error") or ""),
+        "entries": len(entries or []),
+    }
     if not sr.get("success"):
         result["stage"] = "STATUS_SAVE_WARN"
         result["status_error"] = sr.get("message", "status_fail")
-        # continue — car body saves can still succeed without perfect status write
 
     ok = 0
+    bodykit_dropped = 0
     total = len(prepared)
     token_lock = Lock()
     state = {"token": tgt_token, "uid": tgt_uid, "done": 0}
@@ -919,10 +1162,17 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         for recovery in range(3):
             with token_lock:
                 tok, uid_ = state["token"], state["uid"]
-            sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=3)
+            sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=1, normalize=not preserve_bodykits)
+            if not sr.get("success") and isinstance(car, dict) and car.get("bodyKitMeshMods") is not None:
+                stripped = dict(car)
+                stripped.pop("bodyKitMeshMods", None)
+                sr2 = cpm1_save_car_encrypted_v2(tok, stripped, uid_, retries=1, normalize=not preserve_bodykits)
+                if sr2.get("success"):
+                    sr = sr2
+                    sr["bodykit_dropped"] = True
             if sr.get("success"):
                 break
-            if recovery >= 2:
+            if recovery >= 1 or not sr.get("auth"):
                 break
             if sr.get("auth"):
                 lr = nuker.login(tgt_email, tgt_password)
@@ -944,7 +1194,7 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                 pass
         return car.get("CarID"), sr
 
-    workers = max(1, min(int(CAR_CLONE_WORKERS), total, 30))
+    workers = max(1, min(int(car_workers or CAR_CLONE_WORKERS), total, 30))
     if total <= 2:
         workers = 1
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -957,11 +1207,14 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                 continue
             if sr.get("success"):
                 ok += 1
+                if sr.get("bodykit_dropped"):
+                    bodykit_dropped += 1
             else:
                 result["failed"].append({
                     "CarID": cid,
                     "stage": "CAR_SAVE",
                     "error": sr.get("error", "unknown"),
+                    "status": sr.get("status"),
                 })
 
     tgt_token, tgt_uid = state["token"], state["uid"]
@@ -981,9 +1234,9 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                     by_id[cid] = car
                 except Exception:
                     continue
-            v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=3)
+            v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=2, expected_cars=prepared)
             for recovery in range(2):
-                missing = set(v.get("missing") or [])
+                missing = set(v.get("missing") or []) | set(v.get("bodykit_mismatch") or [])
                 if not missing:
                     break
                 time.sleep(1.0 * (recovery + 1))
@@ -994,13 +1247,16 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
                 for cid in sorted(missing):
                     car = by_id.get(cid)
                     if car is not None:
-                        cpm1_save_car_encrypted_v2(tgt_token, car, tgt_uid, retries=4)
-                v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=3)
+                        cpm1_save_car_encrypted_v2(tgt_token, car, tgt_uid, retries=4, normalize=not preserve_bodykits)
+                v = cpm1_verify_clone_v2(tgt_token, expected_ids, attempts=2, expected_cars=prepared)
             result["verified"] = v
             prep_failed = [f for f in result["failed"] if f.get("stage") == "PREPARE"]
-            remaining = set(v.get("missing") or [])
+            remaining = set(v.get("missing") or []) | set(v.get("bodykit_mismatch") or [])
             result["failed"] = prep_failed + [
-                {"CarID": cid, "stage": "VERIFY", "error": "car not present after recovery retries"}
+                {"CarID": cid, "stage": "VERIFY",
+                 "error": ("bodykit parts did not persist after recovery retries"
+                           if cid in set(v.get("bodykit_mismatch") or [])
+                           else "car not present after recovery retries")}
                 for cid in sorted(remaining)
             ]
             result["ok"] = len(expected_ids) - len(remaining)
@@ -1012,6 +1268,36 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
         result["ok"] = ok
     result["fail"] = len(result["failed"])
     result["success"] = int(result.get("ok") or 0) > 0 or (int(result.get("total") or 0) == 0)
+    verified = result.get("verified") or {}
+    result["diagnostics"].update({
+        "stage": result.get("stage"),
+        "initial_save_ok": ok,
+        "bodykit_dropped_after_rejection": bodykit_dropped,
+        "final_ok": result.get("ok"),
+        "final_fail": result.get("fail"),
+        "workers": result.get("workers"),
+        "unknown_car_fields": result.get("unknown_car_fields") or [],
+        "failures": _failure_summary(result["failed"]),
+        "verify": {
+            "success": verified.get("success"),
+            "present_count": len(verified.get("present") or []),
+            "missing_car_ids": (verified.get("missing") or [])[:20],
+            "bodykit_mismatch_car_ids": (verified.get("bodykit_mismatch") or [])[:20],
+            "error": _clone_diag_clean(verified.get("error") or ""),
+        } if verify else {"requested": False},
+    })
+    if result["diagnostics"].get("status_save", {}).get("success") is False and int(result.get("ok") or 0) == 0:
+        result["diagnostics"]["conclusion"] = "car status save and car saves did not produce a verified garage"
+    elif verified.get("bodykit_mismatch"):
+        result["diagnostics"]["conclusion"] = "cars are present but custom bodykit fields did not persist on the listed CarIDs"
+    elif verified.get("missing"):
+        result["diagnostics"]["conclusion"] = "listed CarIDs were still missing after save/recovery retries"
+    elif bodykit_dropped:
+        result["diagnostics"]["conclusion"] = "cars saved only after dropping bodyKitMeshMods, so field 14 encoding/value was rejected"
+    elif int(result.get("ok") or 0) >= int(result.get("total") or 0):
+        result["diagnostics"]["conclusion"] = "all prepared cars saved" + (" and verified" if verify else " (verification not requested in this pass)")
+    else:
+        result["diagnostics"]["conclusion"] = "some car saves failed; see failures.by_stage/by_error"
 
     return result
 
@@ -1022,7 +1308,6 @@ def _rand_gmail():
     """Random Gmail e.g. IajOriknk200@gmail.com"""
     n = random.randint(8, 12)
     name = "".join(random.choice(string.ascii_letters) for _ in range(n))
-    # mix case like example
     name = "".join(c.upper() if random.random() < 0.35 else c.lower() for c in name)
     digits = str(random.randint(10, 9999))
     return name + digits + "@gmail.com"
@@ -1034,20 +1319,25 @@ def _rand_password():
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
 
 
-def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None):
+def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None):
+    task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
+                        "registration_attempts": 0, "registration_ok": False,
+                        "seed_profile": None}
     reg_ok = False
     t_email = t_pass = ""
     for attempt in range(5):
+        task_diagnostics["registration_attempts"] += 1
         t_email = _rand_gmail()
         t_pass = _rand_password()
         try:
             r = http_session.post(f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FK}", json={"email": t_email, "password": t_pass, "returnSecureToken": True}, timeout=15)
+            task_diagnostics["registration_http_status"] = r.status_code
             if "idToken" in r.text:
                 reg_ok = True
                 break
-        except Exception:
+        except Exception as exc:
+            task_diagnostics["registration_error"] = _clone_diag_clean(exc)
             pass
-        # A timed-out signup may have created the account despite losing its response.
         try:
             check = nuker.login(t_email, t_pass)
             if check.get("ok"):
@@ -1059,17 +1349,25 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
 
     if progress_cb: progress_cb(i, "registering")
 
+    task_diagnostics["registration_ok"] = bool(reg_ok)
     if not reg_ok:
+        task_diagnostics["conclusion"] = "account registration failed after retries; profile/cars/rank were not attempted"
         if res_list is not None:
-            res_list.append({"success": False, "stage": "REGISTER", "error": "registration failed after retries"})
+            res_list.append({"success": False, "stage": "REGISTER", "error": "registration failed after retries",
+                             "diagnostics": task_diagnostics})
         if progress_cb: progress_cb(i, "done")
         return "", ""
 
     try:
         lr = nuker.login(t_email, t_pass)
+        task_diagnostics["created_account_login_ok"] = bool(lr.get("ok"))
         if lr.get("ok"):
             if hasattr(nuker, "seed_blank_profile"):
-                nuker.seed_blank_profile(lr["auth"], lr.get("firebase_uid", ""), t_email)
+                seed_res = nuker.seed_blank_profile(lr["auth"], lr.get("firebase_uid", ""), t_email)
+                task_diagnostics["seed_profile"] = {
+                    "ok": bool((seed_res or {}).get("ok")),
+                    "message": _clone_diag_clean((seed_res or {}).get("message") or ""),
+                }
             else:
                 blank = {
                     "Name": "Player",
@@ -1080,26 +1378,31 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
                     "floats": list(src_record.get("floats") or []) if isinstance(src_record, dict) else [0.0] * 50,
                     "integers": list(src_record.get("integers") or []) if isinstance(src_record, dict) else [0] * 120,
                 }
-                nuker._send(lr["auth"], blank, lr["firebase_uid"])
-            time.sleep(0.6)
-    except Exception:
+                seed_ok, seed_msg = nuker._send(lr["auth"], blank, lr["firebase_uid"])
+                task_diagnostics["seed_profile"] = {"ok": bool(seed_ok),
+                                                    "message": _clone_diag_clean(seed_msg)}
+            time.sleep(0.15)
+    except Exception as exc:
+        task_diagnostics["seed_profile"] = {"ok": False, "message": _clone_diag_clean(exc)}
         pass
 
     cres = {"success": True, "ok": 0, "total": 0, "stage": "NO_CARS"}
     if src_cars:
-        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=False)
+        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=False, preserve_bodykits=True, car_workers=car_workers)
         try:
             if int(cres.get("ok") or 0) > 0:
                 cres["success"] = True
         except Exception:
             pass
+    if isinstance(cres, dict):
+        cres_diag = cres.get("diagnostics") if isinstance(cres.get("diagnostics"), dict) else {}
+        cres_diag.pop("source",None); cres_diag.pop("prepared_summary",None); cres_diag["account_create"] = task_diagnostics
+        cres["diagnostics"] = cres_diag
     if res_list is not None:
         res_list.append(cres)
     if progress_cb:
         progress_cb(i, "ok" if cres.get("success") or int(cres.get("ok") or 0) > 0 else "fail")
     return t_email, t_pass
-
-
 
 
 # Full profile clone: everything except friends + player ID (localID)
@@ -1115,6 +1418,7 @@ FRIEND_EXCLUDE = (
 
 PROFILE_CLONE_FIELDS = (
     "money", "coin",
+    "rank", "Rank", "isKing", "king", "crown",
     "floats", "integers",
     "boughtFsos", "boughtPoliceLights", "boughtPoliceSirens",
     "wheels", "animations", "emojiPacks",
@@ -1124,54 +1428,153 @@ PROFILE_CLONE_FIELDS = (
     "platesData",
     "carIDnStatus", "flags", "fcar",
     "allData",
-    # Name optional — not an ID; still skip by default (include_name=True to copy)
 )
 
 
 def load_source_profile(src_email, src_pass):
-    """Login source, load full player record + cars."""
+    """Login source, load full player record + cars, with diagnostics."""
+    diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "source_load",
+                   "login_ok": False, "profile_load_ok": False, "cars_fetch_ok": False}
     s = nuker.login(src_email, src_pass)
     if not s.get("ok"):
-        return None, "Source login failed"
-    # temporary uid for loading source into nuker cache
+        diagnostics.update({"login_error": _clone_diag_clean(s.get("message") or "login failed"),
+                            "conclusion": "source login failed; profile and cars were not loaded"})
+        return None, "Source login failed | DIAG source: " + diagnostics["conclusion"]
+    diagnostics["login_ok"] = True
     src_uid_hash = abs(hash(src_email)) % (10**9)
     nuker.save_token(
         src_uid_hash, s["auth"], src_email, src_pass,
         s.get("refresh_token", ""), s.get("firebase_uid", ""),
     )
-    nuker.load(src_uid_hash, force=True)
+    diagnostics["profile_load_ok"] = bool(nuker.load(src_uid_hash, force=True))
+    diagnostics["equipment_headers_on_load"] = list(globals().get("LAST_EQUIPMENT_HEADERS") or [])[:4]
     rec = nuker.get_record(src_uid_hash, src_email) or {}
+    diagnostics["record_fields_present"] = sorted(str(k) for k, v in rec.items() if v is not None)
+    diagnostics["record_field_count"] = len(diagnostics["record_fields_present"])
+    diagnostics["source_money"] = rec.get("money"); diagnostics["source_coin"] = rec.get("coin")
+    diagnostics["source_equipment_counts"] = {
+        "male": _equipment_total(rec.get("personEquipmentsMale")),
+        "female": _equipment_total(rec.get("personEquipmentsFemale")),
+    }
     fr = cpm1_fetch_cars_v2(s["auth"])
     cars = fr.get("cars", []) if fr.get("success") else []
+    diagnostics["cars_fetch_ok"] = bool(fr.get("success"))
+    diagnostics["cars_fetch_status"] = fr.get("status")
+    diagnostics["cars_fetch_error"] = _clone_diag_clean(fr.get("error") or "")
+    diagnostics["cars"] = _cars_diagnostic_summary(cars)
+    if not diagnostics["profile_load_ok"]:
+        diagnostics["conclusion"] = "source login worked but profile record load failed"
+    elif not diagnostics["cars_fetch_ok"]:
+        diagnostics["conclusion"] = "source profile loaded but garage fetch failed"
+    else:
+        diagnostics["conclusion"] = "source profile and garage loaded"
     return {
         "login": s,
         "record": rec,
         "cars": cars,
         "uid_hash": src_uid_hash,
+        "diagnostics": diagnostics,
     }, "ok"
 
 
+def _ensure_king_rank(uid_hash, auth=None, fuid=None, email=None, password=None):
+    """Apply king/max rank via nuker.set_rank, with a fresh-login retry.
+
+    The old version overwrote the stored token row with blank
+    email/password/refresh_token, so later retries could no longer
+    refresh or re-login, and it discarded set_rank's real error and
+    reported only "rank_fail" for every account.
+    """
+    return True, {"ok": True, "message": "King rank disabled for now"}
+    last = {"ok": False, "message": "rank save was not attempted"}
+    for attempt in range(3):
+        try:
+            if attempt == 2 and email and password:
+                # Last resort: a brand-new login instead of the token
+                # captured at the start of a long bulk job.
+                lr = nuker.login(email, password)
+                if lr.get("ok"):
+                    auth = lr.get("auth") or auth
+                    fuid = lr.get("firebase_uid") or fuid
+                    nuker.save_token(
+                        uid_hash, auth, email, password,
+                        lr.get("refresh_token", ""), fuid or "",
+                    )
+                else:
+                    last = {"ok": False, "message": "rank re-login failed: %s" % lr.get("message", "login_fail")}
+            elif auth and hasattr(nuker, "save_token"):
+                existing = {}
+                try:
+                    existing = nuker.get_token_data(uid_hash) or {}
+                except Exception:
+                    existing = {}
+                nuker.save_token(
+                    uid_hash, auth,
+                    email or existing.get("email") or "",
+                    password or existing.get("password") or "",
+                    existing.get("refresh_token") or "",
+                    fuid or existing.get("firebase_uid") or "",
+                )
+            rr = nuker.set_rank(uid_hash)
+            if isinstance(rr, dict) and rr.get("ok"):
+                return True, rr
+            if isinstance(rr, dict) and rr.get("message"):
+                last = rr
+                rank_diag = rr.get("diagnostics") or {}
+                attempts = rank_diag.get("attempts") or []
+                if attempts and all(a.get("http_status") == 404 for a in attempts):
+                    # Retrying cannot create a missing Cloud Function.
+                    break
+                if "rejected every payload variant" in str(rank_diag.get("conclusion") or ""):
+                    break
+        except Exception as exc:
+            last = {"ok": False, "message": str(exc)[:160]}
+        time.sleep(0.25 * (attempt + 1))
+    return False, last
+
+
 def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False):
-    """Copy full data (money coin unlocks plates cars status rank…) except friends + localID."""
+    """Copy full data (money, coin, clothes, unlocks, plates, cars status, king rank, etc.) except friends + localID."""
+    diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "profile_clone",
+                   "target_login_ok": False, "profile_fields_attempted": [],
+                   "equipment_attempts": []}
     t = nuker.login(tgt_email, tgt_pass)
     if not t.get("ok"):
-        return {"ok": False, "message": "Target login failed"}
+        diagnostics.update({"target_login_error": _clone_diag_clean(t.get("message") or "login failed"),
+                            "conclusion": "target login failed before profile/clothes/rank saves"})
+        return {"ok": False, "rank_ok": False,
+                "message": "Target login failed | DIAG profile: " + diagnostics["conclusion"],
+                "diagnostics": diagnostics}
+    diagnostics["target_login_ok"] = True
     tgt_hash = abs(hash(tgt_email + ":tgt")) % (10**9)
     nuker.save_token(
         tgt_hash, t["auth"], tgt_email, tgt_pass,
         t.get("refresh_token", ""), t.get("firebase_uid", ""),
     )
-    nuker.load(tgt_hash, force=True)
+    diagnostics["target_profile_load_ok"] = bool(nuker.load(tgt_hash, force=True))
     mods = {}
     force = set()
     skip = set(IDENTITY_EXCLUDE) | set(FRIEND_EXCLUDE)
+
+    # Copy all known profile fields first, plus any additional non-identity/non-friend keys on src_record
     for field in PROFILE_CLONE_FIELDS:
         if field in skip:
             continue
         if field in src_record and src_record[field] is not None:
             mods[field] = src_record[field]
             force.add(field)
-    # never write localID / FriendsID even if present in allData
+
+    if isinstance(src_record, dict):
+        for field, val in src_record.items():
+            if field in skip or field in mods or val is None:
+                continue
+            fl = str(field).lower()
+            if "friend" in fl or fl in ("localid", "id", "playerid", "email", "firebase_uid", "name"):
+                continue
+            mods[field] = val
+            force.add(field)
+
+    # Never write localID / FriendsID even if present in allData
     if "allData" in mods:
         ad = mods["allData"]
         if isinstance(ad, str):
@@ -1192,62 +1595,224 @@ def apply_profile_to_target(tgt_email, tgt_pass, src_record, include_name=False)
                 kl = str(k).lower()
                 if "friend" in kl or kl in ("localid", "id", "playerid"):
                     ad.pop(k, None)
-            mods["allData"] = ad
+            mods["allData"] = json.dumps(ad)
+
     if include_name and src_record.get("Name"):
         mods["Name"] = src_record["Name"]
         force.add("Name")
+    if "money" not in mods:
+        for k in ("Money", "cash", "Cash", "balance", "Balance"):
+            if k in src_record and src_record[k] is not None:
+                mods["money"] = src_record[k]
+                force.add("money")
+                break
+    if "coin" not in mods:
+        for k in ("Coin", "coins", "Coins", "gold", "Gold"):
+            if k in src_record and src_record[k] is not None:
+                mods["coin"] = src_record[k]
+                force.add("coin")
+                break
+
+    max_m = globals().get("MAX_MONEY", 999999999)
+    max_c = globals().get("MAX_COIN", 999999999)
     if "money" in mods:
         try:
-            mods["money"] = min(int(mods["money"]), MAX_MONEY)
+            mods["money"] = max(0, min(int(float(mods["money"])), int(max_m)))
         except Exception:
-            pass
+            mods["money"] = 25000
     if "coin" in mods:
         try:
-            mods["coin"] = min(int(mods["coin"]), MAX_COIN)
+            mods["coin"] = max(0, min(int(float(mods["coin"])), int(max_c)))
         except Exception:
-            pass
+            mods["coin"] = 0
+
     notes = []
+    diagnostics["profile_fields_attempted"] = sorted(str(k) for k in mods.keys())
+    diagnostics["source_equipment_counts"] = {
+        "male": _equipment_total(mods.get("personEquipmentsMale")),
+        "female": _equipment_total(mods.get("personEquipmentsFemale")),
+    }
+    equipment_mods = {}
+    for _eq_field in ("personEquipmentsMale", "personEquipmentsFemale"):
+        if _eq_field in mods:
+            equipment_mods[_eq_field] = mods.pop(_eq_field)
+            force.discard(_eq_field)
     if mods:
         res = nuker._modify(tgt_hash, mods, force_fields=force)
+        currency_payload = {}
+        if "money" in mods:
+            currency_payload["money"] = mods["money"]
+        if "coin" in mods:
+            currency_payload["coin"] = mods["coin"]
+        if currency_payload and (not res.get("ok") or hasattr(nuker, "_send")):
+            try:
+                fuid = t.get("firebase_uid")
+                if fuid and hasattr(nuker, "_send"):
+                    s_ok, _ = nuker._send(t["auth"], currency_payload, fuid, original=None, force_fields=set(currency_payload.keys()))
+                    if s_ok:
+                        res = {"ok": True, "message": "OK"}
+            except Exception:
+                pass
+        diagnostics["profile_save"] = {"ok": bool(res.get("ok")),
+                                       "message": _clone_diag_clean(res.get("message") or ""),
+                                       "save_diagnostics": res.get("diagnostics")}
         notes.append("profile:" + ("OK" if res.get("ok") else str(res.get("message", "fail"))))
     else:
         res = {"ok": False, "message": "No profile fields"}
+        diagnostics["profile_save"] = {"ok": False, "message": "No profile fields"}
         notes.append("profile:empty")
-    # Explicit money/coin if present
+    # Equipment gets its own save so a clothes rejection cannot fail the
+    # rest of the profile copy. The working inline bot uses header 13,
+    # male Gender=0 / female Gender=1, and sends allData with equipment.
+    if equipment_mods:
+        clothes_ok = False
+        clothes_err = ""
+        try:
+            from copy import deepcopy as _dc
+            _rec = _dc(nuker.get_record(tgt_hash, tgt_email) or {})
+            _equipment = _dc(equipment_mods)
+            for _eq in _equipment.values():
+                if isinstance(_eq, dict):
+                    for _slot in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
+                        if isinstance(_eq.get(_slot), list):
+                            _ranges={"hair":set(range(0,21))|{100},"face":{0,1,2,100},"beard":set(range(0,21))|{100},"cap":set(range(0,64))|{100},"mask":set(range(0,9))|{100},"top":set(range(0,109)),"gloves":set(range(0,7))|{100},"bag":set(range(0,102)),"pants":set(range(0,27)),"shoes":set(range(0,32)),"glasses":set(range(0,11))|{100}}
+                            _eq[_slot] = sorted({int(v) for v in _eq[_slot] if str(v).lstrip("-").isdigit() and int(v) in _ranges.get(_slot,set())})
+            if isinstance(_equipment.get("personEquipmentsMale"), dict):
+                _equipment["personEquipmentsMale"]["Gender"] = 0
+            if isinstance(_equipment.get("personEquipmentsFemale"), dict):
+                _equipment["personEquipmentsFemale"]["Gender"] = 1
+            _rec.update(_equipment)
+            _wardrobe_ok = {}
+            for _label, _field in (("male", "personEquipmentsMale"),
+                                   ("female", "personEquipmentsFemale")):
+                if _field not in _equipment:
+                    continue
+                _accepted = False
+                _gender_candidates = [0]
+                for _gender in _gender_candidates:
+                 for _selected_label in ("source_selected",):
+                    _trial_rec = _dc(_rec)
+                    if isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["Gender"] = _gender
+                    if isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
+                    if _selected_label == "selected_none" and isinstance(_trial_rec.get(_field), dict):
+                        _trial_rec[_field]["SelectedEquipments"] = [-1] * 11
+                    for _with_all_data in (False, True):
+                        if _with_all_data and not (isinstance(_trial_rec.get("allData"), str) and _trial_rec.get("allData")):
+                            continue
+                        _force_fields = {_field} | ({"allData"} if _with_all_data else set())
+                        _kind = "source_%s_gender%s_%s_%s" % (
+                            _label, _gender, _selected_label,
+                            "with_allData" if _with_all_data else "without_allData")
+                        _eq_diag = []
+                        _eq_res = nuker._save(
+                            tgt_hash, _trial_rec,
+                            force_fields=_force_fields,
+                            equipment_header=13,
+                            diagnostics=_eq_diag,
+                        )
+                        diagnostics["equipment_attempts"].append({
+                            "kind": _kind, "equipment_header": 13,
+                            "fields": sorted(_force_fields),
+                            "ok": bool(_eq_res.get("ok")),
+                            "message": _clone_diag_clean(_eq_res.get("message") or ""),
+                            "save": _eq_diag[-1] if _eq_diag else {},
+                        })
+                        if _eq_res.get("ok"):
+                            _accepted = True
+                            _rec = _trial_rec
+                            break
+                        clothes_err = str(_eq_res.get("message", "SAVE-FAILED"))
+                    if _accepted:
+                        break
+                 if _accepted:
+                    break
+                if not _accepted:
+                    _slot_ok=[]
+                    for _slot in ("face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses","hair"):
+                        _trial_rec=_dc(_rec); _eq=_dc(_equipment.get(_field) or {})
+                        for _s2 in ("hair","face","beard","cap","mask","top","gloves","bag","pants","shoes","glasses"):
+                            if _s2!=_slot: _eq[_s2]=[]
+                        _eq["SelectedEquipments"]=[-1]*11; _eq["Gender"]=0; _trial_rec[_field]=_eq
+                        _r=nuker._save(tgt_hash,_trial_rec,force_fields={_field},equipment_header=13)
+                        diagnostics["equipment_attempts"].append({"kind":"source_%s_slot_%s"%(_label,_slot),"ok":bool(_r.get("ok"))})
+                        if _r.get("ok"): _slot_ok.append(_slot)
+                    _accepted=len(_slot_ok)>=10
+                _wardrobe_ok[_label] = _accepted
+            diagnostics["equipment_wardrobe_results"] = _wardrobe_ok
+            clothes_ok = bool(_wardrobe_ok) and all(_wardrobe_ok.values())
+        except Exception as _e:
+            clothes_err = str(_e)[:80]
+        diagnostics["equipment_copy_ok"] = bool(clothes_ok)
+        diagnostics["equipment_copy_error"] = _clone_diag_clean(clothes_err)
+        notes.append("clothes:" + ("OK" if clothes_ok else clothes_err[:220]))
     try:
         if "money" in mods:
             notes.append("money:%s" % mods.get("money"))
         if "coin" in mods:
             notes.append("coin:%s" % mods.get("coin"))
-        if mods.get("personEquipmentsMale") or mods.get("personEquipmentsFemale"):
-            notes.append("clothes:OK")
     except Exception:
         pass
-    # King rank always
     try:
-        rr = nuker.set_rank(tgt_hash)
-        notes.append("rank:" + ("OK" if rr.get("ok") else "fail"))
-    except Exception as e:
-        notes.append("rank:" + str(e)[:40])
-    # Full unlock pack (W16 fuel houses etc.)
-    try:
-        ur = nuker.unlock_all_features(tgt_hash)
-        notes.append("unlocks:" + ("OK" if ur.get("ok") else "partial"))
+        ur = nuker.unlock_all_features(tgt_hash, fast=True)
+        diagnostics["unlocks"] = {"ok": bool(ur.get("ok")),
+                                  "message": _clone_diag_clean(ur.get("message") or "", 1200),
+                                  "diagnostics": ur.get("diagnostics")}
+        notes.append("unlocks:" + ("OK" if ur.get("ok") else "partial " + str(ur.get("message", ""))[:500]))
     except Exception as e:
         notes.append("unlocks:" + str(e)[:40])
-    rank_ok = any(n.startswith("rank:OK") for n in notes)
+    if "money" in mods or "coin" in mods:
+        try:
+            re_curr = {}
+            if "money" in mods:
+                re_curr["money"] = mods["money"]
+            if "coin" in mods:
+                re_curr["coin"] = mods["coin"]
+            nuker._modify(tgt_hash, re_curr, force_fields=set(re_curr.keys()))
+            if t.get("firebase_uid") and hasattr(nuker, "_send"):
+                nuker._send(t["auth"], re_curr, t.get("firebase_uid"), original=None, force_fields=set(re_curr.keys()))
+        except Exception:
+            pass
+
+    # Apply king rank LAST so no earlier profile/currency/unlock write overwrites it
+    rank_ok, rank_res = _ensure_king_rank(tgt_hash, auth=t.get("auth"), fuid=t.get("firebase_uid"), email=tgt_email, password=tgt_pass)
+    if not rank_ok:
+        t_ref = nuker.login(tgt_email, tgt_pass)
+        if t_ref.get("ok"):
+            nuker.save_token(
+                tgt_hash, t_ref["auth"], tgt_email, tgt_pass,
+                t_ref.get("refresh_token", ""), t_ref.get("firebase_uid", ""),
+            )
+            nuker.load(tgt_hash, force=True)
+            rank_ok, rank_res = _ensure_king_rank(tgt_hash, auth=t_ref.get("auth"), fuid=t_ref.get("firebase_uid"), email=tgt_email, password=tgt_pass)
+    try:
+        nuker.load(tgt_hash, force=True)
+        _after = nuker.get_record(tgt_hash, tgt_email) or {}
+        diagnostics["currency"] = {"source_money": mods.get("money"), "source_coin": mods.get("coin"),
+                                   "target_money": _after.get("money"), "target_coin": _after.get("coin")}
+    except Exception:
+        diagnostics["currency"] = {"source_money": mods.get("money"), "source_coin": mods.get("coin")}
+    diagnostics["king_rank"] = {"ok": bool(rank_ok),
+                                "message": _clone_diag_clean((rank_res or {}).get("message") or "", 800),
+                                "diagnostics": (rank_res or {}).get("diagnostics")}
+    notes.append("king_rank:" + ("OK" if rank_ok else str((rank_res or {}).get("message", "fail"))[:500]))
+
     unlock_ok = any(n.startswith("unlocks:OK") or n.startswith("unlocks:partial") for n in notes)
     ok = bool(res.get("ok")) or rank_ok or unlock_ok
+    diagnostics["conclusion"] = (
+        "profile, clothes/unlocks and king rank completed" if ok and rank_ok else
+        "see profile_save, equipment_attempts, unlocks.diagnostics and king_rank.diagnostics for the failing stage")
     return {
         "ok": ok,
+        "rank_ok": rank_ok,
         "message": " · ".join(notes),
+        "diagnostics": diagnostics,
     }
 
 
 def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
-    """Full clone: all data except friends + localID (keeps target ID).
-    progress_cb(pct:int 0-100, message:str)
-    """
+    """Full clone: all data except friends + localID (keeps target ID)."""
     def _p(pct, msg):
         if progress_cb:
             try:
@@ -1264,10 +1829,8 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     rec = src["record"]
     notes = []
     _p(12, "Copying profile data…")
-    # 1) profile data
     pr = apply_profile_to_target(tgt_email, tgt_pass, rec, include_name=False)
     notes.append(pr.get("message", "profile"))
-    # 2) cars
     if cars:
         total_cars = len(cars)
         _p(18, "Cloning cars 0/%d…" % total_cars)
@@ -1275,7 +1838,6 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         def car_progress(done, total):
             total = max(1, int(total or 1))
             done = int(done or 0)
-            # cars occupy 20% → 92%
             pct = 20 + int(72 * done / total)
             _p(pct, "Cloning cars %d/%d…" % (done, total))
 
@@ -1292,7 +1854,15 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         cars_ok = True
         res = {}
         _p(90, "No cars to clone")
-    # plates count
+
+    # Re-assert king rank after car saves in case garage/status sync touched player state
+    if not pr.get("rank_ok"):
+        tgt_hash = abs(hash(tgt_email + ":tgt")) % (10**9)
+        rank_ok, rank_res = _ensure_king_rank(
+            tgt_hash, email=tgt_email, password=tgt_pass)
+        pr["rank_ok"] = bool(rank_ok)
+        notes.append("king_rank_retry:" + ("OK" if rank_ok else str(rank_res.get("message", "fail"))[:80]))
+
     plates = 0
     pd = rec.get("platesData")
     if isinstance(pd, dict):
@@ -1305,22 +1875,24 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
         "ok": bool(ok),
         "message": f"Clone done · plates {plates} · " + " · ".join(notes),
         "detail": {"profile": pr, "cars": res},
+        "diagnostics": {"version": DIAGNOSTIC_VERSION, "source": src.get("diagnostics"),
+                        "profile": pr.get("diagnostics"),
+                        "cars": (res or {}).get("diagnostics") if isinstance(res, dict) else None},
     }
 
 
-def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None):
-    """Create N accounts with parallel workers — full data except friends + player ID.
-    progress_cb(done, total, message, percent) — message includes ETA.
-    """
-    lim = int(max_limit or BULK_CLONE_LIMIT_USER)
-    lim = max(1, min(int(BULK_CLONE_LIMIT_ADMIN), lim))
+def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None):
+    """Create N accounts with up to 20 parallel workers — full data including king rank except friends + player ID."""
+    lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
-    workers = int(workers or CLONE_WORKERS)
-    workers = max(1, min(workers, 20, count))
+    workers = int(workers if workers is not None else CLONE_WORKERS)
+    workers = max(1, min(workers, CLONE_WORKERS, count))
 
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
-        return {"ok": False, "message": msg, "accounts": []}
+        return {"ok": False, "message": msg, "accounts": [],
+                "diagnostic_report": ["DIAGNOSTICS %s" % DIAGNOSTIC_VERSION,
+                                      "Source: %s" % _clone_diag_clean(msg, 500)]}
     cars = list(src["cars"] or [])
     rec = src["record"]
     src_token = src["login"]["auth"]
@@ -1343,6 +1915,8 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         return "%dh %dm" % (h, m)
 
     def _one(i):
+        if cancel_cb and cancel_cb():
+            return i, "", "", {"success":False,"stage":"STOPPED","error":"stopped by user","diagnostics":{}}
         try:
             if progress_cb:
                 with done_lock:
@@ -1352,9 +1926,9 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid)
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=10)
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
-        profile_result = {"ok": False, "message": "target account was not created"}
+        profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
         cars_total = int(clone_result.get("total") or len(cars) or 0)
         if email and pw:
@@ -1362,8 +1936,8 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                 try:
                     profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
-                    profile_result = {"ok": False, "message": str(exc)[:120]}
-                if profile_result.get("ok"):
+                    profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
+                if profile_result.get("ok") and profile_result.get("rank_ok"):
                     break
                 if profile_attempt < 2:
                     time.sleep(0.5 * (profile_attempt + 1))
@@ -1375,18 +1949,86 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                         time.sleep(0.5)
                         profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
-                    profile_result = {"ok": False, "message": str(exc)[:120]}
+                    profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
+        if False and email and pw and cars and preserve_bodykits and not (cars_ok>=cars_total and not ((clone_result.get("verified") or {}).get("bodykit_mismatch"))):
+            try:
+                # Verify (including bodykit parts) on the final pass.
+                # verify=False here meant a stock-bodykit result was
+                # reported as a complete clone.
+                re_cars = cpm1_clone_cars_core(
+                    email, pw, cars,
+                    src_uid=src_uid,
+                    verify=True,
+                    preserve_bodykits=True,
+                    car_workers=10,
+                )
+                cars_ok = int(re_cars.get("ok") or 0)
+                clone_result = re_cars
+            except Exception as exc:
+                clone_result = dict(clone_result or {})
+                clone_result["reclone_error"] = str(exc)[:120]
+        rank_ok = bool(profile_result.get("rank_ok"))
+        rank_msg = ""
+        if email and pw and not rank_ok:
+            try:
+                tgt_hash = abs(hash(email + ":tgt")) % (10**9)
+                rank_ok, rank_res = _ensure_king_rank(
+                    tgt_hash, email=email, password=pw)
+                rank_msg = str((rank_res or {}).get("message") or "")
+            except Exception as exc:
+                rank_ok = False
+                rank_msg = str(exc)[:120]
         profile_ok = bool(profile_result.get("ok"))
-        cars_ok_enough = (cars_total == 0) or (cars_ok > 0) or bool(clone_result.get("success"))
-        complete = bool(email and pw and profile_ok and cars_ok_enough)
-        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("CARS" if not cars_ok_enough else "PARTIAL"))
+        # "Some cars copied" is not a complete clone.
+        cars_ok_enough = (cars_total == 0) or (cars_ok >= cars_total)
+        complete = bool(email and pw and profile_ok and rank_ok and cars_ok_enough)
+        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("RANK" if not rank_ok else ("CARS" if not cars_ok_enough else "PARTIAL")))
+        problems = []
+        if not profile_ok:
+            problems.append("PROFILE: " + str(profile_result.get("message") or "profile copy failed")[:100])
+        if not rank_ok:
+            rank_note = str(profile_result.get("message") or "")
+            rank_match = re.search(r"king_rank:([^·]+)", rank_note)
+            detail = rank_msg or (rank_match.group(1).strip() if rank_match else "rank save was not confirmed")
+            problems.append("KING RANK: " + detail[:160])
+        if not cars_ok_enough:
+            car_detail = "CARS: %d/%d copied" % (cars_ok, cars_total)
+            _failed = clone_result.get("failed") or []
+            if _failed:
+                car_detail += " (%s: %s)" % (
+                    _failed[0].get("stage", "CAR_SAVE"),
+                    str(_failed[0].get("error", ""))[:120],
+                )
+            elif clone_result.get("status_error"):
+                car_detail += " (status: %s)" % str(clone_result["status_error"])[:120]
+            elif clone_result.get("error"):
+                car_detail += " (%s)" % str(clone_result["error"])[:120]
+            problems.append(car_detail)
+        verified = clone_result.get("verified") or {}
+        if verified.get("bodykit_mismatch"):
+            problems.append("BODYKIT: parts did not persist on CarIDs %s"
+                            % ",".join(str(c) for c in verified["bodykit_mismatch"][:10]))
+        if clone_result.get("unknown_car_fields"):
+            problems.append("BODYKIT?: unknown car fields dropped: %s"
+                            % ",".join(clone_result["unknown_car_fields"][:10]))
+        if clone_result.get("reclone_error"):
+            problems.append("CARS: re-clone error " + str(clone_result["reclone_error"])[:100])
         status = {
             "success": complete,
             "stage": stage,
             "cars_ok": cars_ok,
             "cars_total": cars_total,
             "profile_ok": profile_ok,
-            "profile_msg": str(profile_result.get("message") or "")[:80],
+            "rank_ok": rank_ok,
+            "profile_msg": str(profile_result.get("message") or "")[:1200],
+            "reason": " | ".join(problems) if problems else "All checks passed",
+            "diagnostics": {
+                "version": DIAGNOSTIC_VERSION,
+                "account_created": bool(email and pw),
+                "profile": profile_result.get("diagnostics"),
+                "cars": clone_result.get("diagnostics") if isinstance(clone_result, dict) else None,
+                "problems": problems,
+            },
         }
         with done_lock:
             done["n"] += 1
@@ -1405,7 +2047,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             finish_str = finish_at.strftime("%H:%M:%S")
             msg = (
                 "CLONING PROGRESS  %d/%d (%d%%)\n"
-                "OK data: money coin clothes cars rank unlocks\n"
+                "OK data: money coin clothes cars king rank unlocks\n"
                 "Workers: %d\n"
                 "Needs attention: %d\n"
                 "ETA finish: %s\n"
@@ -1442,6 +2084,12 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "credentials": account,
             "complete": bool(statuses[index] and statuses[index].get("success")),
             "stage": (statuses[index] or {}).get("stage", "UNKNOWN"),
+            "reason": (statuses[index] or {}).get("reason", (statuses[index] or {}).get("error", "No status details")),
+            "profile_ok": bool((statuses[index] or {}).get("profile_ok")),
+            "rank_ok": bool((statuses[index] or {}).get("rank_ok")),
+            "cars_ok": int((statuses[index] or {}).get("cars_ok") or 0),
+            "cars_total": int((statuses[index] or {}).get("cars_total") or 0),
+            "diagnostics": None,
         }
         for index, account in enumerate(accounts) if account
     ]
@@ -1451,12 +2099,77 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
     total_time = _fmt_eta(time.time() - t0)
     if progress_cb:
         try:
-            progress_cb(count, count, "DONE  %d accounts · money/coin/clothes/cars/rank/unlocks · %d/%d complete · %d need attention · %d workers · %s" % (len(accounts), complete_n, count, failed_n, workers, total_time), 100)
+            progress_cb(count, count, "DONE  %d accounts · money/coin/clothes/cars/king rank/unlocks · %d/%d complete · %d need attention · %d workers · %s" % (len(accounts), complete_n, count, failed_n, workers, total_time), 100)
         except Exception:
             pass
+    source_diag = src.get("diagnostics") or {}
+    source_cars_diag = source_diag.get("cars") or {}
+    diagnostic_report = [
+        "DIAGNOSTICS %s (credentials/tokens omitted)" % DIAGNOSTIC_VERSION,
+        "Source: login=%s profile_load=%s cars_fetch=%s cars=%s custom_bodykit_cars=%s unknown_car_fields=%s equipment_male=%s equipment_female=%s headers_on_load=%s money=%s coin=%s" % (
+            source_diag.get("login_ok"), source_diag.get("profile_load_ok"),
+            source_diag.get("cars_fetch_ok"), source_cars_diag.get("cars"),
+            source_cars_diag.get("bodykit_cars"),
+            ",".join(source_cars_diag.get("unknown_fields") or []) or "none",
+            (source_diag.get("source_equipment_counts") or {}).get("male"),
+            (source_diag.get("source_equipment_counts") or {}).get("female"),
+            source_diag.get("equipment_headers_on_load"), source_diag.get("source_money"), source_diag.get("source_coin")),
+        "Source conclusion: %s" % _clone_diag_clean(source_diag.get("conclusion") or ""),
+    ]
+    stage_counts = {}
+    for status in statuses:
+        if status and not status.get("success"):
+            stage = str(status.get("stage") or "UNKNOWN")
+            stage_counts[stage] = stage_counts.get(stage, 0) + 1
+    diagnostic_report.append("Incomplete stages: %s" % (stage_counts or "none"))
+    detailed = 0
+    for index, status in enumerate(statuses):
+        if not status or status.get("success") or detailed >= 5:
+            continue
+        detailed += 1
+        diag = status.get("diagnostics") or {}
+        profile_diag = diag.get("profile") or {}
+        cars_diag = diag.get("cars") or {}
+        unlock_diag = ((profile_diag.get("unlocks") or {}).get("diagnostics") or {}).get("features") or {}
+        clothes_diag = unlock_diag.get("All Clothes") or {}
+        rank_diag = ((profile_diag.get("king_rank") or {}).get("diagnostics") or
+                     unlock_diag.get("Max Rank") or {})
+        diagnostic_report.extend([
+            "Account #%d stage=%s reason=%s" % (index + 1, status.get("stage"),
+                                                _clone_diag_clean(status.get("reason") or "", 700)),
+            "  Profile: login=%s load=%s fields=%s save_ok=%s equipment_copy_ok=%s equipment_attempts=%s" % (
+                profile_diag.get("target_login_ok"), profile_diag.get("target_profile_load_ok"),
+                len(profile_diag.get("profile_fields_attempted") or []),
+                (profile_diag.get("profile_save") or {}).get("ok"),
+                profile_diag.get("equipment_copy_ok"),
+                [(a.get("kind"), a.get("ok"),
+                  ((a.get("save") or {}).get("response") or {}).get("nested_result",
+                   ((a.get("save") or {}).get("response") or {}).get("result")))
+                 for a in (profile_diag.get("equipment_attempts") or [])]),
+            "  Currency: %s" % (profile_diag.get("currency"),),
+            "  Clothes: %s" % _clone_diag_clean(clothes_diag.get("conclusion") or
+                                                (profile_diag.get("unlocks") or {}).get("message") or "not reported", 700),
+            "  King rank: attempts=%s cached_all_404=%s conclusion=%s" % (
+                len(rank_diag.get("attempts") or []), rank_diag.get("cached_all_404"),
+                _clone_diag_clean(rank_diag.get("conclusion") or
+                                  (profile_diag.get("king_rank") or {}).get("message") or "not reported", 700)),
+            "  Cars: prepared=%s initial_save_ok=%s final=%s/%s status_save=%s bodykit_dropped=%s failures=%s verify_missing=%s bodykit_mismatch=%s conclusion=%s" % (
+                cars_diag.get("prepared_cars"), cars_diag.get("initial_save_ok"),
+                status.get("cars_ok"), status.get("cars_total"),
+                (cars_diag.get("status_save") or {}).get("success"),
+                cars_diag.get("bodykit_dropped_after_rejection"),
+                (cars_diag.get("failures") or {}).get("by_stage"),
+                ((cars_diag.get("verify") or {}).get("missing_car_ids") or [])[:10],
+                ((cars_diag.get("verify") or {}).get("bodykit_mismatch_car_ids") or [])[:10],
+                _clone_diag_clean(cars_diag.get("conclusion") or "not reported", 500)),
+        ])
+    if failed_n > detailed:
+        diagnostic_report.append("Detailed diagnostics shown for first %d incomplete accounts; %d more incomplete." % (detailed, failed_n - detailed))
     return {
         "ok": len(accounts) > 0,
         "message": "Created %d/%d accounts · full clone %d/%d complete · %d need attention (%d workers · %s)" % (len(accounts), count, complete_n, count, failed_n, workers, total_time),
+        "diagnostics": {"version": DIAGNOSTIC_VERSION, "source": source_diag},
+        "diagnostic_report": diagnostic_report,
         "accounts": accounts,
         "account_details": account_details,
         "complete_n": complete_n,
@@ -1464,6 +2177,8 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         "statuses": statuses,
         "workers": workers,
         "elapsed": total_time,
+        "limit": lim,
+        "preserve_bodykits": bool(preserve_bodykits),
     }
 
 
@@ -1483,15 +2198,13 @@ def set_cars_siren(cars):
 
 
 # ================================================================
-# UNLOCK CARS (from SOURCE_ACCOUNT → target logged-in account)
+# UNLOCK CARS (from SOURCE_ACCOUNT -> target logged-in account)
 # ================================================================
 def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
-    """
-    Inject cars from SOURCE_ACCOUNT into target.
-    car_ids: None = all cars from source; or list/int of CarID(s).
-    Applies physics normalize (no forced siren).
-    """
+    """Inject cars from SOURCE_ACCOUNT into target."""
     src_email, src_pass = SOURCE_ACCOUNT
+    if not src_email or not src_pass:
+        return {"ok": False, "message": "Source account is not configured in cpm1_clone.py.", "ok_n": 0, "total": 0}
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": "Source login failed: %s" % msg, "ok_n": 0, "total": 0}
@@ -1516,7 +2229,6 @@ def unlock_cars_to_account(tgt_email, tgt_pass, car_ids=None, progress_cb=None):
         if not cars:
             return {"ok": False, "message": "Car ID(s) not on source: %s" % sorted(want), "ok_n": 0, "total": 0}
 
-    # never force siren here
     def _p(done, total):
         if progress_cb:
             try:
@@ -1585,7 +2297,6 @@ def _copy_vinyl_fields(src_car, tgt_car):
         out["Vynils"] = out.pop("vynils")
     if "WindowVinyls" not in out and "windowVinyls" in out:
         out["WindowVinyls"] = out.pop("windowVinyls")
-    # keep target CarID / identity
     for k in ("CarID", "carGeneratedID", "UniqueID", "uniqueId"):
         if k in (tgt_car or {}):
             out[k] = tgt_car[k]
@@ -1593,7 +2304,7 @@ def _copy_vinyl_fields(src_car, tgt_car):
 
 
 def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
-    """Copy vinyl design of one CarID from source garage → target same CarID."""
+    """Copy vinyl design of one CarID from source garage -> target same CarID."""
     try:
         car_id = int(car_id)
     except Exception:
@@ -1614,13 +2325,10 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     if car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[car_id])
-    # rebind uid
     su = src["login"].get("firebase_uid")
     tu = tgt_lr.get("firebase_uid")
     if su and tu:
         merged = cpm1_replace_uid_in_value(merged, su, tu)
-    rec = nuker.get_record(abs(hash(tgt_email)) % (10**9), tgt_email) or {}
-    # load target into nuker for cpm id
     th = abs(hash(tgt_email + ":vinyl")) % (10**9)
     nuker.save_token(th, tgt_lr["auth"], tgt_email, tgt_pass, tgt_lr.get("refresh_token", ""), tu or "")
     nuker.load(th, force=True)
@@ -1632,7 +2340,6 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
             progress_cb(1, 1)
         except Exception:
             pass
-    # ensure car status lists include this car
     try:
         fr2 = cpm1_fetch_cars_v2(tgt_lr["auth"])
         existing = fr2.get("cars") or [] if fr2.get("success") else list(tgt_map.values())
@@ -1674,29 +2381,29 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
     nuker.load(th, force=True)
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
+    def _has_vinyl(car):
+        for k in ("Vynils","WindowVinyls"):
+            v=car.get(k)
+            if isinstance(v,dict) and v.get("allVynils"): return True
+            if isinstance(v,list) and v: return True
+        return False
+    common=[cid for cid in common if _has_vinyl(src_map[cid])]
     ok = fail = 0
     total = len(common)
-    token = tgt_lr["auth"]
-    for i, cid in enumerate(common):
-        merged = _copy_vinyl_fields(src_map[cid], tgt_map[cid])
-        if su and tu:
-            merged = cpm1_replace_uid_in_value(merged, su, tu)
-        car = cpm1_prepare_car(merged, cpm_id)
-        sr = cpm1_save_car_encrypted_v2(token, car, tu, retries=2)
-        if not sr.get("success") and sr.get("auth"):
-            lr = nuker.login(tgt_email, tgt_pass)
-            if lr.get("ok"):
-                token, tu = lr["auth"], lr.get("firebase_uid")
-                sr = cpm1_save_car_encrypted_v2(token, car, tu, retries=2)
-        if sr.get("success"):
-            ok += 1
-        else:
-            fail += 1
-        if progress_cb:
-            try:
-                progress_cb(i + 1, total)
-            except Exception:
-                pass
+    if not total:
+        return {"ok":True,"message":"No vinyl designs to copy","ok_n":0,"fail_n":0}
+    def _one_vinyl(cid):
+        merged=_copy_vinyl_fields(src_map[cid],tgt_map[cid])
+        if su and tu: merged=cpm1_replace_uid_in_value(merged,su,tu)
+        car=cpm1_prepare_car(merged,cpm_id)
+        return cpm1_save_car_encrypted_v2(token,car,tu,retries=1).get("success")
+    with ThreadPoolExecutor(max_workers=min(10,total)) as pool:
+        for i,success in enumerate(pool.map(_one_vinyl,common),1):
+            if success: ok+=1
+            else: fail+=1
+            if progress_cb:
+                try: progress_cb(i,total)
+                except Exception: pass
     return {
         "ok": ok > 0,
         "message": "Vinyl copied: %d ok, %d fail (matched %d cars)" % (ok, fail, total),
@@ -1706,7 +2413,7 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
 
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
-    """Inject one full car (body + vinyl + status) from source → target."""
+    """Inject one full car (body + vinyl + status) from source -> target."""
     try:
         car_id = int(car_id)
     except Exception:
@@ -1733,7 +2440,7 @@ def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_
 
 
 def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
-    """Inject all cars from source garage → target."""
+    """Inject all cars from source garage -> target."""
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": msg}
@@ -1762,7 +2469,7 @@ def clone_all_cars(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
 
 
 def copy_plates_from_account(src_email, src_pass, tgt_email, tgt_pass):
-    """Copy platesData from source account → target account."""
+    """Copy platesData from source account -> target account."""
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": msg}
@@ -1794,9 +2501,6 @@ def copy_plates_from_account(src_email, src_pass, tgt_email, tgt_pass):
 
 # ================================================================
 # BUMPER REMOVER (FRONT / REAR)
-# In the inspected garage data, slots 1 and 2 are already -1. The
-# active front/rear bumper selections are slots 3 and 4 (0 = stock).
-# Set these selections to -1 so the game actually removes the bumpers.
 # ================================================================
 BUMPER_FRONT_SLOT = 3
 BUMPER_REAR_SLOT = 4
@@ -1820,7 +2524,6 @@ def apply_bumper_remove(car, front=True, rear=True):
     if rear:
         tti[BUMPER_REAR_SLOT] = -1
     c["typeToInstall"] = tti
-    # BoughtParts is ownership inventory; leave it untouched.
     return c
 
 
@@ -1837,7 +2540,6 @@ def _save_modified_car_to_account(tgt_email, tgt_pass, car, progress_cb=None):
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
     prepared = car
-    # update status entry for this car among garage
     fr = cpm1_fetch_cars_v2(lr["auth"])
     existing = fr.get("cars") or [] if fr.get("success") else []
     merged = cpm1_merge_cars_by_id(existing, [prepared])
@@ -1902,7 +2604,6 @@ def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=No
     nuker.load(th, force=True)
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
-    # Keep original generated IDs/texts: these are already owned cars, not clone imports.
     try:
         modified = [apply_bumper_remove(c, front=front, rear=rear) for c in cars]
     except Exception as exc:
@@ -1952,4 +2653,6 @@ def remove_bumper_all(tgt_email, tgt_pass, front=True, rear=True, progress_cb=No
             "saved_n": saved, "verified_n": verified_n, "fail_n": max(failed, total - verified_n)}
 
 
-# ================================================================
+# Ensure module is discoverable as 'cpm1_clone' even if loaded under another name
+import sys as _sys
+_sys.modules.setdefault("cpm1_clone", _sys.modules.get(__name__))

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+import random
+import string
 """CPM1 Police Siren Unlocker — ONLY login + unlock siren. Nothing else."""
-from __future__ import annotations
 
-import os, re, random, string, time, json, uuid, struct, base64, zlib, sqlite3, secrets, threading
+import os, re, time, json, uuid, struct, base64, zlib, sqlite3, secrets, threading
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 
