@@ -1229,33 +1229,21 @@ class SyncCPMNuker:
         before = {"male": _equipment_counts(data.get("personEquipmentsMale")), "female": _equipment_counts(data.get("personEquipmentsFemale"))}
         eq_male = {"Gender": 0, "bag": list(range(101)), "beard": list(range(6,21)) + [100], "cap": list(range(3,64)), "face": [0,1,2,100], "glasses": list(range(10)) + [100], "gloves": list(range(6)) + [100], "hair": list(range(3,20)) + [100], "mask": list(range(3,9)) + [100], "pants": list(range(26)), "shoes": list(range(31)), "top": list(range(2,109)), "SelectedEquipments": [-1,10,19,41,100,4,20,9,22,21,74]}
         eq_female = {"Gender": 1, "bag": list(range(6)), "beard": [], "cap": list(range(3,41)), "face": [0], "glasses": list(range(10)), "gloves": [1], "hair": [0,7,8,9,10], "mask": list(range(3,8)), "pants": list(range(12)), "shoes": list(range(3,15)), "top": list(range(5,80)), "SelectedEquipments": [0,0,-1,-1,-1,-1,-1,-1,0,-1,-1]}
-        data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
+        _orig_m=deepcopy(data.get("personEquipmentsMale")); _orig_f=deepcopy(data.get("personEquipmentsFemale")); data["personEquipmentsMale"] = self._normalize_equipment(eq_male, 0)
         data["personEquipmentsFemale"] = self._normalize_equipment(eq_female, 1)
         probe=[]
         res={"ok": False, "message": "probe"}
         orig_mapping=list(FIELD_MAPPING)
-        for pair in [(51,52)]:
+        for pair in [(41,42),(51,52)]:
             FIELD_MAPPING[:] = [(fid,key) for fid,key in orig_mapping if key not in ("personEquipmentsMale","personEquipmentsFemale")] + [(pair[0],"personEquipmentsMale"),(pair[1],"personEquipmentsFemale")]
-            r1=None
-            for _hdr in (13,):
-                r1=None
-                for _ver in (8,9,10,11):
-                    r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"}, equipment_header=_hdr, save_url="https://europe-west1-cp-multiplayer.cloudfunctions.net/SavePlayerRecordsPartially%d" % _ver)
-                    self.load(uid, force=True)
-                    _rec2=self.get_record(uid, td.get("email") if td else None) or {}
-                    _mc2=_equipment_counts(_rec2.get("personEquipmentsMale"))
-                    probe.append("v%s:%s m%s/%s" % (_ver, r1.get("message"), _mc2.get("total_items"), _mc2.get("hair")))
-                self.load(uid, force=True)
-                _rec=self.get_record(uid, td.get("email") if td else None) or {}
-                _mc=_equipment_counts(_rec.get("personEquipmentsMale"))
-                probe.append("hdr%s:%s m%s/%s" % (_hdr, r1.get("message"), _mc.get("total_items"), _mc.get("hair")))
-                if _mc.get("hair",0)>5: break
+            _noop=deepcopy(data); _noop["personEquipmentsMale"]=_orig_m; _noop["personEquipmentsFemale"]=_orig_f
+            r0=self._save(uid, _noop, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
+            probe.append("noop%s:%s" % (pair, r0.get("message")))
+            r1=self._save(uid, data, force_fields={"personEquipmentsMale","personEquipmentsFemale","allData"})
             self.load(uid, force=True)
             rec=self.get_record(uid, td.get("email") if td else None) or {}
-            mc=_equipment_counts(rec.get("personEquipmentsMale")); fc=_equipment_counts(rec.get("personEquipmentsFemale"))
-            probe.append("%s:%s m%s/%s f%s" % (pair, r1.get("message"), mc.get("total_items"), mc.get("hair"), fc.get("total_items")))
-            if mc.get("hair",0)>5 and mc.get("total_items",0)>50:
-                res={"ok": True, "message": " ".join(probe)}; break
+            mc=_equipment_counts(rec.get("personEquipmentsMale"))
+            probe.append("full%s:%s m%s/%s" % (pair, r1.get("message"), mc.get("total_items"), mc.get("hair")))
         FIELD_MAPPING[:]=orig_mapping
         if not res.get("ok"): res={"ok": False, "message": " ".join(probe)}
         self.load(uid, force=True)
