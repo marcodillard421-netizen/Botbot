@@ -222,6 +222,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="vinyl_any"><span class="ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h7m-3-3 3 3-3 3"/></svg></span>Transfer 1 Vinyl — Other Account, Any Car ID</button>
     <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Transfer Vinyl — Same Account, Car to Car</button>
     <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Transfer 1 Vinyl — Same Account, To All Cars</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openVinylBackup()"><span class="ico">💾</span>Vinyl Backup / Restore</button>
     <div class="sec sec-pop">🧬 Clone Accounts</div>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
@@ -1046,6 +1047,32 @@ async function openMissingCars(){
  document.getElementById('garageText').value='🚗 MISSING CARS ('+r.missing.length+')\n'+r.missing.map(m=>'ID '+m.id+' — '+m.name).join('\n');
 }
 async function unlockMissing(){const r=await api('/api/action',window._missingValue?{action:'unlock_missing',value:window._missingValue}:{action:'unlock_missing'});toast(r.message||(r.ok?'Started':'Failed'))}
+</script>
+<script>
+async function openVinylBackup(){
+ const mode=prompt('Type BACKUP or RESTORE','BACKUP'); if(!mode)return;
+ if(mode.trim().toUpperCase()==='BACKUP'){
+  const cred=prompt('Account email:password (blank = logged in)','');
+  const car=prompt('Car ID to backup vinyl from'); if(!car)return;
+  const name=prompt('Backup name','Car '+car+' vinyl'); if(!name)return;
+  const r=await api('/api/action',{action:'vinyl_backup',value:{cred,car_id:car}});
+  if(!r.ok){toast(r.message||'Backup failed');return}
+  let list=[]; try{list=JSON.parse(localStorage.getItem('pickleVinylBackups')||'[]')}catch(e){}
+  list.push({name,car_id:r.car_id,count:r.count,vinyl:r.vinyl,window:r.window,at:Date.now()});
+  localStorage.setItem('pickleVinylBackups',JSON.stringify(list));
+  toast('✅ Vinyl backup saved: '+name+' ('+r.count+' pieces)');
+ } else {
+  let list=[]; try{list=JSON.parse(localStorage.getItem('pickleVinylBackups')||'[]')}catch(e){}
+  if(!list.length){toast('No vinyl backups saved on this phone');return}
+  const pick=prompt('Pick backup number:\n'+list.map((x,i)=>(i+1)+'. '+x.name+' ('+x.count+' pieces)').join('\n'),'1'); if(!pick)return;
+  const b=list[Number(pick)-1]; if(!b){toast('Invalid backup');return}
+  const cred=prompt('Target account email:password (blank = logged in)','');
+  const car=prompt('Target Car ID',String(b.car_id)); if(!car)return;
+  if(!confirm('Restore "'+b.name+'" to car '+car+'? This overwrites its vinyl.'))return;
+  const r=await api('/api/action',{action:'vinyl_restore',value:{cred,car_id:car,vinyl:b.vinyl,window:b.window}});
+  toast(r.message||(r.ok?'✅ Restored':'❌ Failed'));
+ }
+}
 </script>
 </body>
 </html>

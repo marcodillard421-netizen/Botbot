@@ -1070,6 +1070,15 @@ def api_action():
                 _send_tg(tg_id,"%s Unlock missing cars: %s"%("✅" if res.get("ok") else "❌",res.get("message","")))
             start_job("unlock_missing",work_missing)
             return jsonify({"ok":True,"message":"Unlocking %d missing cars — result on Telegram"%len(_missing)})
+        if action in ("vinyl_backup","vinyl_restore"):
+            _v=value if isinstance(value,dict) else {}
+            _ve,_vp=(str(_v.get("cred") or "").split(":",1) if ":" in str(_v.get("cred") or "") else (sess["email"],sess["password"]))
+            if action=="vinyl_backup":
+                from cpm1_clone import get_car_vinyl
+                return jsonify(get_car_vinyl(_ve.strip(),_vp,_v.get("car_id")))
+            from cpm1_clone import restore_car_vinyl
+            _res=restore_car_vinyl(_ve.strip(),_vp,_v.get("car_id"),_v.get("vinyl"),_v.get("window"))
+            return jsonify(_res)
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)

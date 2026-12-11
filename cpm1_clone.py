@@ -2673,6 +2673,46 @@ def garage_report(email, password):
         "cars": rows,
     }}
 
+def get_car_vinyl(email, password, car_id):
+    try: car_id=int(car_id)
+    except Exception: return {"ok":False,"message":"Invalid car ID"}
+    src,msg=load_source_profile(email,password)
+    if not src: return {"ok":False,"message":msg}
+    car=_cars_by_id(src["cars"]).get(car_id)
+    if car is None: return {"ok":False,"message":"Account does not have car ID %s"%car_id}
+    if _car_vinyl_count(car)==0: return {"ok":False,"message":"Car %s shows no vinyl"%car_id}
+    return {"ok":True,"car_id":car_id,"count":_car_vinyl_count(car),"vinyl":car.get("Vynils"),"window":car.get("WindowVinyls")}
+
+
+def restore_car_vinyl(email, password, car_id, vinyl, window=None):
+    try: car_id=int(car_id)
+    except Exception: return {"ok":False,"message":"Invalid car ID"}
+    if not vinyl: return {"ok":False,"message":"No vinyl backup"}
+    lr=nuker.login(email,password)
+    if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
+    fr=cpm1_fetch_cars_v2(lr["auth"])
+    if not fr.get("success"): return {"ok":False,"message":"Garage fetch failed"}
+    tgt=_cars_by_id(fr.get("cars") or []).get(car_id)
+    if tgt is None: return {"ok":False,"message":"Target does not have car ID %s"%car_id}
+    import copy
+    merged=copy.deepcopy(tgt)
+    merged["Vynils"]=_rewrite_vinyl_car_id(vinyl,car_id) if isinstance(vinyl,str) else vinyl
+    if window is not None: merged["WindowVinyls"]=window
+    tu=lr.get("firebase_uid")
+    th=abs(hash(email+":vinylrestore"))%(10**9)
+    nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),tu or "")
+    nuker.load(th,force=True)
+    rec=nuker.get_record(th,email) or {}
+    car=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
+    sr=cpm1_save_car_encrypted_v2(lr["auth"],car,tu,retries=3)
+    if not sr.get("success"): return {"ok":False,"message":"Vinyl restore save failed"}
+    fr2=cpm1_fetch_cars_v2(lr["auth"])
+    if fr2.get("success"):
+        chk=_cars_by_id(fr2.get("cars") or []).get(car_id)
+        if chk is not None and _car_vinyl_count(chk)==0:
+            return {"ok":False,"message":"Restore accepted but reload shows no vinyl"}
+    return {"ok":True,"message":"Vinyl restored to car %s — reopen game"%car_id}
+
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
     try:
