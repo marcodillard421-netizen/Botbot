@@ -694,6 +694,7 @@ def api_cpm_login():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "Open from Telegram bot → Open App"}), 401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"🛠️ CPM1 Big Boy Pickle Bot is in maintenance. We will be back soon. Thank you for your patience." if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     email = (body.get("email") or "").strip()
     password = body.get("password") or ""
     try:
@@ -716,6 +717,7 @@ def api_cpm_register():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "Open from Telegram bot → Open App"}), 401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"🛠️ CPM1 Big Boy Pickle Bot is in maintenance. We will be back soon. Thank you for your patience." if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     email = (body.get("email") or "").strip()
     password = body.get("password") or ""
     if not email or "@" not in email:
@@ -1362,6 +1364,7 @@ def api_clone():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "telegram_required"}), 401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"🛠️ CPM1 Big Boy Pickle Bot is in maintenance. We will be back soon. Thank you for your patience." if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     if not require_sub(tg_id):
         return jsonify({"ok": False, "error": "subscription_required"}), 403
     cd = clone_cooldown_remaining(tg_id)
@@ -1445,6 +1448,7 @@ def api_bulk_clone():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "telegram_required"}), 401
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"🛠️ CPM1 Big Boy Pickle Bot is in maintenance. We will be back soon. Thank you for your patience." if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     if not require_sub(tg_id):
         return jsonify({"ok": False, "error": "subscription_required"}), 403
     cd = clone_cooldown_remaining(tg_id)
