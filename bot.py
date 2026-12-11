@@ -1096,7 +1096,7 @@ def api_action():
                 _r=anti_flying_fix(_fe.strip(),_fp)
                 try:
                     import io as _io
-                    _txt="🛡️ ANTI FLYING\nAccount: %s\nFixed: %d\nFailed: %d\nFixed cars: %s\nFailed cars: %s\n%s"%(_fe.strip(),len(_r.get("fixed") or []),len(_r.get("failed") or []),", ".join(str(x) for x in (_r.get("fixed") or [])) or "None",", ".join(str(x) for x in (_r.get("failed") or [])) or "None",_r.get("message") or "")
+                    _txt="🛡️ ANTI FLYING\nAccount: %s\nTotal cars: %s Extreme values: %s Decode errors: %s\nFixed: %d\nFailed: %d\nFixed cars: %s\nFailed cars: %s\n%s"%(_fe.strip(),_r.get("total"),_r.get("extreme_values"),_r.get("decode_errors"),len(_r.get("fixed") or []),len(_r.get("failed") or []),", ".join(str(x) for x in (_r.get("fixed") or [])) or "None",", ".join(str(x) for x in (_r.get("failed") or [])) or "None",_r.get("message") or "")
                     bot.send_document(int(tg_id),_io.BytesIO(_txt.encode()),caption="🛡️ Anti Flying")
                 except Exception: pass
                 return jsonify(_r)

@@ -2781,11 +2781,12 @@ def anti_flying_fix(email, password):
     nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),tu or "")
     nuker.load(th,force=True)
     rec=nuker.get_record(th,email) or {}
-    fixed=[]; failed=[]
+    fixed=[]; failed=[]; _seen=0; _err=0; _extreme=0
     for car in fr.get("cars") or []:
         if not isinstance(car,dict): continue
+        _seen+=1
         try: vec=cpm1_decode_car_array(car.get("vectors"),"vectors")
-        except Exception: continue
+        except Exception: _err+=1; continue
         changed=False
         for v in vec:
             if isinstance(v,dict):
@@ -2793,13 +2794,13 @@ def anti_flying_fix(email, password):
                     try: fv=float(v.get(k) or 0)
                     except Exception: continue
                     if not math.isfinite(fv) or abs(fv)>1000:
-                        v[k]=0.0; changed=True
+                        v[k]=0.0; changed=True; _extreme+=1
         if not changed: continue
         merged=copy.deepcopy(car); merged["vectors"]=vec
         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
         (fixed if sr.get("success") else failed).append(car.get("CarID"))
-    return {"ok":not failed,"message":"Anti Flying: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":fixed,"failed":failed}
+    return {"ok":not failed,"message":"Anti Flying: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":fixed,"failed":failed,"total":_seen,"decode_errors":_err,"extreme_values":_extreme}
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
