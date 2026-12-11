@@ -1011,20 +1011,26 @@ def api_action():
             if not rec or rec.get("Name") is None:
                 return jsonify({"ok":False,"message":"❌ Player record is empty or invalid. Account details are unavailable."})
             from cpm1_clone import cpm1_fetch_cars_v2
-            fr=cpm1_fetch_cars_v2(lr["auth"]); cars=fr.get("cars") or [] if fr.get("success") else []
-            _maps=0
+            fr=cpm1_fetch_cars_v2(lr["auth"])
+            _cars_ok=bool(isinstance(fr,dict) and fr.get("success") and isinstance(fr.get("cars"),list))
+            cars=fr.get("cars") or [] if _cars_ok else []
+            _maps=0; _maps_ok=False
             try:
                 import requests as _rq
                 _r=_rq.get("https://cpm-1.ogames.kz/api/sandbox-service/v1/maps/author/"+str(lr.get("firebase_uid") or ""),headers={"Authorization":"Bearer "+lr["auth"]},timeout=15)
-                _j=_r.json() if _r.status_code==200 else {}
-                _maps=len(_j) if isinstance(_j,list) else len(_j.get("result") or _j.get("data") or _j.get("maps") or [])
+                if _r.status_code==200:
+                    _j=_r.json()
+                    if isinstance(_j,list): _maps=len(_j); _maps_ok=True
+                    elif isinstance(_j,dict):
+                        _map_rows=_j.get("result") or _j.get("data") or _j.get("maps")
+                        if isinstance(_map_rows,list): _maps=len(_map_rows); _maps_ok=True
             except Exception: pass
             msg="✅ Account OK\nName: %s\nCars: %d\nMoney: %s\nCoins: %s"%(rec.get("Name") or "-",len(cars),rec.get("money","-"),rec.get("coin","-"))
             fl=rec.get("floats") or []; ints=rec.get("integers") or []
             def fv(i): return len(fl)>i and float(fl[i] or 0)>=1
             def iv(i): return len(ints)>i and int(ints[i] or 0)>=1
-            details={"name":rec.get("Name"),"id":rec.get("localID"),"money":rec.get("money"),"coin":rec.get("coin"),"cars":len(cars),"animations":len(rec.get("animations") or []),"wheels":len(rec.get("favouriteWheels") or []),"levels":len(rec.get("LevelsDoneTime") or []),"clothes":sum(len(v) for eq in (rec.get("personEquipmentsMale") or {},rec.get("personEquipmentsFemale") or {}) if isinstance(eq,dict) for v in eq.values() if isinstance(v,list)),"friends":len(rec.get("FriendsID") or []),"maps":_maps,"bodykit":sum(1 for c in cars if isinstance(c,dict) and c.get("bodyKitMeshMods")),"services":[
-             ["All Cars Unlocked","All standard and premium cars are unlocked",len(cars)>=210],
+            details={"name":rec.get("Name"),"id":rec.get("localID"),"money":rec.get("money"),"coin":rec.get("coin"),"cars":len(cars) if _cars_ok else None,"cars_available":_cars_ok,"maps_available":_maps_ok,"animations":len(rec.get("animations") or []),"wheels":len(rec.get("favouriteWheels") or []),"levels":len(rec.get("LevelsDoneTime") or []),"clothes":sum(len(v) for eq in (rec.get("personEquipmentsMale") or {},rec.get("personEquipmentsFemale") or {}) if isinstance(eq,dict) for v in eq.values() if isinstance(v,list)),"friends":len(rec.get("FriendsID") or []),"maps":_maps if _maps_ok else None,"bodykit":sum(1 for c in cars if isinstance(c,dict) and c.get("bodyKitMeshMods")) if _cars_ok else None,"services":[
+             ["All Cars Unlocked","All standard and premium cars are unlocked",len(cars)>=210 if _cars_ok else None],
              ["W16 Engine","W16 engine for all cars",fv(32)],["Unlimited Fuel","Fuel never runs out",fv(3)],
              ["Disable Damage","Vehicles do not take damage",fv(34)],["Colored Smoke","Colored smoke from wheels",fv(33)],
              ["All Horns","All premium horns",all(fv(i) for i in range(27,32))],
