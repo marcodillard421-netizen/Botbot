@@ -1400,7 +1400,7 @@ def api_action():
 @flask_app.after_request
 def _failure_dm_hook(resp):
     try:
-        if request.path in ("/api/action","/api/bulk_clone","/api/clone_single","/api/generate_design","/api/copy_friends") and bot and OWNER_ID:
+        if request.path in ("/api/action","/api/bulk_clone","/api/clone","/api/generate_design","/api/copy_friends") and bot and OWNER_ID:
             data=resp.get_json(silent=True) or {}
             if data.get("ok") is False:
                 body=request.get_json(silent=True) or {}
