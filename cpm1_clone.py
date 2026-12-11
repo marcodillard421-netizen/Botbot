@@ -2359,6 +2359,22 @@ def _car_vinyl_count(car):
             n += len(v["allVynils"])
     return n
 
+def _vinyl_diag(car):
+    if not isinstance(car, dict):
+        return "car=not-dict"
+    parts = ["keys=" + ",".join(sorted(str(k) for k in car.keys()))]
+    for k in ("Vynils", "WindowVinyls", "vynils", "windowVinyls", "vectors"):
+        v = car.get(k)
+        if isinstance(v, dict):
+            parts.append("%s=dict:%s allVynils=%s" % (k, ",".join(sorted(str(x) for x in v.keys())), len(v.get("allVynils") or []) if isinstance(v.get("allVynils"), list) else type(v.get("allVynils")).__name__))
+        elif isinstance(v, list):
+            parts.append("%s=list:%d" % (k, len(v)))
+        elif v is None:
+            parts.append("%s=None" % k)
+        else:
+            parts.append("%s=%s:%s" % (k, type(v).__name__, str(v)[:60]))
+    return " | ".join(parts)
+
 def _copy_vinyl_fields(src_car, tgt_car):
     """Copy body + window vinyl (+ related design fields) onto target car shell."""
     import copy
@@ -2400,7 +2416,7 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
     if _car_vinyl_count(src_map[car_id]) == 0:
-        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed" % car_id}
+        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed | DIAG %s" % (car_id, _vinyl_diag(src_map[car_id]))}
     if to_car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % to_car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[to_car_id])
@@ -2524,7 +2540,7 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
     if from_car_id not in src_map:
         return {"ok": False, "message": "Account does not have car ID %s" % from_car_id}
     if _car_vinyl_count(src_map[from_car_id]) == 0:
-        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed" % from_car_id}
+        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed | DIAG %s" % (from_car_id, _vinyl_diag(src_map[from_car_id]))}
     targets = [cid for cid in sorted(tgt_map) if cid != from_car_id]
     if not targets:
         return {"ok": False, "message": "No other cars in garage"}
