@@ -641,13 +641,13 @@ load().catch(e => toast(String(e)));
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"a3a7c5d0bbae400096ba173e48f04ab7","r":1,"spa":2}' crossorigin="anonymous"></script>
 
-<div class="modal-bg" id="hexBg"><div class="modal" style="max-height:92vh;overflow:auto;border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box">
+<div class="modal-bg" id="hexBg"><div class="modal" style="width:92vw;max-width:520px;max-height:92vh;overflow:auto;box-sizing:border-box;border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box">
 <h3 id="hexTitle">Custom Name Studio</h3><p>Build your name or ID with custom color segments. Maximum 20 characters.</p>
 <div id="hexPreview" style="font-size:28px;font-weight:800;padding:18px;background:#020617;border-radius:12px">Your live preview will appear here</div>
-<h4>✨ Quick presets</h4><div id="hexPresets" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+<h4>✨ Quick presets</h4><div id="hexPresets" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"></div>
 <input class="m-field" id="hexPresetText" placeholder="Type your name or ID"><button class="btn" id="hexUsePreset">Use preset</button>
 <p>Choose a style, enter your text, then tap Use preset.</p>
-<h4>🎨 Color palette <span id="hexCount">0 / 20</span></h4><div id="hexPalette" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"></div>
+<h4>🎨 Color palette <span id="hexCount">0 / 20</span></h4><div id="hexPalette" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px"></div>
 <input class="m-field" id="hexSegment" placeholder="Type a text segment"><button class="btn" id="hexAdd">+ Add</button>
 <h4>Your segments</h4><div id="hexSegments"></div>
 <button class="btn" id="hexApply">Apply to game</button><button class="btn sec" id="hexCancel">CANCEL</button>
@@ -664,7 +664,7 @@ palette.forEach(([n,c])=>{const b=document.createElement('button');b.className='
 $('hexUsePreset').onclick=()=>{const t=$('hexPresetText').value.slice(0,20);segments=[...t].map((ch,i)=>({text:ch,color:presets[preset][i%presets[preset].length]}));render();};
 $('hexAdd').onclick=()=>{const t=$('hexSegment').value;if(t){segments.push({text:t,color});$('hexSegment').value='';render();}};
 $('hexCancel').onclick=()=>$('hexBg').classList.remove('show');
-$('hexApply').onclick=async()=>{const value=segments.map(x=>'<color='+x.color+'>'+x.text).join('');$('hexBg').classList.remove('show');await submitAction(mode==='name'?'acc_name':'acc_id',{value});};
+$('hexApply').onclick=async()=>{const value=segments.map(x=>'<color='+x.color+'>'+x.text).join('');$('hexBg').classList.remove('show');await submitAction(mode==='name'?'acc_name':'acc_id',value);};
 document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custom_rainbow_id"]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();mode=b.dataset.a.includes('_id')?'id':'name';$('hexTitle').textContent=mode==='name'?'Custom Name Studio':'Custom ID Studio';segments=[];render();$('hexBg').classList.add('show');});
 })();
 </script>
