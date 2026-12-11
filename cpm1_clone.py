@@ -1355,7 +1355,7 @@ def _rand_password():
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
 
 
-def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None, cancel_cb=None, signup_pool=None, email_prefix="Meks", new_password=""):
+def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None, cancel_cb=None, signup_pool=None, email_prefix="ImAPickle", new_password=""):
     task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
                         "registration_attempts": 0, "registration_ok": False,
                         "seed_profile": None}
@@ -1932,7 +1932,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     }
 
 
-def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None, account_cb=None, email_prefix="Meks", new_password=""):
+def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None, account_cb=None, email_prefix="ImAPickle", new_password=""):
     """Create N accounts with up to 20 parallel workers — full data including king rank except friends + player ID."""
     lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
