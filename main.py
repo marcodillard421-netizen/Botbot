@@ -423,7 +423,7 @@ _promo_states={}
 def create_promo(code,days,created_by,max_uses=0):
     code=code.strip().upper()
     with db() as c:
-        c.execute("INSERT INTO promo_codes (code,days,max_uses,uses,active,created_by,created_at) VALUES (?,?,?,0,1,?,?) ON CONFLICT(code) DO UPDATE SET days=excluded.days,max_uses=excluded.max_uses,active=1",(code,int(days),int(max_uses),created_by,time.time())); c.commit()
+        c.execute("INSERT INTO promo_codes (code,days,max_uses,uses,active,created_by,created_at) VALUES (?,?,?,0,1,?,?) ON CONFLICT(code) DO UPDATE SET days=excluded.days,max_uses=excluded.max_uses,active=1",(code,float(days),int(max_uses),created_by,time.time())); c.commit()
     return code
 def redeem_promo(tg_id,code,username=""):
     code=(code or "").strip().upper()
@@ -432,7 +432,7 @@ def redeem_promo(tg_id,code,username=""):
         if not r: return False,"Invalid promo code"
         if r["max_uses"] and r["uses"]>=r["max_uses"]: return False,"Promo code used up"
         if c.execute("SELECT 1 FROM promo_redemptions WHERE code=? AND tg_id=?",(code,tg_id)).fetchone(): return False,"Already redeemed"
-        c.execute("INSERT INTO promo_redemptions VALUES (?,?,?)",(code,tg_id,time.time())); c.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?",(code,)); c.commit(); days=int(r["days"])
+        c.execute("INSERT INTO promo_redemptions VALUES (?,?,?)",(code,tg_id,time.time())); c.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?",(code,)); c.commit(); days=float(r["days"])
     upsert_user(tg_id); set_subscription_days(tg_id,days)
     if bot:
         load_admins()
@@ -2653,7 +2653,7 @@ if bot:
         if mode=="promo_limit":
             if not raw.isdigit(): bot.reply_to(message,"Send limit number, or 0 unlimited"); return
             code=create_promo(st_data["code"],st_data["days"],uid,max_uses=int(raw))
-            bot.reply_to(message,"✅ Promo created: <code>%s</code> = %g days · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
+            bot.reply_to(message,"✅ Promo created: <code>%s</code> · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
 
         if mode=="design_name":
             _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
