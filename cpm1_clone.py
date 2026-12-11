@@ -2793,7 +2793,7 @@ def anti_flying_fix(email, password):
                 for k in ("x","y","z"):
                     try: fv=float(v.get(k) or 0)
                     except Exception: continue
-                    if not math.isfinite(fv) or abs(fv)>1000:
+                    if not math.isfinite(fv) or abs(fv)>50:
                         v[k]=0.0; changed=True; _extreme+=1
         if not changed: continue
         merged=copy.deepcopy(car); merged["vectors"]=vec
