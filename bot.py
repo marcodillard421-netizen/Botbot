@@ -2653,7 +2653,7 @@ if bot:
         if mode=="promo_limit":
             if not raw.isdigit(): bot.reply_to(message,"Send limit number, or 0 unlimited"); return
             code=create_promo(st_data["code"],st_data["days"],uid,max_uses=int(raw))
-            bot.reply_to(message,"✅ Promo created: <code>%s</code> · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
+            bot.reply_to(message,"✅ Promo created: <code>%s</code> · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
 
         if mode=="design_name":
             _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
