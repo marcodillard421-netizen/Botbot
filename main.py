@@ -889,7 +889,7 @@ def api_action():
     tg_id, _ = resolve_tg(body)
     if not tg_id:
         return jsonify({"ok": False, "error": "telegram_required"}), 401
-    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"Bot is in maintenance" if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
+    if blocked_reason(tg_id): return jsonify({"ok":False,"error":blocked_reason(tg_id),"message":"🛠️ CPM1 Big Boy Pickle Bot is in maintenance. We will be back soon. Thank you for your patience." if blocked_reason(tg_id)=="maintenance" else "You are banned"}),403
     if not require_sub(tg_id):
         return jsonify({"ok": False, "error": "subscription_required"}), 403
     sess = _sess(tg_id)
