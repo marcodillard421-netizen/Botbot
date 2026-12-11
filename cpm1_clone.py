@@ -1340,13 +1340,13 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
 # ================================================================
 #  BACKGROUND WORKERS (WITH TOKEN DEDUCTION)
 # ================================================================
-def _rand_gmail():
-    """Random Gmail e.g. IajOriknk200@gmail.com"""
-    n = random.randint(8, 12)
-    name = "".join(random.choice(string.ascii_letters) for _ in range(n))
-    name = "".join(c.upper() if random.random() < 0.35 else c.lower() for c in name)
-    digits = str(random.randint(10, 9999))
-    return name + digits + "@gmail.com"
+def _rand_gmail(prefix=""):
+    """Generate a Gmail-style address using the requested prefix."""
+    prefix = re.sub(r"[^A-Za-z0-9.]", "", str(prefix or ""))[:24]
+    suffix = "".join(random.choice(string.ascii_letters + string.digits) for _ in range(6))
+    if not prefix:
+        prefix = "".join(random.choice(string.ascii_letters) for _ in range(random.randint(8, 12)))
+    return prefix + suffix + "@gmail.com"
 
 
 def _rand_password():
@@ -1355,7 +1355,7 @@ def _rand_password():
     return "".join(random.choice(alphabet) for _ in range(random.randint(10, 14)))
 
 
-def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None, cancel_cb=None, signup_pool=None):
+def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, progress_cb=None, car_workers=None, cancel_cb=None, signup_pool=None, email_prefix="CPMMONEY", new_password=""):
     task_diagnostics = {"version": DIAGNOSTIC_VERSION, "feature": "bulk_account_create",
                         "registration_attempts": 0, "registration_ok": False,
                         "seed_profile": None}
@@ -1363,8 +1363,8 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
     t_email = t_pass = ""
     for attempt in range(12):
         task_diagnostics["registration_attempts"] += 1
-        t_email = _rand_gmail()
-        t_pass = _rand_password()
+        t_email = _rand_gmail(email_prefix)
+        t_pass = str(new_password or _rand_password())
         try:
             if cancel_cb and cancel_cb():
                 break
@@ -1932,7 +1932,7 @@ def web_clone_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None
     }
 
 
-def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None, account_cb=None):
+def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, max_limit=None, role=None, preserve_bodykits=True, cancel_cb=None, account_cb=None, email_prefix="CPMMONEY", new_password=""):
     """Create N accounts with up to 20 parallel workers — full data including king rank except friends + player ID."""
     lim = resolve_bulk_clone_limit(role=role, max_limit=max_limit)
     count = max(1, min(lim, int(count)))
@@ -1977,7 +1977,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         except Exception:
             pass
         task_result = []
-        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=5, cancel_cb=cancel_cb, signup_pool=(SIGNUP_IPS[-1:] if count<=1 and len(SIGNUP_IPS)>1 else SIGNUP_IPS[:-1] if len(SIGNUP_IPS)>1 else SIGNUP_IPS))
+        email, pw = clone_task(rec, cars, i, task_result, src_token, src_uid, car_workers=5, cancel_cb=cancel_cb, signup_pool=(SIGNUP_IPS[-1:] if count<=1 and len(SIGNUP_IPS)>1 else SIGNUP_IPS[:-1] if len(SIGNUP_IPS)>1 else SIGNUP_IPS), email_prefix=email_prefix, new_password=new_password)
         clone_result = task_result[0] if task_result else {"success": False, "stage": "REGISTER"}
         profile_result = {"ok": False, "rank_ok": False, "message": "target account was not created"}
         cars_ok = int(clone_result.get("ok") or 0)
