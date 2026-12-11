@@ -1065,6 +1065,24 @@ def api_action():
             _ga,_gb=_ra["garage"],_rb["garage"]
             _ids_a={c["id"] for c in _ga["cars"]}; _ids_b={c["id"] for c in _gb["cars"]}
             return jsonify({"ok":True,"a":_ga,"b":_gb,"only_a":sorted(_ids_a-_ids_b),"only_b":sorted(_ids_b-_ids_a)})
+        if action in ("missing_cars","unlock_missing"):
+            _me,_mp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
+            from cpm1_clone import garage_report, unlock_cars_to_account
+            _gr=garage_report(_me.strip(),_mp)
+            if not _gr.get("ok"):
+                return jsonify({"ok":False,"message":"Login failed"})
+            _owned={c["id"] for c in _gr["garage"]["cars"]}
+            with db() as _c: _known=_c.execute("SELECT id,name FROM car_ids ORDER BY id").fetchall()
+            _missing=[{"id":r[0],"name":r[1]} for r in _known if r[0] not in _owned]
+            if action=="missing_cars":
+                return jsonify({"ok":True,"owned":len(_owned),"known":len(_known),"missing":_missing})
+            if not _missing:
+                return jsonify({"ok":True,"message":"No missing cars"})
+            def work_missing(_e=_me.strip(),_p=_mp,_ids=[m["id"] for m in _missing]):
+                res=unlock_cars_to_account(_e,_p,car_ids=_ids)
+                _send_tg(tg_id,"%s Unlock missing cars: %s"%("✅" if res.get("ok") else "❌",res.get("message","")))
+            start_job("unlock_missing",work_missing)
+            return jsonify({"ok":True,"message":"Unlocking %d missing cars — result on Telegram"%len(_missing)})
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
