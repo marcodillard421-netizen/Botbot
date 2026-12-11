@@ -252,12 +252,12 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
 <div class="modal-bg" id="bulkCloneOptionsBg"><div class="modal" style="width:92vw;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;border:2px solid transparent;background:linear-gradient(#0b1713,#07110e) padding-box,var(--rainbow) border-box;text-align:left">
 <h3 style="color:#34d399;margin-bottom:6px">Cloning prefix</h3>
 <p style="color:#94a3b8;line-height:1.45">Your generated accounts will use this email prefix and password. This only applies to the new cloned accounts.</p>
-<p id="bulkClonePrefixExample" style="color:#cbd5e1;line-height:1.45">Example: CPMMONEY + random characters + @gmail.com</p>
+<p id="bulkClonePrefixExample" style="color:#cbd5e1;line-height:1.45">Example: Meks + random characters + @gmail.com</p>
 <label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New prefix <span id="bulkClonePrefixCount" style="float:right;color:#94a3b8;font-weight:400">8 / 24 characters</span></label>
-<input class="m-field" id="bulkClonePrefix" maxlength="24" value="CPMMONEY" placeholder="CPMMONEY" autocomplete="off"/>
+<input class="m-field" id="bulkClonePrefix" maxlength="24" value="Meks" placeholder="Meks" autocomplete="off"/>
 <label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New password (min 6)</label>
 <input class="m-field" id="bulkClonePassword" type="password" placeholder="Leave blank to generate a random password" autocomplete="new-password"/>
-<button type="button" class="btn sec" id="bulkCloneReset" style="margin-top:10px">↩ RESET TO DEFAULT (CPMMONEY)</button>
+<button type="button" class="btn sec" id="bulkCloneReset" style="margin-top:10px">↩ RESET TO DEFAULT (Meks)</button>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
 <button type="button" class="btn" id="bulkCloneOptionsOk">OK</button>
 <button type="button" class="btn sec" id="bulkCloneOptionsCancel">CANCEL</button>
@@ -674,8 +674,8 @@ document.getElementById('btnCloneOne').onclick = async () => {
 };
 
 function getCloneOptions(){
-  try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'CPMMONEY',new_password:localStorage.getItem('clone_new_password')||''}}
-  catch(e){return {email_prefix:'CPMMONEY',new_password:''}}
+  try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'Meks',new_password:localStorage.getItem('clone_new_password')||''}}
+  catch(e){return {email_prefix:'Meks',new_password:''}}
 }
 function openCloningPrefixSettings(){
   const opts=getCloneOptions();
@@ -690,7 +690,7 @@ function openCloningPrefixSettings(){
   document.getElementById('bulkCloneOptionsBg').classList.add('show');
 }
 document.getElementById('bulkCloneReset').onclick=()=>{
-  document.getElementById('bulkClonePrefix').value='CPMMONEY';
+  document.getElementById('bulkClonePrefix').value='Meks';
   document.getElementById('bulkClonePassword').value='';
   document.getElementById('bulkClonePrefix').dispatchEvent(new Event('input'));
 };
