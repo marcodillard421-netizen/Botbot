@@ -1173,28 +1173,40 @@ def api_action():
             return jsonify({"ok": True, "message": "Copy plates started — result on Telegram"})
 
         if action == "bulk_change":
-            raw=str((value or {}).get("value") if isinstance(value,dict) else value or "")
-            lines=[x.strip() for x in raw.splitlines() if ":" in x][:25]
+            opts=value if isinstance(value,dict) else {"accounts":value}
+            raw=str(opts.get("accounts") or opts.get("value") or "")
+            lines=[x.strip() for x in raw.splitlines() if x.strip()][:25]
+            new_password=str(opts.get("new_password") or "")
+            email_prefix=str(opts.get("email_prefix") or "Meks").strip()
+            if not lines or any(":" not in x for x in lines):
+                return jsonify({"ok":False,"error":"Enter accounts one per line as email:password."})
+            if not __import__("re").fullmatch(r"[A-Za-z0-9._-]{1,24}",email_prefix):
+                return jsonify({"ok":False,"error":"Email prefix must be 1–24 letters, numbers, dots, underscores or hyphens."})
             def work_bc():
+                import random,string
                 out=[]; okc=0
                 for line in lines:
-                    email,pw=line.split(":",1)
+                    email,pw=line.split(":",1); email=email.strip(); pw=pw.strip()
                     try:
-                        lr=nuker.login(email.strip(),pw.strip())
-                        if not lr.get("ok"): out.append(line+" | FAILED login"); continue
-                        nuker.save_token(tg_id,lr["auth"],email.strip(),pw.strip(),lr.get("refresh_token",""),lr.get("firebase_uid",""))
-                        import random,string
-                        ne="cpm1pickle"+"".join(random.choices(string.digits,k=7))+"@gmail.com"
-                        npw="".join(random.choices(string.ascii_letters+string.digits,k=10))
-                        if not nuker.change_email(tg_id,ne).get("ok"): out.append(line+" | FAILED email"); continue
-                        if not nuker.change_password(tg_id,npw).get("ok"): out.append(ne+":"+pw.strip()+" | FAILED password"); continue
+                        lr=nuker.login(email,pw)
+                        if not isinstance(lr,dict) or not lr.get("ok"):
+                            out.append(line+" | FAILED login"); continue
+                        nuker.save_token(tg_id,lr["auth"],email,pw,lr.get("refresh_token",""),lr.get("firebase_uid",""))
+                        ne=email_prefix+"".join(random.choices(string.ascii_letters+string.digits,k=6))+"@gmail.com"
+                        npw=new_password or "".join(random.choices(string.ascii_letters+string.digits,k=12))
+                        er=nuker.change_email(tg_id,ne)
+                        if not isinstance(er,dict) or not er.get("ok"):
+                            out.append(line+" | FAILED email"); continue
+                        pr=nuker.change_password(tg_id,npw)
+                        if not isinstance(pr,dict) or not pr.get("ok"):
+                            out.append(ne+":"+pw+" | FAILED password"); continue
                         out.append(ne+":"+npw); okc+=1
-                    except Exception:
-                        out.append(line+" | FAILED")
+                    except Exception as exc:
+                        out.append(line+" | FAILED: "+str(exc)[:100])
                 bio=__import__("io").BytesIO(("\n".join(out)).encode()); bio.name="changed_accounts.txt"
-                bot.send_document(int(tg_id),bio,caption="✅ Changed %d accounts"%okc)
+                bot.send_document(int(tg_id),bio,caption="✅ Changed %d of %d accounts"% (okc,len(lines)))
             start_job("bulk_change", work_bc)
-            return jsonify({"ok": True, "message": "Bulk changer started — result on Telegram"})
+            return jsonify({"ok": True, "message": "Bulk changer started — result file will be sent to Telegram"})
         if action == "map_preset_inject":
             preset = str((value or {}).get("preset") or "").strip()
             target = str((value or {}).get("target") or "").strip()
