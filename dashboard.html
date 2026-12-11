@@ -503,6 +503,22 @@ function promptModal(title, hint, placeholder, onOk, inputType){
   };
 }
 
+
+async function ensureSub(){
+  try{
+    const me = await api('/api/me', {});
+    if(me && me.ok){
+      SUB = me.subscription || {};
+      if(me.is_owner || me.is_admin){ SUB.active = true; }
+      const subEl=document.getElementById('subLine');
+      if(subEl && SUB.active){ subEl.textContent='Subscription · '+(SUB.plan_label||'Active')+(SUB.remaining?(' ('+SUB.remaining+')'):''); subEl.className='subline ok'; }
+      const lock=document.getElementById('lock'); if(lock && SUB.active) lock.style.display='none';
+      const wrap=document.getElementById('rootWrap'); if(wrap && SUB.active) wrap.classList.remove('locked');
+    }
+  }catch(e){}
+  return !!SUB.active;
+}
+
 async function load(){
   const me = await api('/api/me', {});
   if(!me || !me.ok){ toast('Open from Telegram bot'); return; }
@@ -629,7 +645,7 @@ async function startFriendsCopy(){
 }
 
 async function runAction(a){
-  if(!SUB.active){ toast('Subscription required'); return; }
+  if(!(await ensureSub())){ toast('Subscription required'); return; }
   if(!CPM_OK){ location.href = '/login'; return; }
   if (a === 'bump_one') return openBumperModal(false);
   if (a === 'bump_all') return openBumperModal(true);
@@ -691,7 +707,7 @@ function renderDesign(){
  const q=document.getElementById('designSearch').value.toLowerCase();
  const list=DESIGN.filter(x=>(DESIGN_CAT==='All'||(x.category||'Other')===DESIGN_CAT)&&((x.name+' '+x.description+' '+x.category).toLowerCase().includes(q)));
  document.getElementById('designList').innerHTML=list.length?list.map((x,i)=>`<button class="row rb-border" data-design="${x.id}"><span class="ico">${String(i+1).padStart(2,'0')}</span><span><b>${x.name}</b><br><small>${x.description||''}</small><br><small>${(x.category||'OTHER').toUpperCase()}</small></span></button>`).join(''):'<div class="clone-sub">No design sources yet.</div>';
- document.querySelectorAll('[data-design]').forEach(b=>b.onclick=async()=>{if(!SUB.active){toast('Subscription required');return} toast('Generating…'); const r=await api('/api/generate_design',{source_id:Number(b.dataset.design)}); if(r.cooldown_seconds){let left=r.cooldown_seconds;const tick=()=>{toast('⏳ Generator cooldown: '+Math.floor(left/60)+'m '+(left%60)+'s');if(left>0){left--;setTimeout(tick,1000)}};tick()}else toast(r.ok?'✅ OK':('⏳ '+(r.message||'Failed'))); if(r.ok&&r.job_id){document.getElementById('designSheetBg').classList.remove('show');document.getElementById('bulkSheetBg').classList.add('show');pollJob(r.job_id,1)}});
+ document.querySelectorAll('[data-design]').forEach(b=>b.onclick=async()=>{if(!(await ensureSub())){toast('Subscription required');return} toast('Generating…'); const r=await api('/api/generate_design',{source_id:Number(b.dataset.design)}); if(r.cooldown_seconds){let left=r.cooldown_seconds;const tick=()=>{toast('⏳ Generator cooldown: '+Math.floor(left/60)+'m '+(left%60)+'s');if(left>0){left--;setTimeout(tick,1000)}};tick()}else toast(r.ok?'✅ OK':('⏳ '+(r.message||'Failed'))); if(r.ok&&r.job_id){document.getElementById('designSheetBg').classList.remove('show');document.getElementById('bulkSheetBg').classList.add('show');pollJob(r.job_id,1)}});
 }
 document.getElementById('designSearch').oninput=renderDesign;
 let CARS=[];
@@ -713,7 +729,7 @@ document.getElementById('btnOpenBulk').onclick=()=>{document.getElementById('bul
 document.getElementById('btnCloseBulk').onclick=()=>document.getElementById('bulkSheetBg').classList.remove('show');
 document.getElementById('bulkSheetBg').addEventListener('click',e=>{if(e.target.id==='bulkSheetBg')e.target.classList.remove('show')});
 document.getElementById('btnCloneOne').onclick = async () => {
-  if(!SUB.active){ toast('Subscription required'); return; }
+  if(!(await ensureSub())){ toast('Subscription required'); return; }
   const src_email = document.getElementById('srcEmail1').value.trim();
   const src_pass = document.getElementById('srcPass1').value;
   const tgt_email = document.getElementById('tgtEmail').value.trim();
@@ -768,7 +784,7 @@ document.getElementById('bulkCloneOptionsOk').onclick=()=>{
   toast("✅ I'm a Pickle — Cloning Prefix and password saved");
 };
 document.getElementById('btnBulkClone').onclick=async()=>{
-  if(!SUB.active){toast('Subscription required');return;}
+  if(!(await ensureSub())){toast('Subscription required');return;}
   const src_email=document.getElementById('srcEmail').value.trim();
   const src_pass=document.getElementById('srcPass').value;
   const count=parseInt(document.getElementById('bulkCount').value||'1',10)||1;
