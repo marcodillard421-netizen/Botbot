@@ -1667,13 +1667,13 @@ def start_text(user):
         "🆔 <code>%s</code>\n"
         "📱 @%s\n"
         "━━━━━━━━━━━━━━━━\n"
-        "📦 %s\n"
+        "🛠️ Maintenance: %s\n📦 %s\n"
         "━━━━━━━━━━━━━━━━\n"
         "✨ <b>Your CPM command center is ready.</b>\n"
         "🚀 Open the Mini App to access your tools.\n"
         "💎 Choose a subscription to unlock premium access.\n"
         "📸 Payment receipts are sent directly to @Tallshort420."
-    ) % (user.first_name or "User", user.id, user.username or "—", sub)
+    ) % (user.first_name or "User", user.id, user.username or "—", "ON" if maintenance_on() else "OFF", sub)
 
 
 def webapp_kb(tg_id: int | None = None):
