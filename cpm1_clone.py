@@ -2792,51 +2792,65 @@ def flying_scan(email, password):
     return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects,"medians":med}
 
 def anti_flying_fix(email, password):
-    """Restore extreme vectors to garage-median defaults; reset broken floats 12/13."""
+    """Repair flying cars: extreme vectors + all-[2,2,2] scrambled cars -> medians."""
     import copy, math, statistics
     lr=nuker.login(email,password)
     if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
     fr=cpm1_fetch_cars_v2(lr["auth"])
     if not fr.get("success"): return {"ok":False,"message":"Garage fetch failed"}
     cars=[c for c in (fr.get("cars") or []) if isinstance(c,dict)]
-    cols={}
+    def dec(car,field,kind):
+        try: return cpm1_decode_car_array(car.get(field),kind)
+        except Exception: return None
+    def is_scrambled(vec):
+        return vec is not None and sum(1 for v in vec if isinstance(v,dict) and all(float(v.get(k) or 0)==2 for k in ("x","y","z")))>=10
+    # medians from non-scrambled cars
+    vcols={}; fcols={}; gcols={}
     for car in cars:
-        try: vals=cpm1_decode_car_array(car.get("vectors"),"vectors")
-        except Exception: continue
-        for i,v in enumerate(vals):
-            if isinstance(v,dict):
-                for k in ("x","y","z"):
-                    try: fv=float(v.get(k) or 0)
-                    except Exception: continue
-                    if abs(fv)<50: cols.setdefault((i,k),[]).append(fv)
-    med={key:statistics.median(v) for key,v in cols.items() if v}
+        vec=dec(car,"vectors","vectors")
+        if is_scrambled(vec): continue
+        if vec:
+            for i,v in enumerate(vec):
+                if isinstance(v,dict):
+                    for k in ("x","y","z"):
+                        fv=float(v.get(k) or 0)
+                        if abs(fv)<50: vcols.setdefault((i,k),[]).append(fv)
+        for field,cols in (("floats",fcols),("gears",gcols)):
+            vals=dec(car,field,"floats")
+            if vals:
+                for i,x in enumerate(vals):
+                    if abs(float(x))<100000: cols.setdefault(i,[]).append(float(x))
+    vmed={k:statistics.median(v) for k,v in vcols.items() if v}
+    fmed={k:statistics.median(v) for k,v in fcols.items() if v}
+    gmed={k:statistics.median(v) for k,v in gcols.items() if v}
     tu=lr.get("firebase_uid"); th=abs(hash(email+":antifly"))%(10**9)
     nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),tu or "")
     nuker.load(th,force=True)
     rec=nuker.get_record(th,email) or {}
     fixed=[]; failed=[]; _extreme=0
     for car in cars:
-        try: vec=cpm1_decode_car_array(car.get("vectors"),"vectors")
-        except Exception: continue
+        vec=dec(car,"vectors","vectors")
+        if vec is None: continue
         changed=False
-        for i,v in enumerate(vec):
-            if not isinstance(v,dict): continue
-            if i in (9,17,26) and all(float(v.get(k) or 0)==0 for k in ("x","y","z")):
-                for k in ("x","y","z"): v[k]=med.get((i,k),0.0)
-                changed=True; _extreme+=1; continue
-            for k in ("x","y","z"):
-                try: fv=float(v.get(k) or 0)
-                except Exception: continue
-                if not math.isfinite(fv) or abs(fv)>50:
-                    v[k]=med.get((i,k),0.0); changed=True; _extreme+=1
-        merged=copy.deepcopy(car); merged["vectors"]=vec
-        try:
-            fl=cpm1_decode_car_array(car.get("floats"),"floats")
-            for idx in (12,13):
-                if idx<len(fl) and abs(float(fl[idx]))>1000:
-                    fl[idx]=0.0; changed=True; _extreme+=1
-            merged["floats"]=fl
-        except Exception: pass
+        merged=copy.deepcopy(car)
+        if is_scrambled(vec):
+            merged["vectors"]=[{k:vmed.get((i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
+            fl=dec(car,"floats","floats")
+            if fl: merged["floats"]=[fmed.get(i,0.0) for i in range(len(fl))]
+            gr=dec(car,"gears","floats")
+            if gr: merged["gears"]=[gmed.get(i,0.0) for i in range(len(gr))]
+            changed=True; _extreme+=1
+        else:
+            for i,v in enumerate(vec):
+                if not isinstance(v,dict): continue
+                if i in (9,17,26) and all(float(v.get(k) or 0)==0 for k in ("x","y","z")):
+                    for k in ("x","y","z"): v[k]=vmed.get((i,k),0.0)
+                    changed=True; _extreme+=1; continue
+                for k in ("x","y","z"):
+                    fv=float(v.get(k) or 0)
+                    if not math.isfinite(fv) or abs(fv)>50:
+                        v[k]=vmed.get((i,k),0.0); changed=True; _extreme+=1
+            merged["vectors"]=vec
         if not changed: continue
         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
