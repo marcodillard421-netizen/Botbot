@@ -151,9 +151,9 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <div id="menu">
     <div class="sec">Account</div>
     <button type="button" class="row rb-border" data-a="acc_name"><span class="ico" style="background:#4c1d95"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>Change name</button>
-    <button type="button" class="row rb-border" data-a="acc_custom_rainbow_name"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M8 18a4 4 0 1 1 8 0"/><circle cx="12" cy="18" r="1"/></svg></span>Custom Rainbow Name</button>
+    <button type="button" class="row rb-border" data-a="acc_custom_rainbow_name"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M8 18a4 4 0 1 1 8 0"/><circle cx="12" cy="18" r="1"/></svg></span>Custom HEX Name Studio</button>
     <button type="button" class="row rb-border" data-a="acc_id"><span class="ico" style="background:#0f2a66"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>Change ID</button>
-    <button type="button" class="row rb-border" data-a="acc_custom_rainbow_id"><span class="ico" style="background:#0e7490"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M8 18a4 4 0 1 1 8 0"/><circle cx="12" cy="18" r="1"/></svg></span>Custom Rainbow ID</button>
+    <button type="button" class="row rb-border" data-a="acc_custom_rainbow_id"><span class="ico" style="background:#0e7490"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M8 18a4 4 0 1 1 8 0"/><circle cx="12" cy="18" r="1"/></svg></span>Custom HEX ID Studio</button>
     <button type="button" class="row rb-border" data-a="acc_email"><span class="ico" style="background:#0e7490"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>Change email</button>
     <button type="button" class="row rb-border" data-a="acc_pass"><span class="ico" style="background:#374151"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Change password</button>
     <button type="button" class="row rb-border" data-a="acc_refresh"><span class="ico" style="background:#334155"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span>Refresh account</button>
@@ -640,5 +640,33 @@ document.getElementById('btnOut').onclick = async () => {
 load().catch(e => toast(String(e)));
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"a3a7c5d0bbae400096ba173e48f04ab7","r":1,"spa":2}' crossorigin="anonymous"></script>
+
+<div class="modal-bg" id="hexBg"><div class="modal" style="max-height:92vh;overflow:auto;border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box">
+<h3 id="hexTitle">Custom Name Studio</h3><p>Build your name or ID with custom color segments. Maximum 20 characters.</p>
+<div id="hexPreview" style="font-size:28px;font-weight:800;padding:18px;background:#020617;border-radius:12px">Your live preview will appear here</div>
+<h4>✨ Quick presets</h4><div id="hexPresets" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+<input class="m-field" id="hexPresetText" placeholder="Type your name or ID"><button class="btn" id="hexUsePreset">Use preset</button>
+<p>Choose a style, enter your text, then tap Use preset.</p>
+<h4>🎨 Color palette <span id="hexCount">0 / 20</span></h4><div id="hexPalette" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"></div>
+<input class="m-field" id="hexSegment" placeholder="Type a text segment"><button class="btn" id="hexAdd">+ Add</button>
+<h4>Your segments</h4><div id="hexSegments"></div>
+<button class="btn" id="hexApply">Apply to game</button><button class="btn sec" id="hexCancel">CANCEL</button>
+</div></div>
+<script>
+(function(){
+const presets={Fire:['#ff0000','#ff8000','#ffff00'],Ocean:['#00e5ff','#0080ff','#8000ff'],Neon:['#00ff00','#00e5ff','#bf00ff','#ff00bf'],Sunset:['#ff0080','#bf00ff','#0080ff'],Gold:['#ffff00','#d4af37','#ffffff'],Candy:['#ff0080','#ff80ff','#00e5ff'],Toxic:['#80ff00','#00ff00','#ffff00'],Royal:['#8000ff','#4040ff','#d4af37'],Ice:['#ffffff','#80e5ff','#0080ff'],Monochrome:['#ffffff','#808080','#404040'],Ecuador:['#ffff00','#0080ff','#ff0000'],'Two-Tone':['#ff0000','#0080ff']};
+const palette=[['Red','#ff0000'],['Orange','#ff8000'],['Yellow','#ffff00'],['Lime','#80ff00'],['Green','#00c000'],['Mint','#00e5b0'],['Cyan','#00e5ff'],['Blue','#0080ff'],['Indigo','#4040ff'],['Purple','#8000ff'],['Pink','#ff0080'],['Fuchsia','#ff80ff'],['White','#ffffff'],['Gray','#808080'],['Gold','#d4af37'],['Black','#222222']];
+let mode='name',color='#ff0000',preset='Fire',segments=[];
+const $=id=>document.getElementById(id);
+function render(){const txt=segments.map(x=>x.text).join('');$('hexCount').textContent=txt.length+' / 20';$('hexPreview').innerHTML=segments.length?segments.map(x=>'<span style="color:'+x.color+'">'+x.text+'</span>').join(''):'Your live preview will appear here';$('hexSegments').innerHTML=segments.map((x,i)=>'<span style="color:'+x.color+'">'+x.text+'</span> ').join('');}
+Object.keys(presets).forEach(n=>{const b=document.createElement('button');b.className='btn sec';b.textContent=n;b.onclick=()=>preset=n;$('hexPresets').appendChild(b);});
+palette.forEach(([n,c])=>{const b=document.createElement('button');b.className='btn sec';b.innerHTML='<span style="color:'+c+'">●</span> '+n;b.onclick=()=>color=c;$('hexPalette').appendChild(b);});
+$('hexUsePreset').onclick=()=>{const t=$('hexPresetText').value.slice(0,20);segments=[...t].map((ch,i)=>({text:ch,color:presets[preset][i%presets[preset].length]}));render();};
+$('hexAdd').onclick=()=>{const t=$('hexSegment').value;if(t){segments.push({text:t,color});$('hexSegment').value='';render();}};
+$('hexCancel').onclick=()=>$('hexBg').classList.remove('show');
+$('hexApply').onclick=async()=>{const value=segments.map(x=>'<color='+x.color+'>'+x.text).join('');$('hexBg').classList.remove('show');await submitAction(mode==='name'?'acc_name':'acc_id',{value});};
+document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custom_rainbow_id"]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();mode=b.dataset.a.includes('_id')?'id':'name';$('hexTitle').textContent=mode==='name'?'Custom Name Studio':'Custom ID Studio';segments=[];render();$('hexBg').classList.add('show');});
+})();
+</script>
 </body>
 </html>
