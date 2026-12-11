@@ -971,13 +971,15 @@ async function showGarage(value){
  if(!r.ok||!r.garage){body.textContent=r.message||'Failed — login first';return}
  const g=r.garage;
  const card=(t,v,sub)=>'<div class="car-card svc"><div><b>'+t+'</b><small>'+sub+'</small></div><span class="mark">'+v+'</span></div>';
+ const carCard=x=>'<div class="car-card svc"><div><b>Car ID '+x.id+'</b><small>vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':'')+'</small></div><button type="button" onclick="copyGarageCar('+x.id+','+x.vinyl+','+x.window+')" style="border:0;border-radius:999px;padding:10px 14px;font-weight:800;color:#04121a;background:linear-gradient(90deg,#a3e635,#22d3ee);cursor:pointer">'+(x.vinyl?'🎨 '+x.vinyl:'ID '+x.id)+' ⧉</button></div>';
  body.innerHTML=
   '<div class="car-card core"><div><small>Total Cars</small><b>'+g.total+'</b></div><div><small>Cars With Vinyl</small><b>'+g.vinyl_cars+'</b></div><div><small>Vinyl Pieces</small><b>'+Number(g.vinyl_pieces).toLocaleString()+'</b></div><div><small>Window Vinyl Cars</small><b>'+g.window_cars+'</b></div><div><small>Bodykit Cars</small><b>'+g.bodykit_cars+'</b></div><div><small>Siren Cars</small><b>'+g.siren_cars+'</b></div></div>'
   +'<div class="sec">TOP VINYL CARS</div>'+g.top.map(x=>card('Car ID '+x.id,x.vinyl,'vinyl pieces'+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
-  +'<div class="sec">ALL CARS</div>'+g.cars.map(x=>card('Car ID '+x.id,(x.vinyl?'🎨 '+x.vinyl:'—'),'vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
+  +'<div class="sec">ALL CARS</div>'+g.cars.map(carCard).join('')
   +'<div class="sec">CARS WITH NO VINYL ('+g.no_vinyl.length+')</div><div class="car-card"><small>'+(g.no_vinyl.join(', ')||'None')+'</small></div>';
  document.getElementById('garageText').value='🏎️ GARAGE CHECKER\nTotal cars: '+g.total+'\nCars with vinyl: '+g.vinyl_cars+'\nVinyl pieces: '+g.vinyl_pieces+'\nWindow vinyl cars: '+g.window_cars+'\nBodykit cars: '+g.bodykit_cars+'\nSiren cars: '+g.siren_cars+'\n\nALL CARS\n'+g.cars.map(x=>'Car ID '+x.id+' — vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':'')).join('\n')+'\n\nCARS WITH NO VINYL ('+g.no_vinyl.length+')\n'+(g.no_vinyl.join(', ')||'None');
 }
+async function copyGarageCar(id,vinyl,win){const t='Car ID '+id+' — vinyl '+vinyl+(win?' · window '+win:'');try{await navigator.clipboard.writeText(t);toast('✅ Copied Car ID '+id)}catch(e){toast(t)}}
 async function openGarageChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;showGarage(email+':'+pass)}
 document.getElementById('btnGarage').onclick=()=>showGarage(null);
 document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getElementById('garageText');if(!t.value){toast('Open Garage Checker first');return}try{await navigator.clipboard.writeText(t.value);toast('✅ Garage list copied')}catch(e){t.focus();t.select();toast('Tap and hold to copy')}};
