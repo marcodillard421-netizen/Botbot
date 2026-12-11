@@ -688,6 +688,7 @@ def api_me():
         "member_since": member_since,
         "is_admin": is_admin(tg_id),
         "is_owner": is_owner(tg_id),
+        "maintenance": maintenance_on(),
     })
 
 
