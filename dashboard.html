@@ -1094,7 +1094,6 @@ async function openStyleTransfer(){
 <div class="bulk-sheet-bg" id="confirmBg"><div class="bulk-sheet" style="border:2px solid #a855f7;background:#0b1220;box-shadow:0 0 28px rgba(236,72,153,.4);box-sizing:border-box;max-height:calc(100dvh - 24px);overflow-y:auto">
 <div class="clone-title" id="confirmTitle">Confirm</div>
 <div class="clone-sub" id="confirmDesc" style="font-size:16px;line-height:1.5"></div>
-<div class="car-card"><small>Confirm this account?</small><b id="confirmAccount">—</b></div>
 <button type="button" class="c-btn-rb" id="btnConfirmYes">✅ CONFIRM</button>
 <button type="button" class="c-btn-rb" id="btnConfirmNo" style="filter:grayscale(.4)">❌ DENY</button>
 </div></div>
@@ -1167,8 +1166,7 @@ async function openStyleTransfer(){
   const name=row.textContent.replace(/[☆★]/g,'').trim();
   const hit=DESC.find(d=>d[0].test(name));
   document.getElementById('confirmTitle').textContent=name;
-  document.getElementById('confirmDesc').textContent=hit?hit[1]:'Runs this feature on the account below.';
-  document.getElementById('confirmAccount').textContent=document.getElementById('cpmEmail').textContent||'Logged-in account';
+  document.getElementById('confirmDesc').textContent=hit?hit[1]:'Runs this feature.';
   document.getElementById('confirmBg').classList.add('show');
  },true);
  document.getElementById('btnConfirmNo').onclick=()=>{pending=null;document.getElementById('confirmBg').classList.remove('show')};
