@@ -2474,7 +2474,7 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
     if _car_vinyl_count(src_map[car_id]) == 0:
-        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed | DETAILS %s" % (car_id, _vinyl_diag(src_map[car_id]))}
+        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed" % car_id}
     if to_car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % to_car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[to_car_id])
@@ -2515,8 +2515,8 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
                     _src_n = _car_vinyl_count(src_map[car_id]); _tgt_n = _car_vinyl_count(chk)
                     _match = (chk.get("Vynils") == _rewrite_vinyl_car_id(src_map[car_id].get("Vynils"), to_car_id)) if isinstance(src_map[car_id].get("Vynils"), str) else (chk.get("Vynils") == src_map[car_id].get("Vynils"))
                     if _tgt_n == 0:
-                        return {"ok": False, "message": "Vinyl save accepted but reload shows no vinyl on car %s — do not use all-cars | DETAILS src_count=%s tgt_reload_count=%s match=%s" % (to_car_id, _src_n, _tgt_n, _match)}
-                    return {"ok": bool(_match), "message": "Vinyl copied car %s → car %s — reopen game | DETAILS src_count=%s tgt_reload_count=%s match=%s" % (car_id, to_car_id, _src_n, _tgt_n, _match)}
+                        return {"ok": False, "message": "Vinyl save accepted but reload shows no vinyl on car %s — do not use all-cars" % to_car_id}
+                    return {"ok": bool(_match), "message": "Vinyl copied car %s → car %s — reopen game" % (car_id, to_car_id)}
         except Exception:
             pass
         return {"ok": True, "message": "Vinyl copied car %s → car %s — reopen game" % (car_id, to_car_id)}
@@ -2602,7 +2602,7 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
     if from_car_id not in src_map:
         return {"ok": False, "message": "Account does not have car ID %s" % from_car_id}
     if _car_vinyl_count(src_map[from_car_id]) == 0:
-        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed | DETAILS %s" % (from_car_id, _vinyl_diag(src_map[from_car_id]))}
+        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed" % from_car_id}
     targets = [cid for cid in sorted(tgt_map) if cid != from_car_id]
     if not targets:
         return {"ok": False, "message": "No other cars in garage"}
@@ -2624,7 +2624,24 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
             if progress_cb:
                 try: progress_cb(i, len(targets))
                 except Exception: pass
-    return {"ok": ok > 0, "message": "Vinyl from car %s copied to %d cars, %d fail — reopen game" % (from_car_id, ok, fail), "ok_n": ok, "fail_n": fail}
+    verified = 0
+    try:
+        fr2 = cpm1_fetch_cars_v2(lr["auth"])
+        if fr2.get("success"):
+            chk_map = _cars_by_id(fr2.get("cars") or [])
+            src_v = src_map[from_car_id].get("Vynils")
+            for cid in targets:
+                chk = chk_map.get(cid)
+                if chk is None:
+                    continue
+                if isinstance(src_v, str):
+                    if chk.get("Vynils") == _rewrite_vinyl_car_id(src_v, cid):
+                        verified += 1
+                elif _car_vinyl_count(chk) == _car_vinyl_count(src_map[from_car_id]) and _car_vinyl_count(chk) > 0:
+                    verified += 1
+    except Exception:
+        verified = ok
+    return {"ok": verified > 0, "message": "Vinyl from car %s copied to %d cars, %d fail — reopen game" % (from_car_id, verified, len(targets) - verified), "ok_n": verified, "fail_n": len(targets) - verified}
 
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
