@@ -2792,6 +2792,9 @@ def flying_scan(email, password):
         med[field]={"%s%s"%(i,("."+k) if k else ""):round(statistics.median(v),3) for (i,k),v in sorted(cols.items(),key=lambda x:(x[0][0],str(x[0][1])))}
     return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects,"medians":med}
 
+
+NORMAL_VMED={'0.x': 0.055, '0.y': 0.001, '0.z': 0.0, '1.x': 0.0, '1.y': 0.0, '1.z': 0.0, '2.x': 0.0, '2.y': 0.0, '2.z': 0.0, '3.x': 0.0, '3.y': 0.0, '3.z': 0.0, '4.x': 0.0, '4.y': 0.0, '4.z': 0.0, '5.x': 0.0, '5.y': 0.0, '5.z': 0.0, '6.x': 0.0, '6.y': 0.0, '6.z': 0.0, '7.x': 0.0, '7.y': 0.0, '7.z': 0.0, '8.x': 0.0, '8.y': 0.0, '8.z': 0.0, '9.x': 1.0, '9.y': 1.0, '9.z': 1.0, '10.x': 1.0, '10.y': 1.0, '10.z': 1.0, '11.x': 0.479, '11.y': 0.463, '11.z': 0.472, '12.x': 0.522, '12.y': 0.528, '12.z': 0.53, '13.x': 1.0, '13.y': 1.0, '13.z': 1.0, '14.x': 0.5, '14.y': 0.5, '14.z': 0.5, '15.x': 0.5, '15.y': 0.5, '15.z': 0.5, '16.x': 0.5, '16.y': 0.5, '16.z': 0.5, '17.x': 1.0, '17.y': 0.185, '17.z': 0.037, '18.x': 8.0, '18.y': 1.0, '18.z': 0.013, '19.x': 8.0, '19.y': 1.0, '19.z': 0.019, '20.x': 0.0, '20.y': 0.0, '20.z': 0.0, '21.x': 0.0, '21.y': 0.0, '21.z': 0.0, '22.x': 0.53, '22.y': 0.532, '22.z': 0.53, '23.x': 0.5, '23.y': 0.5, '23.z': 0.5, '24.x': 0.5, '24.y': 0.5, '24.z': 0.5, '25.x': 0.5, '25.y': 0.5, '25.z': 0.5, '26.x': 1.0, '26.y': 0.185, '26.z': 0.037, '27.x': 1.0, '27.y': 1.0, '27.z': 1.0}
+NORMAL_FMED={'0': 1.0, '1': 523.5, '2': 6400.0, '3': 735.5, '4': 3050.0, '5': 0.0, '6': 0.0, '7': 1.3, '8': 1.2, '9': 120.0, '10': 0.205, '11': 0.208, '12': 40000.0, '13': 40000.0, '14': 0.0, '15': 0.0, '16': 0.1, '17': 0.0, '18': 0.0, '19': 3.002, '20': 33.0, '21': 0.547, '22': 0.737, '23': 0.7, '24': 0.837, '25': 0.7, '26': 0.95, '27': 0.0, '28': 0.0, '29': 0.0, '30': 0.0, '31': 0.0, '32': 0.988, '33': 0.1, '34': 0.26, '35': 1.0, '36': 0.0, '37': 0.0, '38': 0.0, '39': 0.929, '40': 0.929, '41': 0.93, '42': 0.93, '43': 2225.0, '44': 1.0, '45': 0.0, '46': 1.0, '47': 120.5, '48': 0.7, '49': 0.822, '50': 0.7, '51': 0.95, '52': 0.0, '53': 0.0}
 def anti_flying_fix(email, password):
     """Repair flying cars: extreme vectors + all-[2,2,2] scrambled cars -> medians."""
     import copy, math, statistics
@@ -2834,10 +2837,13 @@ def anti_flying_fix(email, password):
         if vec is None: continue
         changed=False
         merged=copy.deepcopy(car)
-        if is_scrambled(vec):
-            merged["vectors"]=[{k:vmed.get((i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
+        _trip=sum(1 for v in vec if isinstance(v,dict) and float(v.get("x") or 0)==float(v.get("y") or 0)==float(v.get("z") or 0) and abs(float(v.get("x") or 0))>=2 and float(v.get("x") or 0).is_integer())
+        _fl0=dec(car,"floats","floats")
+        _repaired=bool(_fl0 and len(_fl0)>47 and _fl0[1]==411 and _fl0[9]==26 and _fl0[47]==20)
+        if is_scrambled(vec) or _trip>=3 or _repaired:
+            merged["vectors"]=[{k:NORMAL_VMED.get("%d.%s"%(i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
             fl=dec(car,"floats","floats")
-            if fl: merged["floats"]=[fmed.get(i,0.0) for i in range(len(fl))]
+            if fl: merged["floats"]=[NORMAL_FMED.get(str(i),fl[i]) for i in range(len(fl))]
             gr=dec(car,"gears","floats")
             if gr: merged["gears"]=[gmed.get(i,0.0) for i in range(len(gr))]
             changed=True; _extreme+=1
