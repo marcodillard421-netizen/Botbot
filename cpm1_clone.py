@@ -2746,6 +2746,34 @@ def transfer_car_style_same(email, password, from_car_id, to_car_id, parts):
     if not sr.get("success"): return {"ok":False,"message":"Style transfer save failed"}
     return {"ok":True,"message":"%s copied car %s → %s — reopen game"%(", ".join(parts),from_car_id,to_car_id)}
 
+def flying_scan(email, password):
+    """Read-only: report cars with extreme float/vector values (flying suspects)."""
+    lr=nuker.login(email,password)
+    if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
+    fr=cpm1_fetch_cars_v2(lr["auth"])
+    if not fr.get("success"): return {"ok":False,"message":"Garage fetch failed"}
+    suspects=[]
+    for car in fr.get("cars") or []:
+        if not isinstance(car,dict): continue
+        cid=car.get("CarID")
+        hits=[]
+        fl=car.get("floats")
+        if isinstance(fl,list):
+            for i,v in enumerate(fl):
+                try: fv=float(v)
+                except Exception: continue
+                if abs(fv)>100000: hits.append("floats[%d]=%g"%(i,fv))
+        vec=car.get("vectors")
+        if isinstance(vec,list):
+            for i,v in enumerate(vec):
+                if isinstance(v,dict):
+                    for k in ("x","y","z"):
+                        try: fv=float(v.get(k) or 0)
+                        except Exception: continue
+                        if abs(fv)>1000: hits.append("vectors[%d].%s=%g"%(i,k,fv))
+        if hits: suspects.append({"id":cid,"hits":hits[:12]})
+    return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects}
+
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
     try:

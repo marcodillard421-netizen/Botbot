@@ -1084,6 +1084,10 @@ def api_action():
             _ve,_vp=(str(_v.get("cred") or "").split(":",1) if ":" in str(_v.get("cred") or "") else (sess["email"],sess["password"]))
             from cpm1_clone import transfer_car_style_same
             return jsonify(transfer_car_style_same(_ve.strip(),_vp,_v.get("from_car"),_v.get("to_car"),_v.get("parts")))
+        if action == "flying_scan":
+            _fe,_fp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
+            from cpm1_clone import flying_scan
+            return jsonify(flying_scan(_fe.strip(),_fp))
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
