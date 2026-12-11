@@ -1101,7 +1101,15 @@ def api_action():
         if action == "flying_scan":
             _fe,_fp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
             from cpm1_clone import flying_scan
-            return jsonify(flying_scan(_fe.strip(),_fp))
+            _r=flying_scan(_fe.strip(),_fp)
+            try:
+                import io as _io, json as _json
+                _txt="🛡️ ANTI FLYING SCAN\nAccount: %s\nTotal cars: %s Suspects: %s\nMEDIANS %s\n"%(_fe.strip(),_r.get("total"),len(_r.get("suspects") or []),_json.dumps(_r.get("medians")))
+                for _x in (_r.get("suspects") or []):
+                    _txt+="Car %s: %s\nDUMP %s\n"%(_x.get("id"),", ".join(_x.get("hits") or []),_json.dumps(_x.get("dump")))
+                bot.send_document(int(tg_id),_io.BytesIO(_txt.encode()),caption="🛡️ Anti Flying Scan")
+            except Exception: pass
+            return jsonify(_r)
         if action in ("anti_flying","anti_flying_bulk"):
             from cpm1_clone import anti_flying_fix
             if action=="anti_flying":
