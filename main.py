@@ -992,7 +992,7 @@ def api_action():
             "acc_name": lambda: nuker.change_player_name(uid, str(value or "")),
         }
         if action == "acc_check":
-            email,password=sess["email"],sess["password"]
+            email,password=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
             lr=nuker.login(email,password)
             if not lr.get("ok"): return jsonify({"ok":False,"message":"❌ Login failed"})
             th=abs(hash(email+":check"))%(10**9)
