@@ -2796,86 +2796,40 @@ def flying_scan(email, password):
 NORMAL_VMED={'0.x': 0.055, '0.y': 0.001, '0.z': 0.0, '1.x': 0.0, '1.y': 0.0, '1.z': 0.0, '2.x': 0.0, '2.y': 0.0, '2.z': 0.0, '3.x': 0.0, '3.y': 0.0, '3.z': 0.0, '4.x': 0.0, '4.y': 0.0, '4.z': 0.0, '5.x': 0.0, '5.y': 0.0, '5.z': 0.0, '6.x': 0.0, '6.y': 0.0, '6.z': 0.0, '7.x': 0.0, '7.y': 0.0, '7.z': 0.0, '8.x': 0.0, '8.y': 0.0, '8.z': 0.0, '9.x': 1.0, '9.y': 1.0, '9.z': 1.0, '10.x': 1.0, '10.y': 1.0, '10.z': 1.0, '11.x': 0.479, '11.y': 0.463, '11.z': 0.472, '12.x': 0.522, '12.y': 0.528, '12.z': 0.53, '13.x': 1.0, '13.y': 1.0, '13.z': 1.0, '14.x': 0.5, '14.y': 0.5, '14.z': 0.5, '15.x': 0.5, '15.y': 0.5, '15.z': 0.5, '16.x': 0.5, '16.y': 0.5, '16.z': 0.5, '17.x': 1.0, '17.y': 0.185, '17.z': 0.037, '18.x': 8.0, '18.y': 1.0, '18.z': 0.013, '19.x': 8.0, '19.y': 1.0, '19.z': 0.019, '20.x': 0.0, '20.y': 0.0, '20.z': 0.0, '21.x': 0.0, '21.y': 0.0, '21.z': 0.0, '22.x': 0.53, '22.y': 0.532, '22.z': 0.53, '23.x': 0.5, '23.y': 0.5, '23.z': 0.5, '24.x': 0.5, '24.y': 0.5, '24.z': 0.5, '25.x': 0.5, '25.y': 0.5, '25.z': 0.5, '26.x': 1.0, '26.y': 0.185, '26.z': 0.037, '27.x': 1.0, '27.y': 1.0, '27.z': 1.0}
 NORMAL_FMED={'0': 1.0, '1': 523.5, '2': 6400.0, '3': 735.5, '4': 3050.0, '5': 0.0, '6': 0.0, '7': 1.3, '8': 1.2, '9': 120.0, '10': 0.205, '11': 0.208, '12': 40000.0, '13': 40000.0, '14': 0.0, '15': 0.0, '16': 0.1, '17': 0.0, '18': 0.0, '19': 3.002, '20': 33.0, '21': 0.547, '22': 0.737, '23': 0.7, '24': 0.837, '25': 0.7, '26': 0.95, '27': 0.0, '28': 0.0, '29': 0.0, '30': 0.0, '31': 0.0, '32': 0.988, '33': 0.1, '34': 0.26, '35': 1.0, '36': 0.0, '37': 0.0, '38': 0.0, '39': 0.929, '40': 0.929, '41': 0.93, '42': 0.93, '43': 2225.0, '44': 1.0, '45': 0.0, '46': 1.0, '47': 120.5, '48': 0.7, '49': 0.822, '50': 0.7, '51': 0.95, '52': 0.0, '53': 0.0}
 def anti_flying_fix(email, password):
-    """Repair flying cars: extreme vectors + all-[2,2,2] scrambled cars -> medians."""
-    import copy, math, statistics
+    """Reset COG (vectors 18/19) per car from source account. Paint untouched."""
+    import copy
     lr=nuker.login(email,password)
     if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
     fr=cpm1_fetch_cars_v2(lr["auth"])
     if not fr.get("success"): return {"ok":False,"message":"Garage fetch failed"}
     cars=[c for c in (fr.get("cars") or []) if isinstance(c,dict)]
     _src={}
-    try:
-        _sl=nuker.login(SOURCE_ACCOUNT[0],SOURCE_ACCOUNT[1])
-        if _sl.get("ok"):
-            _sf=cpm1_fetch_cars_v2(_sl["auth"])
-            for _c in (_sf.get("cars") or []):
-                if isinstance(_c,dict): _src[_c.get("CarID")]=_c
-    except Exception: pass
-    def dec(car,field,kind):
-        try: return cpm1_decode_car_array(car.get(field),kind)
-        except Exception: return None
-    def is_scrambled(vec):
-        return vec is not None and sum(1 for v in vec if isinstance(v,dict) and all(float(v.get(k) or 0)==2 for k in ("x","y","z")))>=10
-    # medians from non-scrambled cars
-    vcols={}; fcols={}; gcols={}
-    for car in cars:
-        vec=dec(car,"vectors","vectors")
-        if is_scrambled(vec): continue
-        if vec:
-            for i,v in enumerate(vec):
-                if isinstance(v,dict):
-                    for k in ("x","y","z"):
-                        fv=float(v.get(k) or 0)
-                        if abs(fv)<50: vcols.setdefault((i,k),[]).append(fv)
-        for field,cols in (("floats",fcols),("gears",gcols)):
-            vals=dec(car,field,"floats")
-            if vals:
-                for i,x in enumerate(vals):
-                    if abs(float(x))<100000: cols.setdefault(i,[]).append(float(x))
-    vmed={k:statistics.median(v) for k,v in vcols.items() if v}
-    fmed={k:statistics.median(v) for k,v in fcols.items() if v}
-    gmed={k:statistics.median(v) for k,v in gcols.items() if v}
+    _sl=nuker.login(SOURCE_ACCOUNT[0],SOURCE_ACCOUNT[1])
+    if _sl.get("ok"):
+        _sf=cpm1_fetch_cars_v2(_sl["auth"])
+        for _c in (_sf.get("cars") or []):
+            if isinstance(_c,dict): _src[_c.get("CarID")]=_c
+    if not _src: return {"ok":False,"message":"Source account unavailable"}
     tu=lr.get("firebase_uid"); th=abs(hash(email+":antifly"))%(10**9)
     nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),tu or "")
     nuker.load(th,force=True)
     rec=nuker.get_record(th,email) or {}
-    fixed=[]; failed=[]; _extreme=0
+    fixed=[]; failed=[]
     for car in cars:
-        vec=dec(car,"vectors","vectors")
-        if vec is None: continue
-        changed=False
-        merged=copy.deepcopy(car)
-        _trip=sum(1 for v in vec if isinstance(v,dict) and float(v.get("x") or 0)==float(v.get("y") or 0)==float(v.get("z") or 0) and abs(float(v.get("x") or 0))>=2 and float(v.get("x") or 0).is_integer())
-        _fl0=dec(car,"floats","floats")
-        _repaired=bool(_fl0 and len(_fl0)>47 and ((_fl0[1]==411 and _fl0[9]==26) or (_fl0[1]==523.5 and _fl0[9]==120)))
-        if True:
-            _sc=_src.get(car.get("CarID"))
-            if _sc:
-                for _f in ("vectors","floats","gears"):
-                    if _sc.get(_f) is not None: merged[_f]=copy.deepcopy(_sc[_f])
-            else:
-                merged["vectors"]=[{k:NORMAL_VMED.get("%d.%s"%(i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
-            fl=dec(car,"floats","floats")
-            if fl and not _src.get(car.get("CarID")): merged["floats"]=[NORMAL_FMED.get(str(i),fl[i]) for i in range(len(fl))]
-            gr=dec(car,"gears","floats")
-            if gr and not _src.get(car.get("CarID")): merged["gears"]=[gmed.get(i,0.0) for i in range(len(gr))]
-            changed=True; _extreme+=1
-        else:
-            for i,v in enumerate(vec):
-                if not isinstance(v,dict): continue
-                if i in (9,17,26) and all(float(v.get(k) or 0)==0 for k in ("x","y","z")):
-                    for k in ("x","y","z"): v[k]=vmed.get((i,k),0.0)
-                    changed=True; _extreme+=1; continue
-                for k in ("x","y","z"):
-                    fv=float(v.get(k) or 0)
-                    if not math.isfinite(fv) or abs(fv)>50:
-                        v[k]=vmed.get((i,k),0.0); changed=True; _extreme+=1
-            merged["vectors"]=vec
-        if not changed: continue
+        sc=_src.get(car.get("CarID"))
+        if not sc: continue
+        try:
+            vec=cpm1_decode_car_array(car.get("vectors"),"vectors")
+            svec=cpm1_decode_car_array(sc.get("vectors"),"vectors")
+        except Exception: continue
+        if len(vec)<20 or len(svec)<20: continue
+        if vec[18]==svec[18] and vec[19]==svec[19]: continue
+        vec[18]=copy.deepcopy(svec[18]); vec[19]=copy.deepcopy(svec[19])
+        merged=copy.deepcopy(car); merged["vectors"]=vec
         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
         (fixed if sr.get("success") else failed).append(car.get("CarID"))
-    return {"ok":not failed,"message":"Anti Flying: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":fixed,"failed":failed,"total":len(cars),"decode_errors":0,"extreme_values":_extreme}
+    return {"ok":not failed,"message":"Anti Flying COG reset: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":fixed,"failed":failed,"total":len(cars),"decode_errors":0,"extreme_values":len(fixed)}
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
