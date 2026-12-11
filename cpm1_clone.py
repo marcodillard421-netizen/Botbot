@@ -2848,7 +2848,7 @@ def anti_flying_fix(email, password):
         _trip=sum(1 for v in vec if isinstance(v,dict) and float(v.get("x") or 0)==float(v.get("y") or 0)==float(v.get("z") or 0) and abs(float(v.get("x") or 0))>=2 and float(v.get("x") or 0).is_integer())
         _fl0=dec(car,"floats","floats")
         _repaired=bool(_fl0 and len(_fl0)>47 and ((_fl0[1]==411 and _fl0[9]==26) or (_fl0[1]==523.5 and _fl0[9]==120)))
-        if is_scrambled(vec) or _trip>=3 or _repaired:
+        if True:
             _sc=_src.get(car.get("CarID"))
             if _sc:
                 for _f in ("vectors","floats","gears"):
