@@ -2718,6 +2718,7 @@ if bot:
             bot.send_message(chat_id,"🔐 Checking the "+preset+" source account now. Please wait...")
             def _verify_map_source():
                 try:
+                    from cpm1_core import nuker
                     checked=nuker.login(email,password)
                     if not isinstance(checked,dict) or not checked.get("ok"):
                         reason=(checked.get("message") if isinstance(checked,dict) else "") or "Login was rejected"
