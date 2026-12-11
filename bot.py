@@ -1079,6 +1079,11 @@ def api_action():
             from cpm1_clone import restore_car_vinyl
             _res=restore_car_vinyl(_ve.strip(),_vp,_v.get("car_id"),_v.get("vinyl"),_v.get("window"))
             return jsonify(_res)
+        if action == "style_same":
+            _v=value if isinstance(value,dict) else {}
+            _ve,_vp=(str(_v.get("cred") or "").split(":",1) if ":" in str(_v.get("cred") or "") else (sess["email"],sess["password"]))
+            from cpm1_clone import transfer_car_style_same
+            return jsonify(transfer_car_style_same(_ve.strip(),_vp,_v.get("from_car"),_v.get("to_car"),_v.get("parts")))
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)

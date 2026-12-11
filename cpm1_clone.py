@@ -2713,6 +2713,39 @@ def restore_car_vinyl(email, password, car_id, vinyl, window=None):
             return {"ok":False,"message":"Restore accepted but reload shows no vinyl"}
     return {"ok":True,"message":"Vinyl restored to car %s — reopen game"%car_id}
 
+def transfer_car_style_same(email, password, from_car_id, to_car_id, parts):
+    try: from_car_id=int(from_car_id); to_car_id=int(to_car_id)
+    except Exception: return {"ok":False,"message":"Invalid car ID"}
+    parts=[str(x).lower() for x in (parts or [])]
+    if not parts: return {"ok":False,"message":"Pick bodykit, paint, or wheels"}
+    src,msg=load_source_profile(email,password)
+    if not src: return {"ok":False,"message":msg}
+    cars=_cars_by_id(src["cars"]); source=cars.get(from_car_id); target=cars.get(to_car_id)
+    if source is None: return {"ok":False,"message":"Account does not have car ID %s"%from_car_id}
+    if target is None: return {"ok":False,"message":"Account does not have car ID %s"%to_car_id}
+    if "bodykit" in parts and not source.get("bodyKitMeshMods"):
+        return {"ok":False,"message":"Source car %s shows no bodykit — nothing changed"%from_car_id}
+    import copy
+    merged=copy.deepcopy(target)
+    if "bodykit" in parts:
+        merged["bodyKitMeshMods"]=copy.deepcopy(source.get("bodyKitMeshMods"))
+        merged["installedTrims"]=copy.deepcopy(source.get("installedTrims"))
+    if "paint" in parts:
+        merged["vectors"]=copy.deepcopy(source.get("vectors"))
+    if "wheels" in parts:
+        merged["typeToInstall"]=copy.deepcopy(source.get("typeToInstall"))
+        merged["BoughtParts"]=copy.deepcopy(source.get("BoughtParts"))
+    lr=nuker.login(email,password)
+    if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
+    tu=lr.get("firebase_uid"); th=abs(hash(email+":style"))%(10**9)
+    nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),tu or "")
+    nuker.load(th,force=True)
+    rec=nuker.get_record(th,email) or {}
+    car=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
+    sr=cpm1_save_car_encrypted_v2(lr["auth"],car,tu,retries=3)
+    if not sr.get("success"): return {"ok":False,"message":"Style transfer save failed"}
+    return {"ok":True,"message":"%s copied car %s → %s — reopen game"%(", ".join(parts),from_car_id,to_car_id)}
+
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
     try:

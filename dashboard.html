@@ -223,6 +223,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Transfer Vinyl — Same Account, Car to Car</button>
     <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Transfer 1 Vinyl — Same Account, To All Cars</button>
     <button type="button" class="row rb-border" onclick="event.preventDefault();openVinylBackup()"><span class="ico">💾</span>Vinyl Backup / Restore</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openStyleTransfer()"><span class="ico">🛠️</span>Transfer Bodykit / Paint / Wheels</button>
     <div class="sec sec-pop">🧬 Clone Accounts</div>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
@@ -1072,6 +1073,19 @@ async function openVinylBackup(){
   const r=await api('/api/action',{action:'vinyl_restore',value:{cred,car_id:car,vinyl:b.vinyl,window:b.window}});
   toast(r.message||(r.ok?'✅ Restored':'❌ Failed'));
  }
+}
+</script>
+<script>
+async function openStyleTransfer(){
+ const cred=prompt('Account email:password (blank = logged in)','');
+ const from=prompt('From Car ID'); if(!from)return;
+ const to=prompt('To Car ID'); if(!to)return;
+ const pick=prompt('What to copy? Type: bodykit paint wheels (any combo)','bodykit paint wheels'); if(!pick)return;
+ const parts=pick.toLowerCase().split(/[^a-z]+/).filter(x=>['bodykit','paint','wheels'].includes(x));
+ if(!parts.length){toast('Pick bodykit, paint, or wheels');return}
+ if(!confirm('Copy '+parts.join(', ')+' from car '+from+' to car '+to+'?'))return;
+ const r=await api('/api/action',{action:'style_same',value:{cred,from_car:from,to_car:to,parts}});
+ toast(r.message||(r.ok?'✅ Done':'❌ Failed'));
 }
 </script>
 </body>
