@@ -197,7 +197,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
     <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
-    <button type="button" class="row rb-border" onclick="alert('Send txt email:password to bot with caption changebulk')"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
+    <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
 </div>
 
@@ -207,7 +207,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <div class="modal">
     <h3 id="mTitle">Input</h3>
     <p id="mHint" style="color:var(--muted);font-size:.82rem;line-height:1.35"></p>
-    <input class="m-field" id="mIn1" placeholder=""/>
+    <input class="m-field" id="mIn1" placeholder=""/><textarea class="m-field" id="mText" rows="8" style="display:none" placeholder="email:password"></textarea>
     <input class="m-field m-field-2" id="mIn2" placeholder=""/>
     <input class="m-field m-field-3" id="mIn3" placeholder=""/>
     <select class="m-field" id="mSel1" style="display:none">
@@ -288,6 +288,16 @@ function closeModal(){
   document.getElementById('modal').classList.remove('show');
 }
 
+function openBulkChangeModal(){
+  const m=document.getElementById('modal');
+  document.getElementById('mTitle').textContent='Bulk Email/Password Changer';
+  document.getElementById('mHint').textContent='Paste up to 25 accounts, one per line: email:password';
+  for(const id of ['mIn1','mIn2','mIn3','mSel1']) document.getElementById(id).style.display='none';
+  const t=document.getElementById('mText'); t.style.display='block'; t.value='';
+  m.classList.add('show');
+  document.getElementById('mOk').onclick=async()=>{const v=t.value.trim(); if(!v){toast('Paste accounts');return;} closeModal(); t.style.display='none'; await submitAction('bulk_change',{value:v});};
+  document.getElementById('mCancel').onclick=()=>{t.style.display='none'; closeModal();};
+}
 function openMultiCloneModal(action){
   const needCid = (action === 'car_one' || action === 'vinyl_one');
   const titles = {
