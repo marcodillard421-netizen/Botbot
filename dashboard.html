@@ -199,7 +199,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
 <button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
 <button type="button" class="row rb-border" onclick="showSheet('prefix')"><span class="ico">≡</span>Cloning prefix</button>
-<button type="button" class="row rb-border" onclick="showSheet('injectmaps')"><span class="ico">⬇</span>Inject Maps (Presets)</button>
+<button type="button" class="row rb-border" onclick="openInjectMaps()"><span class="ico">⬇</span>Inject Maps (Presets)</button>
     <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
 </div>
@@ -673,5 +673,45 @@ document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custo
 </script>
 <script>async function openChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;const r=await api('/api/action',{action:'acc_check',value:email+':'+pass});if(!r.ok||!r.details){toast(r.message||'Failed');return}document.getElementById('detailsSheetBg').classList.add('show');const d=r.details;document.getElementById('detailsBody').innerHTML='<div class="car-card core"><div><small>Nickname</small><b>'+colored(d.name)+'</b></div><div><small>ID</small><b>'+colored(d.id)+'</b></div><div><small>Money</small><b>'+Number(d.money||0).toLocaleString()+'</b></div><div><small>Coins</small><b>'+Number(d.coin||0).toLocaleString()+'</b></div><div><small>Total Cars</small><b>'+d.cars+' cars<br>🎬 Animations: '+(d.animations||0)+' · 🛞 Wheels: '+(d.wheels||0)+'<br>🏁 Levels: '+(d.levels||0)+' · 👕 Clothes: '+(d.clothes||0)+'<br>👥 Friends: '+(d.friends||0)+' · 🗺️ Maps: '+(d.maps||0)+' · Bodykit: '+(d.bodykit||0)+'</b></div></div>'+d.services.map(x=>'<div class="car-card svc"><div><b>'+x[0]+'</b><small>'+x[1]+'</small></div><span class="mark">'+(x[2]?'✅':'❌')+'</span></div>').join('')}</script><div class="bulk-sheet-bg" id="bulkCheckBg"><div class="bulk-sheet"><button type="button" class="sheet-x" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">×</button><div class="clone-title">🔍 Bulk Checker</div><div class="clone-sub">Verify many accounts at once: valid, money, coins, cars, bodykit, maps.</div><div class="c-label">Accounts (one per line)</div><textarea class="c-in" id="bulkCheckIn" rows="8" placeholder="account1@gmail.com:password"></textarea><div id="bulkCheckOut"></div><button type="button" class="c-btn-rb" onclick="runBulkCheck()">🔍 START BULK CHECKER</button><button type="button" class="c-btn-rb" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">Back</button></div></div>
 <script>function showSheet(k){if(k=='bulkcheck')document.getElementById('bulkCheckBg').classList.add('show');else alert(k)}
-async function runBulkCheck(){const lines=document.getElementById('bulkCheckIn').value.split(/\n/).filter(x=>x.trim());let out='';for(const line of lines){const r=await api('/api/action',{action:'acc_check',value:line.trim()});out+='<div class="car-card">'+(r.ok&&r.details?'✅ Valid · Money '+Number(r.details.money||0).toLocaleString()+' · Coins '+Number(r.details.coin||0).toLocaleString()+' · Cars '+r.details.cars+' · Bodykit '+(r.details.bodykit||0)+' · Maps '+(r.details.maps||0)+' · Clothes '+(r.details.clothes||0)+' · Levels '+(r.details.levels||0)+' · Animations '+(r.details.animations||0)+' · Wheels '+(r.details.wheels||0)+' · Friends '+(r.details.friends||0):'❌ Failed')+'</div>'}document.getElementById('bulkCheckOut').innerHTML='<div class="car-card">✅ Successfully checked accounts. File sent to Telegram.</div>';api('/api/action',{action:'bulk_check_file',value:'CPM1 Big Boy Pickle Bot\nBULK CHECKER\n'+out.replace(/<[^>]+>/g,'\n').replace(/ · /g,'\n')})}</script><script>function showSheetOld(k){const t={bulkcheck:'🔍 Bulk Checker\nVerify many accounts at once: valid, money, coins, cars, bodykit, maps.\nAccounts (one per line)',prefix:'Cloning prefix',injectmaps:'Inject Maps (Presets) · 3 MAPS\n01 Mex\n02 Mansión\n03 House 🚀'};alert(t[k]||k)}</script></body>
+async function runBulkCheck(){const lines=document.getElementById('bulkCheckIn').value.split(/\n/).filter(x=>x.trim());let out='';for(const line of lines){const r=await api('/api/action',{action:'acc_check',value:line.trim()});out+='<div class="car-card">'+(r.ok&&r.details?'✅ Valid · Money '+Number(r.details.money||0).toLocaleString()+' · Coins '+Number(r.details.coin||0).toLocaleString()+' · Cars '+r.details.cars+' · Bodykit '+(r.details.bodykit||0)+' · Maps '+(r.details.maps||0)+' · Clothes '+(r.details.clothes||0)+' · Levels '+(r.details.levels||0)+' · Animations '+(r.details.animations||0)+' · Wheels '+(r.details.wheels||0)+' · Friends '+(r.details.friends||0):'❌ Failed')+'</div>'}document.getElementById('bulkCheckOut').innerHTML='<div class="car-card">✅ Successfully checked accounts. File sent to Telegram.</div>';api('/api/action',{action:'bulk_check_file',value:'CPM1 Big Boy Pickle Bot\nBULK CHECKER\n'+out.replace(/<[^>]+>/g,'\n').replace(/ · /g,'\n')})}</script><script>function showSheetOld(k){const t={bulkcheck:'🔍 Bulk Checker\nVerify many accounts at once: valid, money, coins, cars, bodykit, maps.\nAccounts (one per line)',prefix:'Cloning prefix',injectmaps:'Inject Maps (Presets) · 3 MAPS\n01 Mex\n02 Mansión\n03 House 🚀'};alert(t[k]||k)}</script>
+<div class="bulk-sheet-bg" id="injectMapsBg"><div class="bulk-sheet">
+<button type="button" class="sheet-x" onclick="closeInjectMaps()">×</button>
+<div class="clone-title">Inject Maps</div>
+<div class="clone-sub">Save source accounts for the three map presets, then inject a selected map into a target account.</div>
+<div class="c-label">House 1 source email:password</div><input class="c-in" id="house1Source" type="password" placeholder="House 1 source email:password" style="width:100%;margin-bottom:8px"/>
+<button type="button" class="c-btn-rb" onclick="saveHousePreset('House 1','house1Source')">SAVE HOUSE 1</button>
+<div class="c-label">House 2 source email:password</div><input class="c-in" id="house2Source" type="password" placeholder="House 2 source email:password" style="width:100%;margin-bottom:8px"/>
+<button type="button" class="c-btn-rb" onclick="saveHousePreset('House 2','house2Source')">SAVE HOUSE 2</button>
+<div class="c-label">House 3 source email:password</div><input class="c-in" id="house3Source" type="password" placeholder="House 3 source email:password" style="width:100%;margin-bottom:8px"/>
+<button type="button" class="c-btn-rb" onclick="saveHousePreset('House 3','house3Source')">SAVE HOUSE 3</button>
+<div class="clone-title" style="margin-top:16px">Target account email:password</div><input class="c-in" id="houseTarget" type="password" placeholder="Target email:password" style="width:100%;margin:8px 0"/>
+<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 1')">INJECT HOUSE 1</button>
+<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 2')">INJECT HOUSE 2</button>
+<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 3')">INJECT HOUSE 3</button>
+<div class="clone-sub" style="margin-top:12px">Source credentials are held in server memory only and cleared when the bot restarts. Reconfigure presets after a restart.</div>
+</div></div>
+<script>
+function openInjectMaps(){document.getElementById("injectMapsBg").classList.add("show")}
+function closeInjectMaps(){document.getElementById("injectMapsBg").classList.remove("show")}
+async function saveHousePreset(preset,inputId){
+ const source=document.getElementById(inputId).value.trim();
+ if(!source.includes(":")){toast("Enter source email:password");return}
+ toast("Checking source account…");
+ try{const r=await api("/api/action",{action:"map_preset_save",value:{preset,source}});
+ toast(r.ok?"Saved "+preset:(r.error||r.message||"Save failed"));
+ if(r.ok)document.getElementById(inputId).value="";
+ }catch(e){toast(String(e))}
+}
+async function injectHousePreset(preset){
+ const target=document.getElementById("houseTarget").value.trim();
+ if(!target.includes(":")){toast("Enter target email:password");return}
+ if(!confirm("Inject "+preset+" map into this target account?"))return;
+ toast("Starting "+preset+"…");
+ try{const r=await api("/api/action",{action:"map_preset_inject",value:{preset,target}});
+ toast(r.ok?r.message:(r.error||r.message||"Injection failed"));
+ }catch(e){toast(String(e))}
+}
+</script>
+
+</body>
 </html>
