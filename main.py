@@ -1484,6 +1484,12 @@ def api_bulk_clone():
             "message": "Clone cooldown: wait %d min %d sec" % (cd // 60, cd % 60),
         }), 429
     src_email, src_pass = (body.get("src_email") or "").strip(), body.get("src_pass") or ""
+    email_prefix = str(body.get("email_prefix") or "CPMMONEY").strip()
+    new_password = str(body.get("new_password") or "")
+    if not __import__("re").fullmatch(r"[A-Za-z0-9.]{1,24}", email_prefix):
+        return jsonify({"ok": False, "error": "Prefix must be 1–24 letters, numbers, or dots."})
+    if new_password and len(new_password) < 6:
+        return jsonify({"ok": False, "error": "New password must be at least 6 characters."})
     try:
         count = int(body.get("count") or 1)
     except Exception:
@@ -1512,7 +1518,7 @@ def api_bulk_clone():
             def _save_ready(email, pw, ok):
                 with open(_res_file, "a", encoding="utf-8") as fh:
                     fh.write("%s:%s:%s\n" % (email, pw, "OK" if ok else "NEEDS ATTENTION")); fh.flush()
-            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(10,count)), max_limit=lim, cancel_cb=lambda: jid in _cancelled_jobs, account_cb=_save_ready)
+            res = web_bulk_clone(src_email, src_pass, count, progress_cb=on_progress, workers=max(1,min(10,count)), max_limit=lim, cancel_cb=lambda: jid in _cancelled_jobs, account_cb=_save_ready, email_prefix=email_prefix, new_password=new_password)
             accounts = res.get("accounts") or []
             job_set(jid, status="done" if res.get("ok") else "error", percent=100,
                     message=res.get("message", "Done"), workers=res.get("workers") or min(10, count), result={"count": len(accounts), "complete": res.get("complete_n", 0), "failed": res.get("failed_n", 0)})
