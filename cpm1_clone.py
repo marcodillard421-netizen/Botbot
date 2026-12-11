@@ -2747,7 +2747,8 @@ def transfer_car_style_same(email, password, from_car_id, to_car_id, parts):
     return {"ok":True,"message":"%s copied car %s → %s — reopen game"%(", ".join(parts),from_car_id,to_car_id)}
 
 def flying_scan(email, password):
-    """Read-only: report cars with extreme float/vector values (flying suspects)."""
+    """Read-only: decode packed car fields, report extreme/NaN values."""
+    import math
     lr=nuker.login(email,password)
     if not lr.get("ok"): return {"ok":False,"message":"Login failed"}
     fr=cpm1_fetch_cars_v2(lr["auth"])
@@ -2755,23 +2756,18 @@ def flying_scan(email, password):
     suspects=[]
     for car in fr.get("cars") or []:
         if not isinstance(car,dict): continue
-        cid=car.get("CarID")
         hits=[]
-        fl=car.get("floats")
-        if isinstance(fl,list):
-            for i,v in enumerate(fl):
-                try: fv=float(v)
-                except Exception: continue
-                if abs(fv)>100000: hits.append("floats[%d]=%g"%(i,fv))
-        vec=car.get("vectors")
-        if isinstance(vec,list):
-            for i,v in enumerate(vec):
-                if isinstance(v,dict):
-                    for k in ("x","y","z"):
-                        try: fv=float(v.get(k) or 0)
-                        except Exception: continue
-                        if abs(fv)>1000: hits.append("vectors[%d].%s=%g"%(i,k,fv))
-        if hits: suspects.append({"id":cid,"hits":hits[:12]})
+        for field,kind,limit in (("floats","floats",10000),("gears","floats",10000),("vectors","vectors",100)):
+            try: vals=cpm1_decode_car_array(car.get(field),kind)
+            except Exception: continue
+            for i,v in enumerate(vals):
+                items=v.items() if isinstance(v,dict) else [(None,v)]
+                for k,raw in items:
+                    try: fv=float(raw)
+                    except Exception: continue
+                    if not math.isfinite(fv) or abs(fv)>limit:
+                        hits.append("%s[%d]%s=%g"%(field,i,("."+k) if k else "",fv))
+        if hits: suspects.append({"id":car.get("CarID"),"hits":hits[:16]})
     return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects}
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
