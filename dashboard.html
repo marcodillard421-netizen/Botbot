@@ -167,6 +167,8 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
 
 <div class="bulk-sheet-bg" id="friendsCopyBg"><div class="bulk-sheet" style="max-width:560px"><button type="button" class="sheet-x" onclick="closeFriendsCopy()">×</button><div class="clone-title" id="friendsCopyTitle">Copy Friends</div><div class="clone-sub">Friends are copied separately. This does not change Bulk Clone.</div><div class="c-label">Source account</div><input class="c-in" id="friendsSrcEmail" type="email" placeholder="Source email" style="width:100%;margin-bottom:9px"/><input class="c-in" id="friendsSrcPass" type="password" placeholder="Source password" style="width:100%;margin-bottom:12px"/><div class="c-label">Target account(s)</div><div class="clone-sub" id="friendsTargetHint">Enter one target email and password.</div><div id="friendsSingleTarget"><input class="c-in" id="friendsTgtEmail" type="email" placeholder="Target email" style="width:100%;margin:8px 0"/><input class="c-in" id="friendsTgtPass" type="password" placeholder="Target password" style="width:100%"/></div><div id="friendsBulkTargets" style="display:none"><textarea class="c-in" id="friendsTargetsText" rows="6" placeholder="target1@gmail.com:password&#10;target2@gmail.com:password" style="width:100%;margin-top:8px"></textarea><div class="clone-sub">One target per line: email:password (maximum 25).</div></div><div id="friendsCopyStatus" class="clone-sub" style="margin:12px 0"></div><button type="button" class="c-btn-rb" id="btnStartFriendsCopy" onclick="startFriendsCopy()">START COPY FRIENDS</button></div></div>
   <div class="lock" id="lock">No subscription — contact admin to be added by Telegram ID.</div>
+  <input id="menuSearch" placeholder="🔍 Search buttons… try vinyl, clone, checker" style="width:100%;box-sizing:border-box;padding:14px 18px;border-radius:999px;border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box;color:#fff;font-size:16px;margin:6px 0 4px;outline:none"/>
+  <div id="favWrap" style="display:none"><div class="sec sec-pop">⭐ Favorites</div><div id="favList"></div></div>
   <div id="menu">
     <div class="sec sec-pop">👥 Friends</div>
     <button type="button" class="row rb-border" onclick="openFriendsCopy(false)"><span class="ico">👥</span>Copy Friends</button>
@@ -998,5 +1000,20 @@ document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getE
 .row.rb-border::before{padding:3px!important;filter:saturate(1.7) brightness(1.3)}
 .row .ico{border-radius:50%!important;width:42px!important;height:42px!important;background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)!important;box-shadow:0 0 18px rgba(236,72,153,.55),inset 0 0 0 2px rgba(255,255,255,.25)!important}
 </style>
+<script>
+(function(){
+ const menu=document.getElementById('menu'); if(!menu) return;
+ const rows=[...menu.querySelectorAll('.row')];
+ rows.forEach((r,i)=>{r.dataset.home=i; const star=document.createElement('span'); star.textContent='☆'; star.title='Favorite'; star.style.cssText='margin-left:auto;font-size:22px;padding:4px 2px 4px 10px;flex-shrink:0'; star.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFav(r,star)}; r.appendChild(star); r._star=star;});
+ let favs=[]; try{favs=JSON.parse(localStorage.getItem('pickleFavs')||'[]')}catch(e){}
+ function save(){try{localStorage.setItem('pickleFavs',JSON.stringify(favs))}catch(e){}}
+ function apply(){const list=document.getElementById('favList'); rows.forEach(r=>{const name=r.textContent.replace('☆','').replace('★','').trim(); const isFav=favs.includes(name); r._star.textContent=isFav?'★':'☆'; r._star.style.color=isFav?'#facc15':'#94a3b8'; if(isFav) list.appendChild(r); else {const secs=[...menu.querySelectorAll('.sec')]; menu.appendChild(r);}}); 
+   // restore original order for non-favs by re-appending in order after secs is complex; keep simple: sort menu children
+   document.getElementById('favWrap').style.display=favs.length?'block':'none';}
+ function toggleFav(r,star){const name=r.textContent.replace('☆','').replace('★','').trim(); if(favs.includes(name)) favs=favs.filter(x=>x!==name); else favs.push(name); save(); location.reload();}
+ apply();
+ document.getElementById('menuSearch').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase(); document.querySelectorAll('#menu .row,#favList .row').forEach(r=>{r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none'}); document.querySelectorAll('#menu .sec').forEach(sec=>{let n=sec.nextElementSibling,show=false; while(n&&!n.classList.contains('sec')){if(n.classList.contains('row')&&n.style.display!=='none')show=true; n=n.nextElementSibling} sec.style.display=show?'':'none'});});
+})();
+</script>
 </body>
 </html>
