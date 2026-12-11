@@ -1093,7 +1093,13 @@ def api_action():
             from cpm1_clone import anti_flying_fix
             if action=="anti_flying":
                 _fe,_fp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
-                return jsonify(anti_flying_fix(_fe.strip(),_fp))
+                _r=anti_flying_fix(_fe.strip(),_fp)
+                try:
+                    import io as _io
+                    _txt="🛡️ ANTI FLYING\nAccount: %s\nFixed: %d\nFailed: %d\nFixed cars: %s\nFailed cars: %s\n%s"%(_fe.strip(),len(_r.get("fixed") or []),len(_r.get("failed") or []),", ".join(str(x) for x in (_r.get("fixed") or [])) or "None",", ".join(str(x) for x in (_r.get("failed") or [])) or "None",_r.get("message") or "")
+                    bot.send_document(int(tg_id),_io.BytesIO(_txt.encode()),caption="🛡️ Anti Flying")
+                except Exception: pass
+                return jsonify(_r)
             _lines=[x.strip() for x in str(value or "").replace("\\n","\n").splitlines() if ":" in x.strip()][:25]
             if not _lines:
                 return jsonify({"ok":False,"message":"Paste accounts one per line email:password"})
@@ -1102,7 +1108,7 @@ def api_action():
                 for _ln in _lines:
                     _e,_p=_ln.split(":",1)
                     _r=anti_flying_fix(_e.strip(),_p)
-                    _out.append("%s — %s"%(_e.strip(),_r.get("message")))
+                    _out.append("%s — Fixed: %d (%s) Failed: %d (%s) — %s"%(_e.strip(),len(_r.get("fixed") or []),", ".join(str(x) for x in (_r.get("fixed") or [])) or "None",len(_r.get("failed") or []),", ".join(str(x) for x in (_r.get("failed") or [])) or "None",_r.get("message")))
                 try:
                     import io as _io
                     bot.send_document(int(_tg),_io.BytesIO(("🛡️ ANTI FLYING BULK\n"+chr(10).join(_out)).encode()),caption="🛡️ Anti Flying Bulk")
