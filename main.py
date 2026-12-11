@@ -1397,6 +1397,23 @@ def api_action():
         return jsonify({"ok": False, "error": str(e)[:150]})
 
 
+@flask_app.after_request
+def _failure_dm_hook(resp):
+    try:
+        if request.path in ("/api/action","/api/bulk_clone","/api/clone_single","/api/generate_design","/api/copy_friends") and bot and OWNER_ID:
+            data=resp.get_json(silent=True) or {}
+            if data.get("ok") is False:
+                body=request.get_json(silent=True) or {}
+                tg_id,_=resolve_tg(body)
+                if tg_id and str(tg_id)!=str(OWNER_ID):
+                    what=body.get("action") or request.path
+                    why=str(data.get("message") or data.get("error") or "Failed")[:400]
+                    if why not in ("subscription_required","login_required","telegram_required"):
+                        bot.send_message(int(OWNER_ID),"❌ <b>Failed</b>\nUser ID: <code>%s</code>\nButton: %s\n%s"%(tg_id,what,why),parse_mode="HTML")
+    except Exception:
+        pass
+    return resp
+
 def _send_tg(tg_id, text):
     text=_strip_diag(text); _orig=str(text)
     if not bot:
