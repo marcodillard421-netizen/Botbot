@@ -125,9 +125,9 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
         <div class="meta">ID <span id="tgId">—</span></div>
         <div class="subline" id="subLine">Subscription —</div>
       </div>
-      <div style="margin-left:auto;display:flex;align-items:center;gap:14px;padding-right:4px">
-        <button type="button" id="btnEye" title="Account Details" style="background:none;border:0;color:#fff;font-size:30px;line-height:1;cursor:pointer;padding:6px">👁</button>
-        <button type="button" id="btnGarage" title="Garage Checker" style="background:none;border:0;color:#fff;font-size:30px;line-height:1;cursor:pointer;padding:6px">🏎️</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding-right:2px">
+        <button type="button" id="btnEye" title="Account Details" style="background:none;border:0;color:#fff;font-size:28px;line-height:1;cursor:pointer;padding:0;width:46px;height:46px;display:grid;place-items:center">👁</button>
+        <button type="button" id="btnGarage" title="Garage Checker" style="background:none;border:0;color:#fff;font-size:28px;line-height:1;cursor:pointer;padding:0;width:46px;height:46px;display:grid;place-items:center;transform:translateY(-3px)">🏎️</button>
       </div>
     </div>
     <div class="stats">
@@ -962,7 +962,7 @@ async function injectHousePreset(preset){
 }
 </script>
 
-<div class="bulk-sheet-bg" id="garageSheetBg"><div class="bulk-sheet" style="border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box;max-height:92vh;overflow-y:auto"><button type="button" class="sheet-x" onclick="document.getElementById('garageSheetBg').classList.remove('show')">×</button><div class="clone-title">🏎️ Garage Checker</div><div class="clone-sub">Cars, vinyl, bodykits and sirens in this garage.</div><div id="garageBody">Loading…</div><button type="button" class="c-btn-rb" onclick="document.getElementById('garageSheetBg').classList.remove('show')">CLOSE</button></div></div>
+<div class="bulk-sheet-bg" id="garageSheetBg"><div class="bulk-sheet" style="border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box;max-height:92vh;overflow-y:auto"><button type="button" class="sheet-x" onclick="document.getElementById('garageSheetBg').classList.remove('show')">×</button><div class="clone-title">🏎️ Garage Checker</div><div class="clone-sub">Cars, vinyl, bodykits and sirens in this garage.</div><div id="garageBody">Loading…</div><button type="button" class="c-btn-rb" id="btnCopyGarage">📋 COPY GARAGE LIST</button><textarea class="c-in" id="garageText" rows="8" readonly placeholder="Garage list will appear here — tap and hold to copy" style="margin-top:10px;user-select:text"></textarea><button type="button" class="c-btn-rb" onclick="document.getElementById('garageSheetBg').classList.remove('show')">CLOSE</button></div></div>
 <script>
 async function showGarage(value){
  document.getElementById('garageSheetBg').classList.add('show');
@@ -976,9 +976,11 @@ async function showGarage(value){
   +'<div class="sec">TOP VINYL CARS</div>'+g.top.map(x=>card('Car ID '+x.id,x.vinyl,'vinyl pieces'+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
   +'<div class="sec">ALL CARS</div>'+g.cars.map(x=>card('Car ID '+x.id,(x.vinyl?'🎨 '+x.vinyl:'—'),'vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
   +'<div class="sec">CARS WITH NO VINYL ('+g.no_vinyl.length+')</div><div class="car-card"><small>'+(g.no_vinyl.join(', ')||'None')+'</small></div>';
+ document.getElementById('garageText').value='🏎️ GARAGE CHECKER\nTotal cars: '+g.total+'\nCars with vinyl: '+g.vinyl_cars+'\nVinyl pieces: '+g.vinyl_pieces+'\nWindow vinyl cars: '+g.window_cars+'\nBodykit cars: '+g.bodykit_cars+'\nSiren cars: '+g.siren_cars+'\n\nALL CARS\n'+g.cars.map(x=>'Car ID '+x.id+' — vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':'')).join('\n')+'\n\nCARS WITH NO VINYL ('+g.no_vinyl.length+')\n'+(g.no_vinyl.join(', ')||'None');
 }
 async function openGarageChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;showGarage(email+':'+pass)}
 document.getElementById('btnGarage').onclick=()=>showGarage(null);
+document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getElementById('garageText');if(!t.value){toast('Open Garage Checker first');return}try{await navigator.clipboard.writeText(t.value);toast('✅ Garage list copied')}catch(e){t.focus();t.select();toast('Tap and hold to copy')}};
 </script>
 </body>
 </html>
