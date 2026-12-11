@@ -224,6 +224,21 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   </div>
 </div>
 
+<div class="bulk-sheet-bg" id="bulkChangePage"><div class="bulk-sheet" style="max-width:680px;width:calc(100% - 28px);padding:22px 18px 26px;box-sizing:border-box;max-height:90vh;overflow-y:auto;background:linear-gradient(160deg,#052c20,#03110d 72%);border:1px solid #1b8060">
+<button type="button" class="sheet-x" onclick="closeBulkChangeModal()">×</button>
+<div style="font-size:28px;font-weight:800;color:#eafff6;margin:8px 0 2px">🔁 Bulk Change</div>
+<div style="font-size:15px;line-height:1.4;color:#a7e7d0;font-style:italic;margin-bottom:24px">Change email and/or password of many accounts at once.</div>
+<label style="display:grid;gap:9px;margin-bottom:22px;text-align:left"><span style="font-size:16px;font-weight:800;color:#a7f3d0">Accounts (one per line)</span>
+<textarea id="bulkChangeAccounts" rows="6" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="account1@gmail.com:password&#10;account2@gmail.com:password" style="width:100%;box-sizing:border-box;resize:vertical;min-height:150px;padding:15px 16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font:15px/1.5 monospace;outline:none"></textarea></label>
+<label style="display:grid;gap:9px;margin-bottom:22px;text-align:left"><span style="font-size:16px;font-weight:800;color:#a7f3d0">New password for all (optional)</span>
+<input id="bulkChangePassword" type="text" autocomplete="off" placeholder="Leave blank to generate a secure password" style="width:100%;box-sizing:border-box;padding:16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font-size:16px;outline:none"/></label>
+<label style="display:grid;gap:9px;margin-bottom:22px;text-align:left"><span style="font-size:16px;font-weight:800;color:#a7f3d0">New email prefix</span>
+<input id="bulkChangePrefix" type="text" value="Meks" maxlength="24" autocomplete="off" placeholder="Meks" style="width:100%;box-sizing:border-box;padding:16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font-size:16px;outline:none"/>
+<span style="font-size:12px;color:#9bc9b8">Example: Meks + random characters + @gmail.com</span></label>
+<div id="bulkChangeStatus" style="min-height:20px;margin:2px 0 12px;color:#a7f3d0;font-size:13px"></div>
+<button type="button" onclick="startBulkChange()" style="width:100%;padding:17px 12px;border:2px solid #18d7c3;border-radius:22px;background:linear-gradient(100deg,#34d399,#22d3ee);color:#03251c;font-size:17px;font-weight:900">🔁 START BULK CHANGE</button>
+<button type="button" onclick="closeBulkChangeModal()" style="width:100%;margin-top:12px;padding:15px;border:2px solid transparent;border-radius:20px;background:linear-gradient(#03170f,#03170f) padding-box,linear-gradient(100deg,#a855f7,#2dd4bf) border-box;color:#a7f3d0;font-weight:800">Back</button>
+</div></div>
 <div class="modal-bg" id="cloneProgBg"><div class="white-prog"><button class="wp-x" id="btnHideProg">×</button><h3>Bulk cloning progress</h3><div class="wp-sub" id="wpSource"></div><div class="wp-ring" id="wpRing"><b id="clonePct">0%</b></div><b id="wpOrder">Order · Running</b><p class="wp-note">Progress shows ready accounts out of the requested target.</p><div>Live status connected</div><div class="wp-pill" id="wpMsg">Copying account data</div><div class="wp-grid"><div class="wp-stat"><span>Attempts finished</span><b id="wpAttempts">0</b></div><div class="wp-stat"><span>Accounts obtained</span><b id="wpObtained">0</b></div><div class="wp-stat"><span>Ready</span><b id="wpReady">0 / 0</b></div><div class="wp-stat"><span>Failed attempts</span><b id="wpFailed">0</b></div></div><div class="wp-elapsed" id="wpElapsed">Elapsed: 0s</div><button class="wp-stop" id="btnStopBulk">Stop bulk and send ready accounts</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -292,14 +307,30 @@ function closeModal(){
 }
 
 function openBulkChangeModal(){
-  const m=document.getElementById('modal');
-  document.getElementById('mTitle').textContent='Bulk Email/Password Changer';
-  document.getElementById('mHint').textContent='Paste up to 25 accounts, one per line: email:password';
-  for(const id of ['mIn1','mIn2','mIn3','mSel1']) document.getElementById(id).style.display='none';
-  const t=document.getElementById('mText'); t.style.display='block'; t.value='';
-  m.classList.add('show');
-  document.getElementById('mOk').onclick=async()=>{const v=t.value.trim(); if(!v){toast('Paste accounts');return;} closeModal(); t.style.display='none'; await submitAction('bulk_change',{value:v});};
-  document.getElementById('mCancel').onclick=()=>{t.style.display='none'; closeModal();};
+  document.getElementById('bulkChangePage').classList.add('show');
+  document.getElementById('bulkChangeAccounts').value='';
+  document.getElementById('bulkChangePassword').value='';
+  document.getElementById('bulkChangePrefix').value='Meks';
+  document.getElementById('bulkChangeStatus').textContent='';
+}
+function closeBulkChangeModal(){document.getElementById('bulkChangePage').classList.remove('show')}
+async function startBulkChange(){
+  const accounts=document.getElementById('bulkChangeAccounts').value.trim();
+  const new_password=document.getElementById('bulkChangePassword').value;
+  const email_prefix=document.getElementById('bulkChangePrefix').value.trim()||'Meks';
+  const status=document.getElementById('bulkChangeStatus');
+  const lines=accounts.split(/\\r?\\n/).filter(x=>x.trim());
+  if(!lines.length){status.textContent='Add at least one account.';return}
+  if(lines.length>25){status.textContent='Maximum 25 accounts per batch.';return}
+  if(lines.some(x=>!/^.+:.+$/.test(x.trim()))){status.textContent='Each line must be email:password.';return}
+  if(!/^[A-Za-z0-9._-]{1,24}$/.test(email_prefix)){status.textContent='Prefix: use 1–24 letters, numbers, dots, underscores or hyphens.';return}
+  if(!confirm('Start changing '+lines.length+' account(s)?'))return;
+  status.textContent='Starting bulk change…';
+  try{
+    const r=await api('/api/action',{action:'bulk_change',value:{accounts,new_password,email_prefix}});
+    status.textContent=r.ok?(r.message||'Bulk change started. Results will be sent to Telegram.'):(r.error||'Could not start.');
+    if(r.ok)toast(r.message||'Bulk changer started');
+  }catch(e){status.textContent=String(e)}
 }
 function openMultiCloneModal(action){
   const needCid = (action === 'car_one' || action === 'vinyl_one');
