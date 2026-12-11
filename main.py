@@ -2402,7 +2402,14 @@ if bot:
         if data=="ov_promo_list":
             with db() as c: rows=c.execute("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 25").fetchall()
             lines=["<code>%s</code> · %dd · uses %d%s"%(r["code"],r["days"],r["uses"],("/"+str(r["max_uses"])) if r["max_uses"] else "") for r in rows]
-            _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>\n"+("\n".join(lines) or "None"),_ov_main_kb(uid)); return
+            kb=types.InlineKeyboardMarkup(row_width=1)
+            for r in rows: kb.row(types.InlineKeyboardButton("❌ Cancel %s"%r["code"],callback_data="ov_promo_del_%s"%r["code"]))
+            kb.row(types.InlineKeyboardButton("🔙 Back",callback_data="ov_promo"))
+            _send_or_edit_ov(chat_id,msg_id,"🎟️ <b>PROMO CODES</b>\n"+("\n".join(lines) or "None"),kb); return
+        if data.startswith("ov_promo_del_"):
+            code=data[len("ov_promo_del_"):]
+            with db() as c: c.execute("DELETE FROM promo_codes WHERE code=?",(code,)); c.commit()
+            _send_or_edit_ov(chat_id,msg_id,"❌ Promo cancelled: <code>%s</code>"%code,_ov_main_kb(uid)); return
 
 
         if data=="ov_promo_redeemed":
