@@ -2757,3 +2757,47 @@ def copy_map_from_account(src_email, src_pass, tgt_email, tgt_pass):
     total_maps = len(maps)
     return {"ok": cloned == total_maps, "copied": cloned, "total": total_maps,
             "message": "Copied %d/%d maps" % (cloned, total_maps)}
+
+
+def copy_friends_from_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
+    """Copy only the source FriendsID list into an existing target account."""
+    def _p(pct, msg):
+        if progress_cb:
+            try: progress_cb(int(pct), str(msg))
+            except Exception: pass
+
+    _p(3, "Logging into source account…")
+    src, msg = load_source_profile(src_email, src_pass)
+    if not src:
+        return {"ok": False, "message": "Source: " + str(msg)}
+    source_record = src.get("record") or {}
+    friend_key = next((k for k in ("FriendsID", "friendsID", "friendsId", "friends") if isinstance(source_record.get(k), list)), None)
+    if not friend_key:
+        return {"ok": False, "message": "Source friends list was not found in the player record."}
+    friends = source_record.get(friend_key) or []
+    # Keep only unique, non-empty friend identifiers; never copy unrelated profile fields.
+    clean, seen = [], set()
+    for item in friends:
+        if isinstance(item, (str, int)) and str(item).strip():
+            value = str(item).strip()
+            if value not in seen:
+                seen.add(value)
+                clean.append(item)
+    _p(45, "Logging into target account…")
+    from cpm1_core import nuker
+    target_login = nuker.login(tgt_email, tgt_pass)
+    if not target_login.get("ok"):
+        return {"ok": False, "message": "Target login failed: " + str(target_login.get("message") or "unknown error")}
+    target_uid = abs(hash(tgt_email + ":friends_target")) % (10**9)
+    nuker.save_token(target_uid, target_login["auth"], tgt_email, tgt_pass,
+                     target_login.get("refresh_token", ""), target_login.get("firebase_uid", ""))
+    if not nuker.load(target_uid, force=True):
+        return {"ok": False, "message": "Target account logged in, but its player record could not be loaded."}
+    target_record = nuker.get_record(target_uid, tgt_email) or {}
+    target_key = friend_key if friend_key in target_record else "FriendsID"
+    _p(75, "Saving friends list…")
+    result = nuker._modify(target_uid, {target_key: clean}, force_fields={target_key})
+    ok = bool(isinstance(result, dict) and result.get("ok"))
+    _p(100, "Friends copied" if ok else "Friend save failed")
+    return {"ok": ok, "message": ("Copied %d friends." % len(clean)) if ok else str((result or {}).get("message") or "Friend save failed."),
+            "friends": len(clean)}
