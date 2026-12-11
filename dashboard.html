@@ -644,10 +644,10 @@ load().catch(e => toast(String(e)));
 <div class="modal-bg" id="hexBg"><div class="modal" style="width:92vw;max-width:520px;max-height:92vh;overflow:auto;box-sizing:border-box;border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box">
 <h3 id="hexTitle">Custom Name Studio</h3><p>Build your name or ID with custom color segments. Maximum 20 characters.</p>
 <div id="hexPreview" style="font-size:28px;font-weight:800;padding:18px;background:#020617;border-radius:12px">Your live preview will appear here</div>
-<h4>✨ Quick presets</h4><div id="hexPresets" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"></div>
+<h4>✨ Quick presets</h4><div id="hexPresets" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:12px"></div>
 <input class="m-field" id="hexPresetText" placeholder="Type your name or ID"><button class="btn" id="hexUsePreset">Use preset</button>
 <p>Choose a style, enter your text, then tap Use preset.</p>
-<h4>🎨 Color palette <span id="hexCount">0 / 20</span></h4><div id="hexPalette" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px"></div>
+<h4>🎨 Color palette <span id="hexCount">0 / 20</span></h4><div id="hexPalette" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;font-size:11px"></div>
 <input class="m-field" id="hexSegment" placeholder="Type a text segment"><button class="btn" id="hexAdd">+ Add</button>
 <h4>Your segments</h4><div id="hexSegments"></div>
 <button class="btn" id="hexApply">Apply to game</button><button class="btn sec" id="hexCancel">CANCEL</button>
@@ -659,8 +659,8 @@ const palette=[['Red','#ff0000'],['Orange','#ff8000'],['Yellow','#ffff00'],['Lim
 let mode='name',color='#ff0000',preset='Fire',segments=[];
 const $=id=>document.getElementById(id);
 function render(){const txt=segments.map(x=>x.text).join('');$('hexCount').textContent=txt.length+' / 20';$('hexPreview').innerHTML=segments.length?segments.map(x=>'<span style="color:'+x.color+'">'+x.text+'</span>').join(''):'Your live preview will appear here';$('hexSegments').innerHTML=segments.map((x,i)=>'<span style="color:'+x.color+'">'+x.text+'</span> ').join('');}
-Object.keys(presets).forEach(n=>{const b=document.createElement('button');b.className='btn sec';b.innerHTML=presets[n].map(c=>'<span style="color:'+c+'">●</span>').join('')+'<br>'+n;b.onclick=()=>preset=n;$('hexPresets').appendChild(b);});
-palette.forEach(([n,c])=>{const b=document.createElement('button');b.className='btn sec';b.innerHTML='<span style="font-size:28px;color:'+c+'">●</span><br>'+n;b.onclick=()=>color=c;$('hexPalette').appendChild(b);});
+Object.keys(presets).forEach(n=>{const b=document.createElement('button');b.className='btn sec';b.innerHTML=presets[n].map(c=>'<span style="font-size:18px;color:'+c+'">●</span>').join('')+'<br>'+n;b.onclick=()=>preset=n;$('hexPresets').appendChild(b);});
+palette.forEach(([n,c])=>{const b=document.createElement('button');b.className='btn sec';b.innerHTML='<span style="font-size:18px;color:'+c+'">●</span><br>'+n;b.onclick=()=>color=c;$('hexPalette').appendChild(b);});
 $('hexUsePreset').onclick=()=>{const t=$('hexPresetText').value.slice(0,20);segments=[...t].map((ch,i)=>({text:ch,color:presets[preset][i%presets[preset].length]}));render();};
 $('hexAdd').onclick=()=>{const t=$('hexSegment').value;if(t){segments.push({text:t,color});$('hexSegment').value='';render();}};
 $('hexCancel').onclick=()=>$('hexBg').classList.remove('show');
