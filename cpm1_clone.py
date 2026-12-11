@@ -2341,6 +2341,54 @@ def _cars_by_id(cars):
     return out
 
 
+def _decompress_b64(value):
+    try:
+        packed = base64.b64decode(value)
+        try:
+            return brotli.decompress(packed)
+        except Exception:
+            return zlib.decompress(packed)
+    except Exception:
+        return b""
+
+
+def _vinyl_string_count(value):
+    raw = _decompress_b64(value)
+    # MemoryPack: fieldCount byte, then allVynils count int32
+    if len(raw) >= 5:
+        try:
+            c = struct.unpack_from("<i", raw, 1)[0]
+            return c if 0 <= c <= 10000 else 0
+        except Exception:
+            return 0
+    return 0
+
+
+def _window_vinyl_string_count(value):
+    raw = _decompress_b64(value)
+    if len(raw) >= 4:
+        try:
+            c = struct.unpack_from("<i", raw, 0)[0]
+            return c if 0 <= c <= 10000 else 0
+        except Exception:
+            return 0
+    return 0
+
+
+def _rewrite_vinyl_car_id(value, new_car_id):
+    """Vynils packed string ends with CarID int32; rewrite for target car."""
+    if not isinstance(value, str) or not value:
+        return value
+    raw = _decompress_b64(value)
+    if len(raw) < 9:
+        return value
+    raw = raw[:-4] + struct.pack("<i", int(new_car_id))
+    try:
+        comp = brotli.compress(raw, quality=4)
+    except Exception:
+        comp = brotli.compress(raw)
+    return base64.b64encode(comp).decode("ascii")
+
 def _car_vinyl_count(car):
     n = 0
     if not isinstance(car, dict):
@@ -2351,12 +2399,16 @@ def _car_vinyl_count(car):
             n += len(v["allVynils"])
         elif isinstance(v, list):
             n += len(v)
+        elif isinstance(v, str) and v:
+            n += _vinyl_string_count(v)
     for k in ("WindowVinyls", "windowVinyls"):
         v = car.get(k)
         if isinstance(v, list):
             n += len(v)
         elif isinstance(v, dict) and isinstance(v.get("allVynils"), list):
             n += len(v["allVynils"])
+        elif isinstance(v, str) and v:
+            n += _window_vinyl_string_count(v)
     return n
 
 def _vinyl_diag(car):
@@ -2393,6 +2445,12 @@ def _copy_vinyl_fields(src_car, tgt_car):
     for k in ("CarID", "carGeneratedID", "UniqueID", "uniqueId"):
         if k in (tgt_car or {}):
             out[k] = tgt_car[k]
+    try:
+        _tgt_cid = int((tgt_car or {}).get("CarID"))
+        if isinstance(out.get("Vynils"), str):
+            out["Vynils"] = _rewrite_vinyl_car_id(out["Vynils"], _tgt_cid)
+    except Exception:
+        pass
     return cpm1_normalize_car_physics(out)
 
 
