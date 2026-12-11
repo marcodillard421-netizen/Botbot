@@ -105,6 +105,10 @@ body{background:radial-gradient(circle at top,#111827 0,#05070d 55%)}
 body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bottom:10px}.card{padding:14px;border-radius:20px;margin-bottom:10px}.av{width:46px;height:46px}.name{font-size:.98rem}.meta,.subline{font-size:.76rem}.stats{gap:7px;margin-top:10px}.stat{padding:8px 10px;border-radius:13px}.stat .v{font-size:.84rem}.sec{margin:14px 4px 7px;font-size:.7rem}.row{padding:9px 11px;border-radius:15px;margin-bottom:7px;font-size:.88rem;gap:10px}.ico{width:32px;height:32px;border-radius:11px}.ico svg{width:16px;height:16px}.bulk-sheet{padding:16px;border-radius:22px}.clone-title{font-size:1.1rem}.clone-sub{font-size:.82rem;margin-bottom:10px}.car-card{padding:10px 12px;margin:7px 0;border-radius:14px;font-size:.86rem}.svc{display:flex;align-items:center;justify-content:space-between;gap:10px}.svc small{color:var(--muted);display:block;margin-top:2px}.svc .mark{font-size:18px;flex-shrink:0}.core{display:grid;grid-template-columns:1fr 1fr;gap:8px}.core small{color:var(--muted);display:block;font-size:.68rem;text-transform:uppercase}.core b{font-size:.95rem;background:none;color:#fff;-webkit-text-fill-color:#fff}
 .id-btn{width:auto!important;padding:6px 12px!important;border-radius:999px!important;font-size:.8rem!important;float:right;margin-top:6px}
 .car-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.car-row .id-btn{float:none;margin:0;flex-shrink:0}
+.sec-pop{font-size:.92rem;letter-spacing:.06em;margin:26px 2px 12px;padding:10px 14px;border-radius:14px;color:#fff;background:linear-gradient(90deg,rgba(236,72,153,.28),rgba(139,92,246,.28),rgba(6,182,212,.28));border:1px solid rgba(255,255,255,.16);box-shadow:0 0 18px rgba(236,72,153,.18)}
+.row{box-shadow:0 4px 18px rgba(0,0,0,.28)}
+.row:active{transform:scale(.985)}
+.ico{box-shadow:0 0 12px rgba(249,115,22,.35)}
 </style>
 </head>
 <body>
@@ -164,10 +168,10 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
 <div class="bulk-sheet-bg" id="friendsCopyBg"><div class="bulk-sheet" style="max-width:560px"><button type="button" class="sheet-x" onclick="closeFriendsCopy()">×</button><div class="clone-title" id="friendsCopyTitle">Copy Friends</div><div class="clone-sub">Friends are copied separately. This does not change Bulk Clone.</div><div class="c-label">Source account</div><input class="c-in" id="friendsSrcEmail" type="email" placeholder="Source email" style="width:100%;margin-bottom:9px"/><input class="c-in" id="friendsSrcPass" type="password" placeholder="Source password" style="width:100%;margin-bottom:12px"/><div class="c-label">Target account(s)</div><div class="clone-sub" id="friendsTargetHint">Enter one target email and password.</div><div id="friendsSingleTarget"><input class="c-in" id="friendsTgtEmail" type="email" placeholder="Target email" style="width:100%;margin:8px 0"/><input class="c-in" id="friendsTgtPass" type="password" placeholder="Target password" style="width:100%"/></div><div id="friendsBulkTargets" style="display:none"><textarea class="c-in" id="friendsTargetsText" rows="6" placeholder="target1@gmail.com:password&#10;target2@gmail.com:password" style="width:100%;margin-top:8px"></textarea><div class="clone-sub">One target per line: email:password (maximum 25).</div></div><div id="friendsCopyStatus" class="clone-sub" style="margin:12px 0"></div><button type="button" class="c-btn-rb" id="btnStartFriendsCopy" onclick="startFriendsCopy()">START COPY FRIENDS</button></div></div>
   <div class="lock" id="lock">No subscription — contact admin to be added by Telegram ID.</div>
   <div id="menu">
-    <div class="sec">Friends</div>
+    <div class="sec sec-pop">👥 Friends</div>
     <button type="button" class="row rb-border" onclick="openFriendsCopy(false)"><span class="ico">👥</span>Copy Friends</button>
     <button type="button" class="row rb-border" onclick="openFriendsCopy(true)"><span class="ico">👥</span>Bulk Copy Friends</button>
-    <div class="sec">Account</div>
+    <div class="sec sec-pop">👤 Account</div>
     <button type="button" class="row rb-border" data-a="acc_name"><span class="ico" style="background:#4c1d95"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>Change name</button>
     <button type="button" class="row rb-border" data-a="acc_custom_rainbow_name"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M8 18a4 4 0 1 1 8 0"/><circle cx="12" cy="18" r="1"/></svg></span>Custom HEX Name Studio</button>
     <button type="button" class="row rb-border" data-a="acc_id"><span class="ico" style="background:#0f2a66"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>Change ID</button>
@@ -175,14 +179,17 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="acc_email"><span class="ico" style="background:#0e7490"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>Change email</button>
     <button type="button" class="row rb-border" data-a="acc_pass"><span class="ico" style="background:#374151"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Change password</button>
     <button type="button" class="row rb-border" data-a="acc_refresh"><span class="ico" style="background:#334155"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span>Refresh account</button>
+    <div class="sec sec-pop">🔍 Checkers</div>
     <button type="button" class="row rb-border" data-a="acc_check" onclick="event.preventDefault();openChecker()"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg></span>Account Checker</button>
     <button type="button" class="row rb-border" onclick="event.preventDefault();openGarageChecker()"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg></span>Garage Checker</button>
-    <div class="sec">Economy</div>
+<button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
+  <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
+    <div class="sec sec-pop">💰 Economy</div>
     <button type="button" class="row rb-border" data-a="eco_money"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h4.5a2 2 0 1 1 0 4H9"/></svg></span>Money 50M</button>
     <button type="button" class="row rb-border" data-a="eco_coin"><span class="ico" style="background:#854d0e"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/></svg></span>Coins 500K</button>
     <button type="button" class="row rb-border" data-a="eco_money_c"><span class="ico" style="background:#14532d"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Custom money</button>
     <button type="button" class="row rb-border" data-a="eco_coin_c"><span class="ico" style="background:#713f12"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Custom coins</button>
-    <div class="sec">Unlocks</div>
+    <div class="sec sec-pop">🔓 Unlocks</div>
     <button type="button" class="row rb-border" data-a="unl_w16"><span class="ico" style="background:#7c2d12"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8h14M5 16h14"/></svg></span>W16 Engine</button>
     <button type="button" class="row rb-border" data-a="unl_smoke"><span class="ico" style="background:#1e3a8a"><svg viewBox="0 0 24 24"><path d="M6 16a4 4 0 0 1 .6-7.96A5.5 5.5 0 0 1 17.3 6.5 4.5 4.5 0 1 1 18 16H6Z"/></svg></span>Unlock Smoke</button>
     <button type="button" class="row rb-border" data-a="unl_fuel"><span class="ico" style="background:#065f46"><svg viewBox="0 0 24 24"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8"/></svg></span>Unlimited Fuel</button>
@@ -193,35 +200,35 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="unl_wheels"><span class="ico" style="background:#312e81"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>Wheels</button>
     <button type="button" class="row rb-border" data-a="unl_levels"><span class="ico" style="background:#14532d"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v6a5 5 0 0 1-10 0V4Z"/></svg></span>All Levels</button>
     <button type="button" class="row rb-border" data-a="unl_all"><span class="ico" style="background:#6d28d9"><svg viewBox="0 0 24 24"><path d="m12 2 2.4 7.4L22 12l-7.6 2.6L12 22l-2.4-7.4L2 12l7.6-2.6Z"/></svg></span>Unlock All</button>
-    <div class="sec">Vehicles &amp; Sirens</div>
+    <div class="sec sec-pop">🏎️ Vehicles & Sirens</div>
     <button type="button" class="row rb-border" data-a="veh_all"><span class="ico" style="background:#1d4ed8"><svg viewBox="0 0 24 24"><path d="M5 17h14l-1.5-5h-11L5 17Z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg></span>Unlock All Cars</button>
     <button type="button" class="row rb-border" data-a="veh_one"><span class="ico" style="background:#2563eb"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Unlock Single Car</button>
     <button type="button" class="row rb-border" data-a="veh_w124"><span class="ico" style="background:#374151"><svg viewBox="0 0 24 24"><path d="M4 16h16l-2-6H6l-2 6Z"/><circle cx="7" cy="16" r="1.5"/><circle cx="17" cy="16" r="1.5"/></svg></span>Unlock W124</button>
     <button type="button" class="row rb-border" data-a="veh_camry"><span class="ico" style="background:#0f766e"><svg viewBox="0 0 24 24"><path d="M4 16h16l-2-6H6l-2 6Z"/><circle cx="7" cy="16" r="1.5"/><circle cx="17" cy="16" r="1.5"/></svg></span>Unlock Camry</button>
     <button type="button" class="row rb-border" data-a="veh_siren"><span class="ico" style="background:#b91c1c"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7v5h14v-5a7 7 0 0 0-7-7Z"/><path d="M3 19h18"/></svg></span>Siren All Cars</button>
     <button type="button" class="row rb-border" data-a="veh_siren_one"><span class="ico" style="background:#991b1b"><svg viewBox="0 0 24 24"><path d="M12 4a6 6 0 0 0-6 6v4h12v-4a6 6 0 0 0-6-6Z"/><path d="M4 18h16"/></svg></span>Siren Single Car</button>
-    <div class="sec">Bumpers &amp; Plates</div>
+    <div class="sec sec-pop">🪪 Bumpers & Plates</div>
     <button type="button" class="row rb-border" data-a="bump_one"><span class="ico" style="background:#7c2d12"><svg viewBox="0 0 24 24"><path d="M4 13h16v4H4z"/><path d="m9 13 3-4 3 4"/></svg></span>Remove Bumper — One Car</button>
     <button type="button" class="row rb-border" data-a="bump_all"><span class="ico" style="background:#9a3412"><svg viewBox="0 0 24 24"><path d="M3 12h18v5H3z"/><path d="M8 9h8"/></svg></span>Remove Bumper — All Cars</button>
     <button type="button" class="row rb-border" data-a="plate_inject"><span class="ico" style="background:#1e40af"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg></span>Inject Plates</button>
     <button type="button" class="row rb-border" data-a="plate_copy"><span class="ico" style="background:#1e3a8a"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Copy Plates From Account</button>
-    <div class="sec">Cloning &amp; Vinyls</div>
-    <button type="button" class="row rb-border" data-a="car_one"><span class="ico" style="background:#6d28d9"><svg viewBox="0 0 24 24"><path d="M5 16h14l-1.5-5h-11L5 16Z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Clone Single Car</button>
-    <button type="button" class="row rb-border" data-a="car_all"><span class="ico" style="background:#5b21b6"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Clone All Cars</button>
+    <div class="sec sec-pop">🎨 Vinyl Transfer</div>
     <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Transfer Vinyl — Same Car, Other Account</button>
     <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Transfer All Vinyls — Other Account, Matching Cars</button>
     <button type="button" class="row rb-border" data-a="vinyl_any"><span class="ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h7m-3-3 3 3-3 3"/></svg></span>Transfer 1 Vinyl — Other Account, Any Car ID</button>
     <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Transfer Vinyl — Same Account, Car to Car</button>
     <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Transfer 1 Vinyl — Same Account, To All Cars</button>
-    <div class="sec">Clone</div>
-  <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
-  <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
-  <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
+    <div class="sec sec-pop">🧬 Clone Accounts</div>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
-    <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
-<button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
+  <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
+  <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
+    <button type="button" class="row rb-border" data-a="car_one"><span class="ico" style="background:#6d28d9"><svg viewBox="0 0 24 24"><path d="M5 16h14l-1.5-5h-11L5 16Z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Clone Single Car</button>
+    <button type="button" class="row rb-border" data-a="car_all"><span class="ico" style="background:#5b21b6"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Clone All Cars</button>
 <button type="button" class="row rb-border" id="btnCloningPrefixSettings" onclick="event.preventDefault();event.stopPropagation();window.openCloningPrefixSettings();return false;"><span class="ico">≡</span>I'm a Pickle — Cloning Prefix</button>
+    <div class="sec sec-pop">🗺️ Maps</div>
+    <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
 <button type="button" class="row rb-border" onclick="openInjectMaps()"><span class="ico">⬇</span>Inject Maps (Presets)</button>
+    <div class="sec sec-pop">🧰 Bulk Tools</div>
     <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
 </div>
