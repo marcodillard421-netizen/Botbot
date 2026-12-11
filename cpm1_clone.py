@@ -2768,7 +2768,21 @@ def flying_scan(email, password):
                     if not math.isfinite(fv) or abs(fv)>limit:
                         hits.append("%s[%d]%s=%g"%(field,i,("."+k) if k else "",fv))
         if hits: suspects.append({"id":car.get("CarID"),"hits":hits[:16]})
-    return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects}
+    import statistics
+    med={}
+    for field,kind in (("vectors","vectors"),("floats","floats")):
+        cols={}
+        for car in fr.get("cars") or []:
+            try: vals=cpm1_decode_car_array(car.get(field),kind)
+            except Exception: continue
+            for i,v in enumerate(vals):
+                items=v.items() if isinstance(v,dict) else [(None,v)]
+                for k,raw in items:
+                    try: fv=float(raw)
+                    except Exception: continue
+                    if abs(fv)<1e6: cols.setdefault((i,k),[]).append(fv)
+        med[field]={"%s%s"%(i,("."+k) if k else ""):round(statistics.median(v),3) for (i,k),v in sorted(cols.items(),key=lambda x:(x[0][0],str(x[0][1])))}
+    return {"ok":True,"total":len(fr.get("cars") or []),"suspects":suspects,"medians":med}
 
 def anti_flying_fix(email, password):
     """Reset extreme vector values (>1000) that make cars fly/bounce."""

@@ -1205,7 +1205,7 @@ async function openFlyingScan(){
  if(!r.ok){body.textContent=r.message||'Failed';return}
  body.innerHTML='<div class="car-card core"><div><small>Total Cars</small><b>'+r.total+'</b></div><div><small>Flying Suspects</small><b>'+r.suspects.length+'</b></div></div>'
  +(r.suspects.length?r.suspects.map(x=>'<div class="car-card"><b>Car ID '+x.id+'</b><br><small>'+x.hits.join('<br>')+'</small></div>').join(''):'<div class="car-card">✅ No extreme values found</div>');
- document.getElementById('garageText').value='🛡️ ANTI FLYING SCAN\nTotal cars: '+r.total+'\nSuspects: '+r.suspects.length+'\n'+r.suspects.map(x=>'Car '+x.id+': '+x.hits.join(', ')).join('\n');
+ document.getElementById('garageText').value='MEDIANS '+JSON.stringify(r.medians)+'\n🛡️ ANTI FLYING SCAN\nTotal cars: '+r.total+'\nSuspects: '+r.suspects.length+'\n'+r.suspects.map(x=>'Car '+x.id+': '+x.hits.join(', ')).join('\n');
 }
 </script>
 <script>
