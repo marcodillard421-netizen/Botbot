@@ -2001,6 +2001,17 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                         profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
                     profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
+        # Copy every map owned by the source account into this target.
+        # The helper logs into both accounts and reports copied/total counts.
+        map_result = {"ok": False, "copied": 0, "total": 0, "message": "target account was not created"}
+        if email and pw:
+            try:
+                map_result = copy_map_from_account(src_email, src_pass, email, pw)
+            except Exception as exc:
+                map_result = {"ok": False, "copied": 0, "total": 0,
+                              "message": "map copy error: " + str(exc)[:120]}
+        maps_ok = bool(map_result.get("ok"))
+
         rank_ok = bool(profile_result.get("rank_ok"))
         rank_msg = ""
         if email and pw and not rank_ok:
@@ -2015,11 +2026,14 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
         profile_ok = bool(profile_result.get("ok"))
         # "Some cars copied" is not a complete clone.
         cars_ok_enough = (cars_total == 0) or (cars_ok >= cars_total)
-        complete = bool(email and pw and profile_ok and cars_ok_enough)
-        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("CARS" if not cars_ok_enough else "PARTIAL"))
+        complete = bool(email and pw and profile_ok and cars_ok_enough and maps_ok)
+        stage = "DONE" if complete else ("PROFILE" if not profile_ok else ("CARS" if not cars_ok_enough else ("MAPS" if not maps_ok else "PARTIAL")))
         problems = []
         if not profile_ok:
             problems.append("PROFILE: " + str(profile_result.get("message") or "profile copy failed")[:100])
+        if not maps_ok:
+            problems.append("MAPS: " + str(map_result.get("message") or
+                                            ("%s/%s copied" % (map_result.get("copied", 0), map_result.get("total", 0))))[:140])
         if not cars_ok_enough:
             car_detail = "CARS: %d/%d copied" % (cars_ok, cars_total)
             _failed = clone_result.get("failed") or []
@@ -2047,6 +2061,10 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "stage": stage,
             "cars_ok": cars_ok,
             "cars_total": cars_total,
+            "maps_ok": maps_ok,
+            "maps_copied": int(map_result.get("copied") or 0),
+            "maps_total": int(map_result.get("total") or 0),
+            "map_message": str(map_result.get("message") or "")[:300],
             "profile_ok": profile_ok,
             "rank_ok": rank_ok,
             "profile_msg": str(profile_result.get("message") or "")[:1200],
@@ -2056,6 +2074,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                 "account_created": bool(email and pw),
                 "profile": profile_result.get("diagnostics"),
                 "cars": clone_result.get("diagnostics") if isinstance(clone_result, dict) else None,
+                "maps": map_result,
                 "problems": problems,
             },
         }
@@ -2076,7 +2095,7 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             finish_str = finish_at.strftime("%H:%M:%S")
             msg = (
                 "CLONING PROGRESS  %d/%d (%d%%)\n"
-                "OK data: money coin clothes cars king rank unlocks\n"
+                "OK data: money coin clothes cars maps king rank unlocks\n"
                 "Workers: %d\n"
                 "Needs attention: %d\n"
                 "ETA finish: %s\n"
@@ -2121,6 +2140,9 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
             "rank_ok": bool((statuses[index] or {}).get("rank_ok")),
             "cars_ok": int((statuses[index] or {}).get("cars_ok") or 0),
             "cars_total": int((statuses[index] or {}).get("cars_total") or 0),
+            "maps_ok": bool((statuses[index] or {}).get("maps_ok")),
+            "maps_copied": int((statuses[index] or {}).get("maps_copied") or 0),
+            "maps_total": int((statuses[index] or {}).get("maps_total") or 0),
             "diagnostics": None,
         }
         for index, account in enumerate(accounts) if account
@@ -2730,6 +2752,8 @@ def copy_map_from_account(src_email, src_pass, tgt_email, tgt_pass):
         name=(full.get("name") or "").strip() or f"map_{i+1}"
         try:
             ur=requests.post(f"{base}/map/updateOrCreate",headers={**th,"X-Request-Nonce":str(uuid.uuid4())},json={"name":name,"data":data},timeout=60)
-            if ur.status_code==200: cloned+=1
+            if ur.status_code in (200, 201): cloned+=1
         except Exception: pass
-    return {"ok":cloned>0,"message":"Copied %d/%d maps"%(cloned,len(maps))}
+    total_maps = len(maps)
+    return {"ok": cloned == total_maps, "copied": cloned, "total": total_maps,
+            "message": "Copied %d/%d maps" % (cloned, total_maps)}
