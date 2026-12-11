@@ -2547,11 +2547,7 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
     rec = nuker.get_record(th, tgt_email) or {}
     cpm_id = cpm1_resolve_cpm_id(rec)
     def _has_vinyl(car):
-        for k in ("Vynils","WindowVinyls"):
-            v=car.get(k)
-            if isinstance(v,dict) and v.get("allVynils"): return True
-            if isinstance(v,list) and v: return True
-        return False
+        return _car_vinyl_count(car) > 0
     common=[cid for cid in common if _has_vinyl(src_map[cid])]
     ok = fail = 0
     total = len(common)
