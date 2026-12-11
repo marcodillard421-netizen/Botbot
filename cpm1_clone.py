@@ -2416,7 +2416,7 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
     if _car_vinyl_count(src_map[car_id]) == 0:
-        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed | DIAG %s" % (car_id, _vinyl_diag(src_map[car_id]))}
+        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed | DETAILS %s" % (car_id, _vinyl_diag(src_map[car_id]))}
     if to_car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % to_car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[to_car_id])
@@ -2540,7 +2540,7 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
     if from_car_id not in src_map:
         return {"ok": False, "message": "Account does not have car ID %s" % from_car_id}
     if _car_vinyl_count(src_map[from_car_id]) == 0:
-        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed | DIAG %s" % (from_car_id, _vinyl_diag(src_map[from_car_id]))}
+        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed | DETAILS %s" % (from_car_id, _vinyl_diag(src_map[from_car_id]))}
     targets = [cid for cid in sorted(tgt_map) if cid != from_car_id]
     if not targets:
         return {"ok": False, "message": "No other cars in garage"}
