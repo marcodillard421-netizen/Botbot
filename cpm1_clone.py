@@ -2769,11 +2769,12 @@ def flying_scan(email, password):
                         hits.append("%s[%d]%s=%g"%(field,i,("."+k) if k else "",fv))
         if True:
             dump={}
-            for field,kind in (("vectors","vectors"),("floats","floats"),("gears","floats")):
+            for field,kind in (("vectors","vectors"),("floats","floats"),("gears","floats"),("typeToInstall","ints"),("BoughtParts","ints"),("fsoData","ints")):
                 try:
                     vals=cpm1_decode_car_array(car.get(field),kind)
                     dump[field]=[([round(float(v.get(k) or 0),4) for k in ("x","y","z")] if isinstance(v,dict) else round(float(v),4)) for v in vals]
                 except Exception: dump[field]="decode error"
+            dump["keys"]={k:(len(v) if isinstance(v,(list,dict,str)) else v) for k,v in car.items() if k not in ("vectors","floats","gears","Vynils","WindowVinyls")}
             suspects.append({"id":car.get("CarID"),"hits":hits[:16],"dump":dump})
     import statistics
     med={}
