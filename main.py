@@ -511,6 +511,8 @@ def require_sub(tg_id):
 flask_app = Flask(__name__)
 flask_app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 _cpm_sessions = {}
+_map_presets = {}
+_map_presets_lock = threading.Lock()
 _pending_receipt = {}
 
 _jobs = {}
@@ -1192,6 +1194,34 @@ def api_action():
                 bot.send_document(int(tg_id),bio,caption="✅ Changed %d accounts"%okc)
             start_job("bulk_change", work_bc)
             return jsonify({"ok": True, "message": "Bulk changer started — result on Telegram"})
+        if action == "map_preset_save":
+            preset = str((value or {}).get("preset") or "").strip()
+            source = str((value or {}).get("source") or "").strip()
+            if preset not in ("House 1", "House 2", "House 3") or ":" not in source:
+                return jsonify({"ok": False, "error": "Choose a House preset and enter source email:password"})
+            se, spa = source.split(":", 1)
+            checked = nuker.login(se.strip(), spa)
+            if not checked.get("ok"):
+                return jsonify({"ok": False, "error": "Source account login failed"})
+            with _map_presets_lock:
+                _map_presets.setdefault(int(tg_id), {})[preset] = (se.strip(), spa)
+            return jsonify({"ok": True, "message": preset + " source saved for this bot session"})
+        if action == "map_preset_inject":
+            preset = str((value or {}).get("preset") or "").strip()
+            target = str((value or {}).get("target") or "").strip()
+            if preset not in ("House 1", "House 2", "House 3") or ":" not in target:
+                return jsonify({"ok": False, "error": "Choose a House preset and enter target email:password"})
+            with _map_presets_lock:
+                source_pair = (_map_presets.get(int(tg_id)) or {}).get(preset)
+            if not source_pair:
+                return jsonify({"ok": False, "error": preset + " is not configured yet"})
+            te, tpa = target.split(":", 1)
+            def work_preset_map():
+                from cpm1_clone import copy_map_from_account
+                res = copy_map_from_account(source_pair[0], source_pair[1], te.strip(), tpa)
+                _send_tg(tg_id, "%s %s: %s" % ("OK" if res.get("ok") else "FAILED", preset, res.get("message", "Map injection failed")))
+            start_job("map_preset_" + preset.lower().replace(" ", "_"), work_preset_map)
+            return jsonify({"ok": True, "message": preset + " injection started — result will arrive on Telegram"})
         if action == "map_copy":
             parsed, perr = _parse_clone_inputs(value, sess["email"], sess["password"], need_cid=False)
             if perr:
