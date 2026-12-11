@@ -1143,6 +1143,36 @@ def api_action():
                 _send_tg(tg_id, "%s Vinyl all: %s" % ("✅" if res.get("ok") else "❌", res.get("message", "")))
             start_job("vinyl_all", work_va)
             return jsonify({"ok": True, "message": "Vinyl all cars started — result on Telegram"})
+        if action in ("vinyl_any", "vinyl_same", "vinyl_same_all"):
+            _v = value if isinstance(value, dict) else {}
+            def _cred(x):
+                x = str(x or "").strip()
+                return x.split(":", 1) if ":" in x else (None, None)
+            _se, _spa = _cred(_v.get("src"))
+            _te, _tpa = _cred(_v.get("tgt"))
+            _from = str(_v.get("from_id") or "").strip(); _to = str(_v.get("to_id") or "").strip()
+            if not _se or not _spa or not _from.isdigit():
+                return jsonify({"ok": False, "error": "Enter account email:password and From Car ID"})
+            if action == "vinyl_any" and (not _te or not _tpa or not _to.isdigit()):
+                return jsonify({"ok": False, "error": "Enter target email:password and To Car ID"})
+            if action == "vinyl_same" and not _to.isdigit():
+                return jsonify({"ok": False, "error": "Enter To Car ID"})
+            def work_vinyl_new(_a=action, _se=_se, _spa=_spa, _te=_te, _tpa=_tpa, _from=_from, _to=_to):
+                if _a == "vinyl_any":
+                    from cpm1_clone import copy_car_vinyl_single
+                    res = copy_car_vinyl_single(_se, _spa, _te, _tpa, _from, to_car_id=_to)
+                    label = "Vinyl any ID"
+                elif _a == "vinyl_same":
+                    from cpm1_clone import copy_car_vinyl_same
+                    res = copy_car_vinyl_same(_se, _spa, _from, _to)
+                    label = "Vinyl same account"
+                else:
+                    from cpm1_clone import copy_car_vinyl_same_all
+                    res = copy_car_vinyl_same_all(_se, _spa, _from)
+                    label = "Vinyl same account all cars"
+                _send_tg(tg_id, "%s %s: %s" % ("✅" if res.get("ok") else "❌", label, res.get("message", "")))
+            start_job(action, work_vinyl_new)
+            return jsonify({"ok": True, "message": "Vinyl transfer started — result on Telegram"})
         if action == "car_one":
             parsed, perr = _parse_clone_inputs(value, sess["email"], sess["password"], need_cid=True)
             if perr:

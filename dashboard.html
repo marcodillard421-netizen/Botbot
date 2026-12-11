@@ -205,6 +205,9 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="car_all"><span class="ico" style="background:#5b21b6"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Clone All Cars</button>
     <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Copy Vinyl (1 Car)</button>
     <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Copy Vinyl (All Cars)</button>
+    <button type="button" class="row rb-border" data-a="vinyl_any"><span class="ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h7m-3-3 3 3-3 3"/></svg></span>Copy Vinyl (1 Car → Any ID)</button>
+    <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Copy Vinyl Same Account (Pick ID)</button>
+    <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Copy Vinyl Same Account (1 → All Cars)</button>
     <div class="sec">Clone</div>
   <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
   <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
@@ -227,6 +230,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <input class="m-field" id="mIn1" placeholder=""/><textarea class="m-field" id="mText" rows="8" style="display:none" placeholder="email:password"></textarea>
     <input class="m-field m-field-2" id="mIn2" placeholder=""/>
     <input class="m-field m-field-3" id="mIn3" placeholder=""/>
+    <input class="m-field" id="mIn4" placeholder="" style="display:none"/>
     <select class="m-field" id="mSel1" style="display:none">
       <option value="front">Front bumper</option>
       <option value="rear">Rear bumper</option>
@@ -361,13 +365,17 @@ async function startBulkChange(){
 }
 function openMultiCloneModal(action){
   const needCid = (action === 'car_one' || action === 'vinyl_one');
+  const isVinylNew = ['vinyl_any','vinyl_same','vinyl_same_all'].includes(action);
   const titles = {
     car_one: 'Clone single car',
     car_all: 'Clone all cars',
     vinyl_one: 'Copy vinyl (1 car)',
     vinyl_all: 'Copy vinyl (all cars)',
     plate_copy: 'Copy plates from account',
-    map_copy: 'Copy Map'
+    map_copy: 'Copy Map',
+    vinyl_any: '🎨 Copy Vinyl (1 Car → Any ID)',
+    vinyl_same: '🎨 Copy Vinyl Same Account (Pick ID)',
+    vinyl_same_all: '🎨 Copy Vinyl Same Account (1 → All Cars)'
   };
   const m = document.getElementById('modal');
   const in1 = document.getElementById('mIn1');
@@ -398,8 +406,22 @@ function openMultiCloneModal(action){
     in3.value = '';
   }
 
+  const in4 = document.getElementById('mIn4');
+  in4.style.display = 'none'; in4.value = '';
+  if (isVinylNew) {
+    const same = action !== 'vinyl_any';
+    in1.placeholder = same ? 'Account email:password' : 'Source email:password';
+    in2.style.display = same ? 'none' : 'block';
+    in2.placeholder = 'Target email:password';
+    in3.style.display = 'block'; in3.type = 'number'; in3.placeholder = 'From Car ID (has the vinyl)';
+    if (action !== 'vinyl_same_all') { in4.style.display = 'block'; in4.type = 'number'; in4.placeholder = 'To Car ID (gets the vinyl)'; }
+  }
   document.getElementById('mTitle').textContent = titles[action] || 'Clone';
-  document.getElementById('mHint').textContent = needCid
+  document.getElementById('mHint').textContent = isVinylNew
+    ? (action === 'vinyl_any' ? 'Copy one vinyl to any car ID on another account. Target car must exist. Log out of target in game first.'
+      : action === 'vinyl_same' ? 'Copy vinyl between two cars in the same garage. Log out in game first.'
+      : 'Put one car\'s vinyl on every other car in the same garage. Log out in game first.')
+    : needCid
     ? 'Source email:password · Target email:password · Car ID.'
     : 'Enter source and target email:password.';
 
@@ -410,6 +432,16 @@ function openMultiCloneModal(action){
     const src = String(in1.value || '').trim();
     const tgt = String(in2.value || '').trim();
     const cid = String(in3.value || '').trim();
+    const toId = String(document.getElementById('mIn4').value || '').trim();
+    if (isVinylNew) {
+      if (!src || !src.includes(':')) { toast('Enter account email:password'); return; }
+      if (!/^\d+$/.test(cid)) { toast('Enter From Car ID'); return; }
+      if (action === 'vinyl_any' && (!tgt || !tgt.includes(':'))) { toast('Enter Target email:password'); return; }
+      if (action !== 'vinyl_same_all' && !/^\d+$/.test(toId)) { toast('Enter To Car ID'); return; }
+      closeModal();
+      await submitAction(action, { src, tgt, from_id: cid, to_id: toId });
+      return;
+    }
     if (!src || !src.includes(':')) { toast('Enter Source email:password'); return; }
     if (!tgt || !tgt.includes(':')) { toast('Enter Target email:password'); return; }
     if (needCid && !/^\d+$/.test(cid)) { toast('Enter a valid numeric Car ID'); return; }
@@ -649,7 +681,7 @@ async function runAction(a){
   if(!CPM_OK){ location.href = '/login'; return; }
   if (a === 'bump_one') return openBumperModal(false);
   if (a === 'bump_all') return openBumperModal(true);
-  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'plate_copy', 'map_copy'].includes(a)) return openMultiCloneModal(a);
+  if (['car_one', 'car_all', 'vinyl_one', 'vinyl_all', 'vinyl_any', 'vinyl_same', 'vinyl_same_all', 'plate_copy', 'map_copy'].includes(a)) return openMultiCloneModal(a);
   const cfg = INPUT_PROMPTS[a];
   if (cfg) {
     return promptModal(cfg.title, cfg.hint, cfg.placeholder, async (rawVal) => {

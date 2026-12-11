@@ -2363,10 +2363,10 @@ def _copy_vinyl_fields(src_car, tgt_car):
     return cpm1_normalize_car_physics(out)
 
 
-def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
+def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None, to_car_id=None):
     """Copy vinyl design of one CarID from source garage -> target same CarID."""
     try:
-        car_id = int(car_id)
+        car_id = int(car_id); to_car_id = int(to_car_id) if to_car_id is not None else car_id
     except Exception:
         return {"ok": False, "message": "Invalid car ID"}
     src, msg = load_source_profile(src_email, src_pass)
@@ -2382,9 +2382,9 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     tgt_map = _cars_by_id(fr.get("cars") or [])
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
-    if car_id not in tgt_map:
-        return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % car_id}
-    merged = _copy_vinyl_fields(src_map[car_id], tgt_map[car_id])
+    if to_car_id not in tgt_map:
+        return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % to_car_id}
+    merged = _copy_vinyl_fields(src_map[car_id], tgt_map[to_car_id])
     su = src["login"].get("firebase_uid")
     tu = tgt_lr.get("firebase_uid")
     if su and tu:
@@ -2414,7 +2414,7 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
         if tgt_lr.get("ok"):
             sr = cpm1_save_car_encrypted_v2(tgt_lr["auth"], car, tgt_lr.get("firebase_uid"), retries=2)
     if sr.get("success"):
-        return {"ok": True, "message": "Vinyl copied for car %s — reopen game" % car_id}
+        return {"ok": True, "message": "Vinyl copied car %s → car %s — reopen game" % (car_id, to_car_id)}
     return {"ok": False, "message": "Vinyl save failed: %s" % (sr.get("error") or sr.get("message") or "error")}
 
 
@@ -2456,7 +2456,7 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
         merged=_copy_vinyl_fields(src_map[cid],tgt_map[cid])
         if su and tu: merged=cpm1_replace_uid_in_value(merged,su,tu)
         car=cpm1_prepare_car(merged,cpm_id)
-        return cpm1_save_car_encrypted_v2(token,car,tu,retries=1).get("success")
+        return cpm1_save_car_encrypted_v2(tgt_lr["auth"],car,tu,retries=1).get("success")
     with ThreadPoolExecutor(max_workers=min(10,total)) as pool:
         for i,success in enumerate(pool.map(_one_vinyl,common),1):
             if success: ok+=1
@@ -2470,6 +2470,54 @@ def copy_car_vinyl_all(src_email, src_pass, tgt_email, tgt_pass, progress_cb=Non
         "ok_n": ok,
         "fail_n": fail,
     }
+
+
+def copy_car_vinyl_same(email, password, from_car_id, to_car_id, progress_cb=None):
+    """Copy vinyl from one car to another car in the same garage."""
+    return copy_car_vinyl_single(email, password, email, password, from_car_id, progress_cb=progress_cb, to_car_id=to_car_id)
+
+
+def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
+    """Copy one car's vinyl onto every other car in the same garage."""
+    try:
+        from_car_id = int(from_car_id)
+    except Exception:
+        return {"ok": False, "message": "Invalid car ID"}
+    src, msg = load_source_profile(email, password)
+    if not src:
+        return {"ok": False, "message": msg}
+    lr = nuker.login(email, password)
+    if not lr.get("ok"):
+        return {"ok": False, "message": "Login failed"}
+    fr = cpm1_fetch_cars_v2(lr["auth"])
+    if not fr.get("success"):
+        return {"ok": False, "message": "Cars fetch failed"}
+    src_map = _cars_by_id(src["cars"])
+    tgt_map = _cars_by_id(fr.get("cars") or [])
+    if from_car_id not in src_map:
+        return {"ok": False, "message": "Account does not have car ID %s" % from_car_id}
+    targets = [cid for cid in sorted(tgt_map) if cid != from_car_id]
+    if not targets:
+        return {"ok": False, "message": "No other cars in garage"}
+    tu = lr.get("firebase_uid")
+    th = abs(hash(email + ":vinylsameall")) % (10**9)
+    nuker.save_token(th, lr["auth"], email, password, lr.get("refresh_token", ""), tu or "")
+    nuker.load(th, force=True)
+    rec = nuker.get_record(th, email) or {}
+    cpm_id = cpm1_resolve_cpm_id(rec)
+    def _one(cid):
+        merged = _copy_vinyl_fields(src_map[from_car_id], tgt_map[cid])
+        car = cpm1_prepare_car(merged, cpm_id)
+        return cpm1_save_car_encrypted_v2(lr["auth"], car, tu, retries=1).get("success")
+    ok = fail = 0
+    with ThreadPoolExecutor(max_workers=min(5, len(targets))) as pool:
+        for i, success in enumerate(pool.map(_one, targets), 1):
+            if success: ok += 1
+            else: fail += 1
+            if progress_cb:
+                try: progress_cb(i, len(targets))
+                except Exception: pass
+    return {"ok": ok > 0, "message": "Vinyl from car %s copied to %d cars, %d fail — reopen game" % (from_car_id, ok, fail), "ok_n": ok, "fail_n": fail}
 
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
