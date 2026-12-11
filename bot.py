@@ -999,7 +999,10 @@ def api_action():
         if action == "acc_check":
             email,password=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
             lr=nuker.login(email,password)
-            if not lr.get("ok"): return jsonify({"ok":False,"message":"❌ Login failed"})
+            if not lr.get("ok"):
+                _err=str(lr.get("message") or "").upper()
+                _msg="❌ Login failed: wrong email or password" if any(x in _err for x in ("INVALID","EMAIL_NOT_FOUND","USER_NOT_FOUND")) else ("❌ Login failed: too many attempts, wait and try again" if "TOO_MANY_ATTEMPTS" in _err else "❌ Login failed: "+(_err[:60] or "unknown error"))
+                return jsonify({"ok":False,"message":_msg})
             th=abs(hash(email+":check"))%(10**9)
             nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),lr.get("firebase_uid",""))
             nuker.load(th,force=True); rec=nuker.get_record(th,email) or {}

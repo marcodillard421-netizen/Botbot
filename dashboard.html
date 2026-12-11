@@ -844,7 +844,7 @@ async function runBulkCheck(){
  const input=document.getElementById('bulkCheckIn');
  const output=document.getElementById('bulkCheckOut');
  const button=document.querySelector('#bulkCheckBg button[onclick="runBulkCheck()"]');
- const lines=input.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ const lines=input.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(!lines.length){output.innerHTML='<div class="car-card">Enter at least one email:password line.</div>';return}
  const unique=[...new Set(lines)];
  let report=['CPM1 ACCOUNT CHECKER','====================','Total submitted: '+unique.length,''];
@@ -872,7 +872,7 @@ async function runBulkCheck(){
   output.insertAdjacentHTML('beforeend','<div style="font-size:.75rem;color:var(--muted);margin:2px 4px 8px">Checked '+(i+1)+' / '+unique.length+'</div>');
  }
  report.splice(3,0,'Valid: '+okCount,'Failed: '+failCount,'');
- const finalText=report.join('\\n');
+ const finalText=report.join('\n');
  try{
   const sent=await api('/api/action',{action:'bulk_check_file',value:finalText});
   output.insertAdjacentHTML('afterbegin','<div class="car-card">'+(sent&&sent.ok?'📄 Full report sent to Telegram.':'⚠️ Checks finished, but report could not be sent to Telegram.')+'</div>');
