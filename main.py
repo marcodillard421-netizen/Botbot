@@ -2001,11 +2001,11 @@ if bot:
             val="0" if maintenance_on() else "1"
             with db() as c: c.execute("INSERT INTO settings(key,value) VALUES('maintenance',?) ON CONFLICT(key) DO UPDATE SET value=?",(val,val)); c.commit()
             bot.answer_callback_query(call.id,"Maintenance "+("ON" if val=="1" else "OFF"));
-            if val=="1":
+            if True:
                 try:
                     with db() as c: rows=c.execute("SELECT tg_id FROM users").fetchall()
                     for r in rows:
-                        try: bot.send_message(r["tg_id"],"🛠️ CPM1 Big Boy Pickle Bot is under maintenance. We will be back soon. Thank you for your patience.")
+                        try: bot.send_message(r["tg_id"],"🛠️ CPM1 Big Boy Pickle Bot is under maintenance. We will be back soon. Thank you for your patience." if val=="1" else "✅ Maintenance off — enjoy!")
                         except Exception: pass
                 except Exception: pass
             bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
