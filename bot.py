@@ -408,7 +408,7 @@ def request_kb(rid):
     kb=types.InlineKeyboardMarkup(row_width=3)
     kb.row(*[types.InlineKeyboardButton("%dd"%d,callback_data="subreq_%d_%d"%(rid,d)) for d in (1,3,10)])
     kb.row(*[types.InlineKeyboardButton("%dd"%d,callback_data="subreq_%d_%d"%(rid,d)) for d in (30,90,365)])
-    kb.row(types.InlineKeyboardButton("Lifetime",callback_data="subreq_%d_36500"%rid),types.InlineKeyboardButton("Custom days",callback_data="subreq_%d_custom"%rid),types.InlineKeyboardButton("Deny",callback_data="subreq_%d_deny"%rid))
+    kb.row(types.InlineKeyboardButton("Lifetime",callback_data="subreq_%d_36500"%rid),types.InlineKeyboardButton("Customize",callback_data="subreq_%d_custom"%rid),types.InlineKeyboardButton("Deny",callback_data="subreq_%d_deny"%rid))
     return kb
 
 def notify_sub_request(rid,tg_id,username,plan):
@@ -1846,7 +1846,7 @@ if bot:
         days=int(action); upsert_user(row["tg_id"]); set_subscription_days(row["tg_id"],days)
         with db() as c: c.execute("UPDATE sub_requests SET status='approved',decided_by=?,granted_days=? WHERE id=?",(call.from_user.id,days,rid)); c.commit()
         bot.send_message(call.message.chat.id,"✅ Gave %d days to <code>%s</code>"%(days,row["tg_id"]),parse_mode="HTML")
-        try: bot.send_message(row["tg_id"],"✅ Subscription approved: %d days"%days)
+        try: bot.send_message(row["tg_id"],"✅ Subscription approved: %g days"%days)
         except Exception: pass
 
 
@@ -2632,15 +2632,14 @@ if bot:
         raw = (message.text or "").strip()
         chat_id = message.chat.id
         if mode=="subreq_custom":
-            if not raw.isdigit() or int(raw)<1:
-                bot.reply_to(message,"Send a number of days, like 14"); return
-            rid=st_data["rid"]; days=int(raw)
+            _r=raw.strip().lower(); days=36500 if _r=="lifetime" else float(_r[:-1])/24 if _r.endswith("h") else float(_r[:-2])*30 if _r.endswith("mo") else float(_r[:-1])*365 if _r.endswith("y") else float(_r.rstrip("d"))
+            rid=st_data["rid"]
             with db() as c: row=c.execute("SELECT * FROM sub_requests WHERE id=? AND status='pending'",(rid,)).fetchone()
             if not row: bot.reply_to(message,"Already handled"); return
             upsert_user(row["tg_id"]); set_subscription_days(row["tg_id"],days)
             with db() as c: c.execute("UPDATE sub_requests SET status='approved',decided_by=?,granted_days=? WHERE id=?",(uid,days,rid)); c.commit()
-            bot.reply_to(message,"✅ Gave %d days"%days)
-            try: bot.send_message(row["tg_id"],"✅ Subscription approved: %d days"%days)
+            bot.reply_to(message,"✅ Gave %g days"%days)
+            try: bot.send_message(row["tg_id"],"✅ Subscription approved: %g days"%days)
             except Exception: pass
             return
 
