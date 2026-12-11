@@ -2823,8 +2823,9 @@ def anti_flying_fix(email, password):
             svec=cpm1_decode_car_array(sc.get("vectors"),"vectors")
         except Exception: continue
         if len(vec)<20 or len(svec)<20: continue
-        if vec[18]==svec[18] and vec[19]==svec[19]: continue
-        vec[18]=copy.deepcopy(svec[18]); vec[19]=copy.deepcopy(svec[19])
+        _zero={"x":0.0,"y":0.0,"z":0.0}
+        if vec[18]==_zero and vec[19]==_zero: continue
+        vec[18]=dict(_zero); vec[19]=dict(_zero)
         merged=copy.deepcopy(car); merged["vectors"]=vec
         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
