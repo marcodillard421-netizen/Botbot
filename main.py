@@ -2007,7 +2007,8 @@ if bot:
                     for r in rows:
                         try: bot.send_message(r["tg_id"],"🛠️ CPM1 Big Boy Pickle Bot is under maintenance. We will be back soon. Thank you for your patience.")
                         except Exception: pass
-                except Exception: pass bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
+                except Exception: pass
+            bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
         if call.data=="ov_history":
             with db() as c:
                 rows=c.execute("SELECT * FROM clone_history ORDER BY id DESC LIMIT 30").fetchall(); tot=c.execute("SELECT COALESCE(SUM(count),0) s,COUNT(*) n FROM clone_history").fetchone()
