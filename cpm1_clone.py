@@ -1204,13 +1204,6 @@ def cpm1_clone_cars_core(tgt_email, tgt_password, src_cars_to_clone, src_uid=Non
             with token_lock:
                 tok, uid_ = state["token"], state["uid"]
             sr = cpm1_save_car_encrypted_v2(tok, car, uid_, retries=1, normalize=not preserve_bodykits)
-            if not sr.get("success") and isinstance(car, dict) and car.get("bodyKitMeshMods") is not None:
-                stripped = dict(car)
-                stripped.pop("bodyKitMeshMods", None)
-                sr2 = cpm1_save_car_encrypted_v2(tok, stripped, uid_, retries=1, normalize=not preserve_bodykits)
-                if sr2.get("success"):
-                    sr = sr2
-                    sr["bodykit_dropped"] = True
             if sr.get("success"):
                 break
             if "502" in str(sr.get("error") or "") or "503" in str(sr.get("error") or ""):
@@ -1446,7 +1439,7 @@ def clone_task(src_record, src_cars, i, res_list, source_token, source_uid, prog
 
     cres = {"success": True, "ok": 0, "total": 0, "stage": "NO_CARS"}
     if src_cars:
-        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=False, preserve_bodykits=True, car_workers=car_workers)
+        cres = cpm1_clone_cars_core(t_email, t_pass, src_cars, src_uid=source_uid, verify=True, preserve_bodykits=True, car_workers=car_workers)
         try:
             if int(cres.get("ok") or 0) > 0:
                 cres["success"] = True
@@ -2008,23 +2001,6 @@ def web_bulk_clone(src_email, src_pass, count, progress_cb=None, workers=None, m
                         profile_result = apply_profile_to_target(email, pw, rec, include_name=False)
                 except Exception as exc:
                     profile_result = {"ok": False, "rank_ok": False, "message": str(exc)[:120]}
-        if False and email and pw and cars and preserve_bodykits and not (cars_ok>=cars_total and not ((clone_result.get("verified") or {}).get("bodykit_mismatch"))):
-            try:
-                # Verify (including bodykit parts) on the final pass.
-                # verify=False here meant a stock-bodykit result was
-                # reported as a complete clone.
-                re_cars = cpm1_clone_cars_core(
-                    email, pw, cars,
-                    src_uid=src_uid,
-                    verify=True,
-                    preserve_bodykits=True,
-                    car_workers=5,
-                )
-                cars_ok = int(re_cars.get("ok") or 0)
-                clone_result = re_cars
-            except Exception as exc:
-                clone_result = dict(clone_result or {})
-                clone_result["reclone_error"] = str(exc)[:120]
         rank_ok = bool(profile_result.get("rank_ok"))
         rank_msg = ""
         if email and pw and not rank_ok:
