@@ -1005,7 +1005,11 @@ def api_action():
             if not lr.get("ok"): return jsonify({"ok":False,"message":"❌ Login failed"})
             th=abs(hash(email+":check"))%(10**9)
             nuker.save_token(th,lr["auth"],email,password,lr.get("refresh_token",""),lr.get("firebase_uid",""))
-            nuker.load(th,force=True); rec=nuker.get_record(th,email) or {}
+            if not nuker.load(th,force=True):
+                return jsonify({"ok":False,"message":"❌ Login succeeded, but the player record could not be loaded. Friend count and account details are unavailable."})
+            rec=nuker.get_record(th,email) or {}
+            if not rec or rec.get("Name") is None:
+                return jsonify({"ok":False,"message":"❌ Player record is empty or invalid. Account details are unavailable."})
             from cpm1_clone import cpm1_fetch_cars_v2
             fr=cpm1_fetch_cars_v2(lr["auth"]); cars=fr.get("cars") or [] if fr.get("success") else []
             _maps=0
