@@ -225,6 +225,8 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" onclick="event.preventDefault();openVinylBackup()"><span class="ico">💾</span>Vinyl Backup / Restore</button>
     <button type="button" class="row rb-border" onclick="event.preventDefault();openStyleTransfer()"><span class="ico">🛠️</span>Transfer Bodykit / Paint / Wheels</button>
     <button type="button" class="row rb-border" onclick="event.preventDefault();openFlyingScan()"><span class="ico">🛡️</span>Anti Flying Scan (read-only)</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openAntiFlying(false)"><span class="ico">🛡️</span>Anti Flying</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openAntiFlying(true)"><span class="ico">🛡️</span>Anti Flying Bulk</button>
     <div class="sec sec-pop">🧬 Clone Accounts</div>
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
   <button type="button" class="row rb-border" id="btnOpenSingle"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Clone Single Account</button>
@@ -1155,6 +1157,9 @@ async function openStyleTransfer(){
  [/Cloning Prefix/i,'Sets the email prefix used for cloned accounts.'],
  [/Copy Map/i,'Copies maps from a source account to a target account.'],
  [/Inject Maps/i,'Injects a preset map into an account.'],
+ [/Anti Flying Scan/i,'Read-only scan for flying/broken car values. Nothing changes.'],
+ [/Anti Flying Bulk/i,'Fixes flying cars on many accounts. Log out of the game first.'],
+ [/Anti Flying/i,'Fixes flying/bouncing cars. Log out of the game first.'],
  [/Bulk Email/i,'Changes email/password for many accounts.'],
  ];
  let pending=null;
@@ -1201,6 +1206,20 @@ async function openFlyingScan(){
  body.innerHTML='<div class="car-card core"><div><small>Total Cars</small><b>'+r.total+'</b></div><div><small>Flying Suspects</small><b>'+r.suspects.length+'</b></div></div>'
  +(r.suspects.length?r.suspects.map(x=>'<div class="car-card"><b>Car ID '+x.id+'</b><br><small>'+x.hits.join('<br>')+'</small></div>').join(''):'<div class="car-card">✅ No extreme values found</div>');
  document.getElementById('garageText').value='🛡️ ANTI FLYING SCAN\nTotal cars: '+r.total+'\nSuspects: '+r.suspects.length+'\n'+r.suspects.map(x=>'Car '+x.id+': '+x.hits.join(', ')).join('\n');
+}
+</script>
+<script>
+async function openAntiFlying(bulk){
+ if(!localStorage.getItem('pickleGuideAntiFly')){alert('⚠️ LOG OUT of the account in the game first. Apply the fix, then log back in. If you stay logged in, changes may not save.');localStorage.setItem('pickleGuideAntiFly','1')}
+ if(bulk){
+  const v=prompt('Paste accounts, one per line: email:password'); if(!v)return;
+  const r=await api('/api/action',{action:'anti_flying_bulk',value:v}); toast(r.message||'Started'); return;
+ }
+ const v=prompt('Account email:password (blank = logged in)','');
+ if(!confirm('Fix flying cars on this account? Extreme values reset, legit tunes kept.'))return;
+ toast('Fixing flying cars…');
+ const r=await api('/api/action',v?{action:'anti_flying',value:v}:{action:'anti_flying'});
+ toast(r.message||(r.ok?'✅ Fixed':'❌ Failed'));
 }
 </script>
 </body>

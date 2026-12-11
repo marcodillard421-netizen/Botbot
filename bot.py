@@ -1089,6 +1089,27 @@ def api_action():
             _fe,_fp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
             from cpm1_clone import flying_scan
             return jsonify(flying_scan(_fe.strip(),_fp))
+        if action in ("anti_flying","anti_flying_bulk"):
+            from cpm1_clone import anti_flying_fix
+            if action=="anti_flying":
+                _fe,_fp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
+                return jsonify(anti_flying_fix(_fe.strip(),_fp))
+            _lines=[x.strip() for x in str(value or "").replace("\\n","\n").splitlines() if ":" in x.strip()][:25]
+            if not _lines:
+                return jsonify({"ok":False,"message":"Paste accounts one per line email:password"})
+            def work_af_bulk(_lines=_lines,_tg=tg_id):
+                _out=[]
+                for _ln in _lines:
+                    _e,_p=_ln.split(":",1)
+                    _r=anti_flying_fix(_e.strip(),_p)
+                    _out.append("%s — %s"%(_e.strip(),_r.get("message")))
+                try:
+                    import io as _io
+                    bot.send_document(int(_tg),_io.BytesIO(("🛡️ ANTI FLYING BULK\n"+chr(10).join(_out)).encode()),caption="🛡️ Anti Flying Bulk")
+                except Exception:
+                    _send_tg(_tg,"🛡️ Anti Flying Bulk\n"+chr(10).join(_out))
+            start_job("anti_flying_bulk",work_af_bulk)
+            return jsonify({"ok":True,"message":"Anti Flying Bulk started for %d accounts — result txt on Telegram"%len(_lines)})
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
