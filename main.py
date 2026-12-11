@@ -1484,7 +1484,7 @@ def api_bulk_clone():
             "message": "Clone cooldown: wait %d min %d sec" % (cd // 60, cd % 60),
         }), 429
     src_email, src_pass = (body.get("src_email") or "").strip(), body.get("src_pass") or ""
-    email_prefix = str(body.get("email_prefix") or "CPMMONEY").strip()
+    email_prefix = str(body.get("email_prefix") or "Meks").strip()
     new_password = str(body.get("new_password") or "")
     if not __import__("re").fullmatch(r"[A-Za-z0-9.]{1,24}", email_prefix):
         return jsonify({"ok": False, "error": "Prefix must be 1–24 letters, numbers, or dots."})
