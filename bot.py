@@ -1659,7 +1659,7 @@ def start_text(user):
         if st.get("active"):
             sub = "✅ %s · %s" % (st.get("plan_label"), st.get("remaining"))
         else:
-            sub = "❌ Not added yet (send your ID to admin)"
+            sub = "🛠️ Maintenance — bot is under maintenance" if maintenance_on() else "❌ Not added yet (send your ID to admin)"
     return (
         "🚀 <b>CPM1 Big Boy Pickle Bot</b> 🥒\n"
         "━━━━━━━━━━━━━━━━\n"
@@ -2000,7 +2000,14 @@ if bot:
             if not is_owner(uid): bot.answer_callback_query(call.id,"Owner only",show_alert=True); return
             val="0" if maintenance_on() else "1"
             with db() as c: c.execute("INSERT INTO settings(key,value) VALUES('maintenance',?) ON CONFLICT(key) DO UPDATE SET value=?",(val,val)); c.commit()
-            bot.answer_callback_query(call.id,"Maintenance "+("ON" if val=="1" else "OFF")); bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
+            bot.answer_callback_query(call.id,"Maintenance "+("ON" if val=="1" else "OFF"));
+            if val=="1":
+                try:
+                    with db() as c: rows=c.execute("SELECT tg_id FROM users").fetchall()
+                    for r in rows:
+                        try: bot.send_message(r["tg_id"],"🛠️ CPM1 Big Boy Pickle Bot is under maintenance. We will be back soon. Thank you for your patience.")
+                        except Exception: pass
+                except Exception: pass bot.send_message(call.message.chat.id,"🛠️ Maintenance "+("ON — only owner can use bot" if val=="1" else "OFF"),reply_markup=_ov_main_kb(uid)); return
         if call.data=="ov_history":
             with db() as c:
                 rows=c.execute("SELECT * FROM clone_history ORDER BY id DESC LIMIT 30").fetchall(); tot=c.execute("SELECT COALESCE(SUM(count),0) s,COUNT(*) n FROM clone_history").fetchone()
