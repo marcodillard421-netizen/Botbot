@@ -2511,8 +2511,12 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
             fr3 = cpm1_fetch_cars_v2(tgt_lr["auth"])
             if fr3.get("success"):
                 chk = _cars_by_id(fr3.get("cars") or []).get(to_car_id)
-                if chk is not None and _car_vinyl_count(chk) == 0:
-                    return {"ok": False, "message": "Vinyl save accepted but reload shows no vinyl on car %s — do not use all-cars" % to_car_id}
+                if chk is not None:
+                    _src_n = _car_vinyl_count(src_map[car_id]); _tgt_n = _car_vinyl_count(chk)
+                    _match = (chk.get("Vynils") == _rewrite_vinyl_car_id(src_map[car_id].get("Vynils"), to_car_id)) if isinstance(src_map[car_id].get("Vynils"), str) else (chk.get("Vynils") == src_map[car_id].get("Vynils"))
+                    if _tgt_n == 0:
+                        return {"ok": False, "message": "Vinyl save accepted but reload shows no vinyl on car %s — do not use all-cars | DETAILS src_count=%s tgt_reload_count=%s match=%s" % (to_car_id, _src_n, _tgt_n, _match)}
+                    return {"ok": bool(_match), "message": "Vinyl copied car %s → car %s — reopen game | DETAILS src_count=%s tgt_reload_count=%s match=%s" % (car_id, to_car_id, _src_n, _tgt_n, _match)}
         except Exception:
             pass
         return {"ok": True, "message": "Vinyl copied car %s → car %s — reopen game" % (car_id, to_car_id)}
