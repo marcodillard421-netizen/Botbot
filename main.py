@@ -1436,6 +1436,65 @@ def api_clone():
     return jsonify({"ok": True, "job_id": jid, "message": "Clone started"})
 
 
+
+@flask_app.route("/api/copy_friends", methods=["POST"])
+def api_copy_friends():
+    body = request.get_json(silent=True) or {}
+    tg_id, _ = resolve_tg(body)
+    if not tg_id:
+        return jsonify({"ok": False, "error": "telegram_required"}), 401
+    if blocked_reason(tg_id):
+        return jsonify({"ok": False, "error": blocked_reason(tg_id)}), 403
+    if not require_sub(tg_id):
+        return jsonify({"ok": False, "error": "subscription_required"}), 403
+    src_email = str(body.get("src_email") or "").strip()
+    src_pass = str(body.get("src_pass") or "")
+    targets = body.get("targets") or []
+    if not src_email or not src_pass or not isinstance(targets, list) or not targets:
+        return jsonify({"ok": False, "error": "Enter source credentials and at least one target account."}), 400
+    if len(targets) > 25:
+        return jsonify({"ok": False, "error": "Maximum 25 target accounts per batch."}), 400
+    clean_targets = []
+    for item in targets:
+        if not isinstance(item, dict):
+            return jsonify({"ok": False, "error": "Targets must contain email and password."}), 400
+        email, password = str(item.get("email") or "").strip(), str(item.get("password") or "")
+        if not email or not password:
+            return jsonify({"ok": False, "error": "Every target needs an email and password."}), 400
+        clean_targets.append((email, password))
+    jid = _new_job_id()
+    job_set(jid, id=jid, name="copy_friends", status="running", percent=0,
+            message="Preparing friends copy…", total=len(clean_targets), done=0, result=None)
+    def work():
+        try:
+            from cpm1_clone import copy_friends_from_account
+            successes, failures = 0, []
+            for index, (email, password) in enumerate(clean_targets, 1):
+                def progress(pct, msg, idx=index):
+                    overall = int(((idx - 1) + max(0, min(100, int(pct))) / 100) * 100 / len(clean_targets))
+                    job_set(jid, status="running", percent=overall, done=idx-1,
+                            total=len(clean_targets), message="Target %d/%d: %s" % (idx, len(clean_targets), msg))
+                result = copy_friends_from_account(src_email, src_pass, email, password, progress_cb=progress)
+                if result.get("ok"):
+                    successes += 1
+                else:
+                    failures.append("%s: %s" % (email, result.get("message") or "failed"))
+                job_set(jid, status="running", done=index, total=len(clean_targets),
+                        percent=int(index * 100 / len(clean_targets)),
+                        message="Processed %d/%d · %d successful" % (index, len(clean_targets), successes))
+            summary = "Friends copy finished · %d/%d successful" % (successes, len(clean_targets))
+            if failures:
+                summary += "\\nFailed: " + " | ".join(failures[:10])
+            job_set(jid, status="done" if successes else "error", percent=100,
+                    done=len(clean_targets), total=len(clean_targets), message=summary,
+                    result={"success": successes, "failed": len(failures), "errors": failures})
+            _send_tg(tg_id, ("✅ " if successes else "❌ ") + summary.replace("\\n", "\\n"))
+        except Exception as exc:
+            job_set(jid, status="error", percent=100, message=str(exc)[:240], error=str(exc)[:240])
+            _send_tg(tg_id, "❌ Friends copy error: " + str(exc)[:200])
+    start_job("copy_friends", work, job_id=jid)
+    return jsonify({"ok": True, "job_id": jid, "message": "Friends copy started"})
+
 @flask_app.route("/api/orders",methods=["POST"])
 def api_orders():
     body=request.get_json(silent=True) or {}; tg_id=body.get("tg_id")
