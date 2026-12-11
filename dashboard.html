@@ -846,7 +846,7 @@ async function runBulkCheck(){
  const button=document.querySelector('#bulkCheckBg button[onclick="runBulkCheck()"]');
  const lines=input.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(!lines.length){output.innerHTML='<div class="car-card">Enter at least one email:password line.</div>';return}
- const unique=[...new Set(lines)];
+ const unique=lines;
  let report=['CPM1 ACCOUNT CHECKER','====================','Total submitted: '+unique.length,''];
  let okCount=0,failCount=0;
  output.innerHTML='';
