@@ -1835,7 +1835,7 @@ if bot:
             bot.answer_callback_query(call.id,"Already handled",show_alert=True); return
         if action=="custom":
             _ov_states[call.from_user.id]={"mode":"subreq_custom","rid":rid,"msg_id":call.message.message_id}
-            bot.answer_callback_query(call.id); bot.send_message(call.message.chat.id,"Send amount of days to give:"); return
+            bot.answer_callback_query(call.id); bot.send_message(call.message.chat.id,"Send time: 5h, 1d, 1mo, 1y, or lifetime:"); return
         bot.answer_callback_query(call.id)
         if action=="deny":
             with db() as c: c.execute("UPDATE sub_requests SET status='denied',decided_by=? WHERE id=?",(call.from_user.id,rid)); c.commit()
