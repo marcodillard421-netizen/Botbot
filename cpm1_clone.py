@@ -2760,30 +2760,47 @@ def copy_map_from_account(src_email, src_pass, tgt_email, tgt_pass):
 
 
 def copy_friends_from_account(src_email, src_pass, tgt_email, tgt_pass, progress_cb=None):
-    """Copy only the source FriendsID list into an existing target account."""
+    """Copy structured CPM FriendsID entries from source to target and verify the save."""
     def _p(pct, msg):
         if progress_cb:
             try: progress_cb(int(pct), str(msg))
             except Exception: pass
 
-    _p(3, "Logging into source account…")
+    _p(3, "Loading source player record…")
     src, msg = load_source_profile(src_email, src_pass)
     if not src:
         return {"ok": False, "message": "Source: " + str(msg)}
+    diagnostics = src.get("diagnostics") or {}
+    if not diagnostics.get("profile_load_ok"):
+        return {"ok": False, "message": "Source player record failed to load; no friends were copied."}
     source_record = src.get("record") or {}
-    friend_key = next((k for k in ("FriendsID", "friendsID", "friendsId", "friends") if isinstance(source_record.get(k), list)), None)
-    if not friend_key:
-        return {"ok": False, "message": "Source friends list was not found in the player record."}
-    friends = source_record.get(friend_key) or []
-    # Keep only unique, non-empty friend identifiers; never copy unrelated profile fields.
+    friends = source_record.get("FriendsID")
+    if not isinstance(friends, list):
+        return {"ok": False, "message": "Source FriendsID field is missing or invalid."}
+
+    # CPM FriendsID entries are objects, not plain ID strings. The game's
+    # serializer requires id, Name and accountID for every entry.
     clean, seen = [], set()
     for item in friends:
-        if isinstance(item, (str, int)) and str(item).strip():
-            value = str(item).strip()
-            if value not in seen:
-                seen.add(value)
-                clean.append(item)
-    _p(45, "Logging into target account…")
+        if not isinstance(item, dict):
+            continue
+        friend_id = str(item.get("id") or "").strip()
+        account_id = str(item.get("accountID") or "").strip()
+        if not friend_id and not account_id:
+            continue
+        key = friend_id or account_id
+        if key in seen:
+            continue
+        seen.add(key)
+        clean.append({
+            "id": friend_id,
+            "Name": str(item.get("Name") or ""),
+            "accountID": account_id,
+        })
+    if friends and not clean:
+        return {"ok": False, "message": "Source FriendsID entries were not in the game's expected object format; nothing was saved."}
+
+    _p(40, "Logging into target account…")
     from cpm1_core import nuker
     target_login = nuker.login(tgt_email, tgt_pass)
     if not target_login.get("ok"):
@@ -2794,10 +2811,25 @@ def copy_friends_from_account(src_email, src_pass, tgt_email, tgt_pass, progress
     if not nuker.load(target_uid, force=True):
         return {"ok": False, "message": "Target account logged in, but its player record could not be loaded."}
     target_record = nuker.get_record(target_uid, tgt_email) or {}
-    target_key = friend_key if friend_key in target_record else "FriendsID"
-    _p(75, "Saving friends list…")
-    result = nuker._modify(target_uid, {target_key: clean}, force_fields={target_key})
-    ok = bool(isinstance(result, dict) and result.get("ok"))
-    _p(100, "Friends copied" if ok else "Friend save failed")
-    return {"ok": ok, "message": ("Copied %d friends." % len(clean)) if ok else str((result or {}).get("message") or "Friend save failed."),
-            "friends": len(clean)}
+    if not target_record or target_record.get("Name") is None:
+        return {"ok": False, "message": "Target player record is empty or invalid."}
+
+    _p(70, "Saving %d friends…" % len(clean))
+    result = nuker._modify(target_uid, {"FriendsID": clean}, force_fields={"FriendsID"})
+    if not isinstance(result, dict) or not result.get("ok"):
+        return {"ok": False, "message": str((result or {}).get("message") or "Friend save failed."),
+                "friends": len(clean)}
+    _p(88, "Verifying saved friends…")
+    if not nuker.load(target_uid, force=True):
+        return {"ok": False, "message": "Save request was accepted, but target reload failed; verify in-game before retrying.",
+                "friends": len(clean)}
+    saved_record = nuker.get_record(target_uid, tgt_email) or {}
+    saved_friends = saved_record.get("FriendsID")
+    verified = isinstance(saved_friends, list) and saved_friends == clean
+    if not verified:
+        return {"ok": False, "message": "Save request returned OK, but the reloaded FriendsID list did not match (expected %d, found %d)." %
+                (len(clean), len(saved_friends) if isinstance(saved_friends, list) else 0),
+                "friends": len(clean)}
+    _p(100, "Verified %d friends copied" % len(clean))
+    return {"ok": True, "message": "Copied and verified %d friends." % len(clean),
+            "friends": len(clean), "verified": True}
