@@ -1177,7 +1177,7 @@ def api_action():
             raw=str(opts.get("accounts") or opts.get("value") or "")
             lines=[x.strip() for x in raw.splitlines() if x.strip()][:25]
             new_password=str(opts.get("new_password") or "")
-            email_prefix=str(opts.get("email_prefix") or "Meks").strip()
+            email_prefix=str(opts.get("email_prefix") or "ImAPickle").strip()
             if not lines or any(":" not in x for x in lines):
                 return jsonify({"ok":False,"error":"Enter accounts one per line as email:password."})
             if not __import__("re").fullmatch(r"[A-Za-z0-9._-]{1,24}",email_prefix):
@@ -1484,7 +1484,7 @@ def api_bulk_clone():
             "message": "Clone cooldown: wait %d min %d sec" % (cd // 60, cd % 60),
         }), 429
     src_email, src_pass = (body.get("src_email") or "").strip(), body.get("src_pass") or ""
-    email_prefix = str(body.get("email_prefix") or "Meks").strip()
+    email_prefix = str(body.get("email_prefix") or "ImAPickle").strip()
     new_password = str(body.get("new_password") or "")
     if not __import__("re").fullmatch(r"[A-Za-z0-9.]{1,24}", email_prefix):
         return jsonify({"ok": False, "error": "Prefix must be 1–24 letters, numbers, or dots."})
