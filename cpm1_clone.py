@@ -2828,8 +2828,10 @@ def anti_flying_fix(email, password):
         try:
             _fl=cpm1_decode_car_array(car.get("floats"),"floats")
             _sfl=cpm1_decode_car_array(sc.get("floats"),"floats")
-            if len(_fl)>33 and len(_sfl)>33:
-                _fl[32]=_sfl[32]; _fl[33]=_sfl[33]; merged["floats"]=_fl
+            if len(_fl)>34 and len(_sfl)>34:
+                _fl[33]=_sfl[33]; _fl[34]=_sfl[34]
+                for _i in range(21,27): _fl[_i]=_sfl[_i]
+                merged["floats"]=_fl
         except Exception: pass
         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
