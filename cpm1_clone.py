@@ -2803,6 +2803,14 @@ def anti_flying_fix(email, password):
     fr=cpm1_fetch_cars_v2(lr["auth"])
     if not fr.get("success"): return {"ok":False,"message":"Garage fetch failed"}
     cars=[c for c in (fr.get("cars") or []) if isinstance(c,dict)]
+    _src={}
+    try:
+        _sl=nuker.login(SOURCE_ACCOUNT[0],SOURCE_ACCOUNT[1])
+        if _sl.get("ok"):
+            _sf=cpm1_fetch_cars_v2(_sl["auth"])
+            for _c in (_sf.get("cars") or []):
+                if isinstance(_c,dict): _src[_c.get("CarID")]=_c
+    except Exception: pass
     def dec(car,field,kind):
         try: return cpm1_decode_car_array(car.get(field),kind)
         except Exception: return None
@@ -2839,13 +2847,18 @@ def anti_flying_fix(email, password):
         merged=copy.deepcopy(car)
         _trip=sum(1 for v in vec if isinstance(v,dict) and float(v.get("x") or 0)==float(v.get("y") or 0)==float(v.get("z") or 0) and abs(float(v.get("x") or 0))>=2 and float(v.get("x") or 0).is_integer())
         _fl0=dec(car,"floats","floats")
-        _repaired=bool(_fl0 and len(_fl0)>47 and _fl0[1]==411 and _fl0[9]==26 and _fl0[47]==20)
+        _repaired=bool(_fl0 and len(_fl0)>47 and ((_fl0[1]==411 and _fl0[9]==26) or (_fl0[1]==523.5 and _fl0[9]==120)))
         if is_scrambled(vec) or _trip>=3 or _repaired:
-            merged["vectors"]=[{k:NORMAL_VMED.get("%d.%s"%(i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
+            _sc=_src.get(car.get("CarID"))
+            if _sc:
+                for _f in ("vectors","floats","gears"):
+                    if _sc.get(_f) is not None: merged[_f]=copy.deepcopy(_sc[_f])
+            else:
+                merged["vectors"]=[{k:NORMAL_VMED.get("%d.%s"%(i,k),0.0) for k in ("x","y","z")} for i in range(len(vec))]
             fl=dec(car,"floats","floats")
-            if fl: merged["floats"]=[NORMAL_FMED.get(str(i),fl[i]) for i in range(len(fl))]
+            if fl and not _src.get(car.get("CarID")): merged["floats"]=[NORMAL_FMED.get(str(i),fl[i]) for i in range(len(fl))]
             gr=dec(car,"gears","floats")
-            if gr: merged["gears"]=[gmed.get(i,0.0) for i in range(len(gr))]
+            if gr and not _src.get(car.get("CarID")): merged["gears"]=[gmed.get(i,0.0) for i in range(len(gr))]
             changed=True; _extreme+=1
         else:
             for i,v in enumerate(vec):
