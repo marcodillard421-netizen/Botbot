@@ -622,7 +622,7 @@ async function startFriendsCopy(){
   if(!r.ok){status.textContent=r.message||r.error||'Could not start.';return}
   status.textContent='Copy started. You can monitor progress.';
   closeFriendsCopy();
-  pollJob(r.job_id,targets.length);
+  pollJob(r.job_id,targets.length,'friends',src_email);
   toast('Friends copy started');
  }catch(e){status.textContent=String(e)}
  finally{document.getElementById('btnStartFriendsCopy').disabled=false}
@@ -647,10 +647,11 @@ async function runAction(a){
 }
 
 let _jobPollTimer = null;
-function pollJob(jobId, requestedCount){
+function pollJob(jobId, requestedCount, jobType, sourceEmail){
+  const isFriends = jobType === 'friends';
   if (_jobPollTimer) clearInterval(_jobPollTimer);
   const startedAt = Date.now();
-  document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=document.getElementById('srcEmail').value||''; document.getElementById('btnStopBulk').onclick=async()=>{await fetch(BASE+'/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
+  document.getElementById('cloneProgBg').classList.add('show'); document.getElementById('wpSource').textContent=sourceEmail||(document.getElementById('srcEmail').value||''); document.getElementById('btnStopBulk').onclick=async()=>{await fetch(BASE+'/api/job/'+encodeURIComponent(jobId)+'/stop',{method:'POST'});toast('Stopping — sending ready accounts')};
   let misses=0; const tick = async () => {
     try {
       const r = await fetch(BASE+'/api/job/' + encodeURIComponent(jobId)).then(x => x.json());
@@ -661,10 +662,11 @@ function pollJob(jobId, requestedCount){
       const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       document.getElementById('clonePct').textContent=pct+'%'; document.getElementById('wpRing').style.setProperty('--p',pct+'%');
       const parts = [];
-      if (done !== null && total) parts.push(done + '/' + total + ' accounts');
+      if (done !== null && total) parts.push(done + '/' + total + (isFriends ? ' target accounts' : ' accounts'));
       if (r.workers) parts.push(r.workers + ' workers');
       parts.push(elapsed + 's');
-      const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpMsg').textContent=r.message||'Copying account data'; document.getElementById('wpOrder').textContent='Order #'+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':(r.status==='queued'?'Queued · Queue #':'Running · Queue #')+(r.queue_position||1));
+      const failed=(String(r.message||'').match(/Needs attention: (\d+)/)||[])[1]||0; document.getElementById('wpAttempts').textContent=done||0; document.getElementById('wpObtained').textContent=Math.max(0,(done||0)-failed); document.getElementById('wpReady').textContent=(done||0)+' / '+(total||0); document.getElementById('wpFailed').textContent=failed; document.getElementById('wpElapsed').textContent='Elapsed: '+elapsed+'s'; document.getElementById('wpMsg').textContent=r.message||'Copying account data'; document.getElementById('wpOrder').textContent=(isFriends?'Friends List Copy #':'Order #')+jobId.slice(0,6)+' · '+(r.status==='done'?'Done':r.status==='error'?'Failed':(r.status==='queued'?'Queued · Queue #':'Running · Queue #')+(r.queue_position||1));
+       if(isFriends){document.getElementById('wpMsg').textContent=(r.message||'Copying friends list…');}
       if (r.status === 'done' || r.status === 'error') {
         clearInterval(_jobPollTimer);
         _jobPollTimer = null;
