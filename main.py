@@ -2703,19 +2703,35 @@ if bot:
             bot.reply_to(message,"✅ Promo created: <code>%s</code> · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
 
         if mode=="map_preset_email":
-            _ov_states[uid]={"mode":"map_preset_password","preset":st_data["preset"],"email":raw,"msg_id":st_data.get("msg_id")}
-            bot.reply_to(message,"Now send the source account password for "+st_data["preset"]+":"); return
+            email=raw.strip()
+            if not email or "@" not in email:
+                _ov_states[uid]=st_data
+                bot.reply_to(message,"❌ That email doesn't look valid. Send the source account email again."); return
+            _ov_states[uid]={"mode":"map_preset_password","preset":st_data["preset"],"email":email,"msg_id":st_data.get("msg_id")}
+            bot.reply_to(message,"Now send the source account password for "+st_data["preset"]+". Your password message will be deleted where Telegram permits."); return
         if mode=="map_preset_password":
             preset=st_data["preset"]; email=st_data["email"]
-            checked=nuker.login(email,raw)
-            if not checked.get("ok"):
+            password=message.text or ""
+            try:
+                try: bot.delete_message(message.chat.id,message.message_id)
+                except Exception: pass
+                checked=nuker.login(email,password)
+                if not isinstance(checked,dict) or not checked.get("ok"):
+                    reason=(checked.get("message") if isinstance(checked,dict) else "") or "Login was rejected"
+                    _ov_states[uid]={"mode":"map_preset_email","preset":preset,"msg_id":st_data.get("msg_id")}
+                    bot.reply_to(message,"❌ Could not verify that source account ("+str(reason)[:100]+"). Send the source email again to retry.")
+                    return
+                with db() as c:
+                    c.execute("INSERT OR REPLACE INTO map_presets (preset,email,password,updated_at) VALUES (?,?,?,?)",(preset,email,password,time.time()))
+                    c.commit()
+                _ov_states.pop(uid,None)
+                bot.reply_to(message,"✅ "+preset+" source account saved in Overseer. You can now inject this House preset from the Mini App.")
+                return
+            except Exception as e:
                 _ov_states[uid]={"mode":"map_preset_email","preset":preset,"msg_id":st_data.get("msg_id")}
-                bot.reply_to(message,"❌ Source login failed. Send the source email again to retry."); return
-            with db() as c:
-                c.execute("INSERT OR REPLACE INTO map_presets (preset,email,password,updated_at) VALUES (?,?,?,?)",(preset,email,raw,time.time())); c.commit()
-            _ov_states.pop(uid,None)
-            bot.reply_to(message,"✅ "+preset+" source account saved in Overseer.")
-            return
+                try: bot.reply_to(message,"❌ Couldn't save "+preset+" ("+str(e)[:120]+"). Please send the source email again and retry.")
+                except Exception: pass
+                return
         if mode=="design_name":
             _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
         if mode=="design_category":
