@@ -1502,7 +1502,7 @@ def api_bulk_clone():
             try:
                 load_admins()
                 for aid in ADMIN_IDS:
-                    bot.send_message(aid,"✅ Bulk clone done\nUser ID: <code>%s</code>\nCount: %d\nOK: %d\nSource: %s"%(tg_id,count,ok_n,src_email),parse_mode="HTML")
+                    bot.send_message(aid,("✅ Bulk clone done" if ok_n>=count else "❌ Bulk clone failed")+"\nUser ID: <code>%s</code>\nCount: %d\nOK: %d\nSource: %s\n%s"%(tg_id,count,ok_n,src_email,str(res.get("message") or "")[:300]),parse_mode="HTML")
             except Exception: pass
         except Exception as e:
             job_set(jid, status="error", percent=100, message=str(e)[:200], error=str(e)[:200])
