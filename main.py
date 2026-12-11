@@ -2708,30 +2708,34 @@ if bot:
                 _ov_states[uid]=st_data
                 bot.reply_to(message,"❌ That email doesn't look valid. Send the source account email again."); return
             _ov_states[uid]={"mode":"map_preset_password","preset":st_data["preset"],"email":email,"msg_id":st_data.get("msg_id")}
-            bot.reply_to(message,"Now send the source account password for "+st_data["preset"]+". Your password message will be deleted where Telegram permits."); return
+            bot.reply_to(message,"Now send the source account password for "+st_data["preset"]+"."); return
         if mode=="map_preset_password":
             preset=st_data["preset"]; email=st_data["email"]
             password=message.text or ""
-            try:
-                try: bot.delete_message(message.chat.id,message.message_id)
-                except Exception: pass
-                checked=nuker.login(email,password)
-                if not isinstance(checked,dict) or not checked.get("ok"):
-                    reason=(checked.get("message") if isinstance(checked,dict) else "") or "Login was rejected"
+            # Acknowledge immediately; authentication can take several seconds.
+            try: bot.delete_message(message.chat.id,message.message_id)
+            except Exception: pass
+            bot.send_message(chat_id,"🔐 Checking the "+preset+" source account now. Please wait...")
+            def _verify_map_source():
+                try:
+                    checked=nuker.login(email,password)
+                    if not isinstance(checked,dict) or not checked.get("ok"):
+                        reason=(checked.get("message") if isinstance(checked,dict) else "") or "Login was rejected"
+                        _ov_states[uid]={"mode":"map_preset_email","preset":preset,"msg_id":st_data.get("msg_id")}
+                        bot.send_message(chat_id,"❌ "+preset+" source login failed: "+str(reason)[:100]+". Open Map Presets and try again.")
+                        return
+                    with db() as c:
+                        c.execute("INSERT OR REPLACE INTO map_presets (preset,email,password,updated_at) VALUES (?,?,?,?)",(preset,email,password,time.time()))
+                        c.commit()
+                    _ov_states.pop(uid,None)
+                    bot.send_message(chat_id,"✅ "+preset+" source account verified and saved. It is ready in Inject Maps.")
+                except Exception as e:
                     _ov_states[uid]={"mode":"map_preset_email","preset":preset,"msg_id":st_data.get("msg_id")}
-                    bot.reply_to(message,"❌ Could not verify that source account ("+str(reason)[:100]+"). Send the source email again to retry.")
-                    return
-                with db() as c:
-                    c.execute("INSERT OR REPLACE INTO map_presets (preset,email,password,updated_at) VALUES (?,?,?,?)",(preset,email,password,time.time()))
-                    c.commit()
-                _ov_states.pop(uid,None)
-                bot.reply_to(message,"✅ "+preset+" source account saved in Overseer. You can now inject this House preset from the Mini App.")
-                return
-            except Exception as e:
-                _ov_states[uid]={"mode":"map_preset_email","preset":preset,"msg_id":st_data.get("msg_id")}
-                try: bot.reply_to(message,"❌ Couldn't save "+preset+" ("+str(e)[:120]+"). Please send the source email again and retry.")
-                except Exception: pass
-                return
+                    try: bot.send_message(chat_id,"❌ Couldn't save "+preset+" source: "+str(e)[:120]+". Open Map Presets and try again.")
+                    except Exception: pass
+            import threading as _map_threading
+            _map_threading.Thread(target=_verify_map_source,daemon=True).start()
+            return
         if mode=="design_name":
             _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
         if mode=="design_category":
