@@ -203,11 +203,11 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <div class="sec">Cloning &amp; Vinyls</div>
     <button type="button" class="row rb-border" data-a="car_one"><span class="ico" style="background:#6d28d9"><svg viewBox="0 0 24 24"><path d="M5 16h14l-1.5-5h-11L5 16Z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Clone Single Car</button>
     <button type="button" class="row rb-border" data-a="car_all"><span class="ico" style="background:#5b21b6"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h8"/></svg></span>Clone All Cars</button>
-    <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Copy Vinyl (1 Car)</button>
-    <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Copy Vinyl (All Cars)</button>
-    <button type="button" class="row rb-border" data-a="vinyl_any"><span class="ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h7m-3-3 3 3-3 3"/></svg></span>Copy Vinyl (1 Car → Any ID)</button>
-    <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Copy Vinyl Same Account (Pick ID)</button>
-    <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Copy Vinyl Same Account (1 → All Cars)</button>
+    <button type="button" class="row rb-border" data-a="vinyl_one"><span class="ico" style="background:#be185d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>Transfer Vinyl — Same Car, Other Account</button>
+    <button type="button" class="row rb-border" data-a="vinyl_all"><span class="ico" style="background:#9d174d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg></span>Transfer All Vinyls — Other Account, Matching Cars</button>
+    <button type="button" class="row rb-border" data-a="vinyl_any"><span class="ico" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5"/><path d="M13 12h7m-3-3 3 3-3 3"/></svg></span>Transfer 1 Vinyl — Other Account, Any Car ID</button>
+    <button type="button" class="row rb-border" data-a="vinyl_same"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 0 1 14-5"/><path d="M20 7a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></span>Transfer Vinyl — Same Account, Car to Car</button>
+    <button type="button" class="row rb-border" data-a="vinyl_same_all"><span class="ico" style="background:linear-gradient(135deg,#f59e0b,#ec4899,#06b6d4)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg></span>Transfer 1 Vinyl — Same Account, To All Cars</button>
     <div class="sec">Clone</div>
   <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
   <button type="button" class="row rb-border" id="btnOpenDesign"><span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span>Generate Account with Design</button>
@@ -369,13 +369,13 @@ function openMultiCloneModal(action){
   const titles = {
     car_one: 'Clone single car',
     car_all: 'Clone all cars',
-    vinyl_one: 'Copy vinyl (1 car)',
-    vinyl_all: 'Copy vinyl (all cars)',
+    vinyl_one: '🎨 Transfer Vinyl — Same Car, Other Account',
+    vinyl_all: '🎨 Transfer All Vinyls — Other Account, Matching Cars',
     plate_copy: 'Copy plates from account',
     map_copy: 'Copy Map',
-    vinyl_any: '🎨 Copy Vinyl (1 Car → Any ID)',
-    vinyl_same: '🎨 Copy Vinyl Same Account (Pick ID)',
-    vinyl_same_all: '🎨 Copy Vinyl Same Account (1 → All Cars)'
+    vinyl_any: '🎨 Transfer 1 Vinyl — Other Account, Any Car ID',
+    vinyl_same: '🎨 Transfer Vinyl — Same Account, Car to Car',
+    vinyl_same_all: '🎨 Transfer 1 Vinyl — Same Account, To All Cars'
   };
   const m = document.getElementById('modal');
   const in1 = document.getElementById('mIn1');
