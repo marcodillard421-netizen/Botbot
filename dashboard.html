@@ -249,6 +249,19 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
 <button type="button" onclick="startBulkChange()" style="width:100%;padding:17px 12px;border:2px solid #18d7c3;border-radius:22px;background:linear-gradient(100deg,#34d399,#22d3ee);color:#03251c;font-size:17px;font-weight:900">🔁 START BULK CHANGE</button>
 <button type="button" onclick="closeBulkChangeModal()" style="width:100%;margin-top:12px;padding:15px;border:2px solid transparent;border-radius:20px;background:linear-gradient(#03170f,#03170f) padding-box,linear-gradient(100deg,#a855f7,#2dd4bf) border-box;color:#a7f3d0;font-weight:800">Back</button>
 </div></div>
+<div class="modal-bg" id="bulkCloneOptionsBg"><div class="modal" style="width:92vw;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;border:2px solid transparent;background:linear-gradient(#0b1713,#07110e) padding-box,var(--rainbow) border-box;text-align:left">
+<h3 style="color:#34d399;margin-bottom:6px">Cloning prefix</h3>
+<p style="color:#94a3b8;line-height:1.45">Your generated accounts will use this email prefix and password. This only applies to the new cloned accounts.</p>
+<p id="bulkClonePrefixExample" style="color:#cbd5e1;line-height:1.45">Example: CPMMONEY + random characters + @gmail.com</p>
+<label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New prefix <span id="bulkClonePrefixCount" style="float:right;color:#94a3b8;font-weight:400">8 / 24 characters</span></label>
+<input class="m-field" id="bulkClonePrefix" maxlength="24" value="CPMMONEY" placeholder="CPMMONEY" autocomplete="off"/>
+<label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New password (min 6)</label>
+<input class="m-field" id="bulkClonePassword" type="password" placeholder="Leave blank to generate a random password" autocomplete="new-password"/>
+<button type="button" class="btn sec" id="bulkCloneReset" style="margin-top:10px">↩ RESET TO DEFAULT (CPMMONEY)</button>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+<button type="button" class="btn" id="bulkCloneOptionsOk">OK</button>
+<button type="button" class="btn sec" id="bulkCloneOptionsCancel">CANCEL</button>
+</div></div></div>
 <div class="modal-bg" id="cloneProgBg"><div class="white-prog"><button class="wp-x" id="btnHideProg">×</button><h3>Bulk cloning progress</h3><div class="wp-sub" id="wpSource"></div><div class="wp-ring" id="wpRing"><b id="clonePct">0%</b></div><b id="wpOrder">Order · Running</b><p class="wp-note">Progress shows ready accounts out of the requested target.</p><div>Live status connected</div><div class="wp-pill" id="wpMsg">Copying account data</div><div class="wp-grid"><div class="wp-stat"><span>Attempts finished</span><b id="wpAttempts">0</b></div><div class="wp-stat"><span>Accounts obtained</span><b id="wpObtained">0</b></div><div class="wp-stat"><span>Ready</span><b id="wpReady">0 / 0</b></div><div class="wp-stat"><span>Failed attempts</span><b id="wpFailed">0</b></div></div><div class="wp-elapsed" id="wpElapsed">Elapsed: 0s</div><button class="wp-stop" id="btnStopBulk">Stop bulk and send ready accounts</button></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -660,16 +673,41 @@ document.getElementById('btnCloneOne').onclick = async () => {
   if(r.ok && r.job_id) pollJob(r.job_id, 1);
 };
 
-document.getElementById('btnBulkClone').onclick = async () => {
-  if(!SUB.active){ toast('Subscription required'); return; }
-  const src_email = document.getElementById('srcEmail').value.trim();
-  const src_pass = document.getElementById('srcPass').value;
-  const count = parseInt(document.getElementById('bulkCount').value || '1', 10) || 1;
-  if(!src_email || !src_pass){ toast('Enter source email + password'); return; }
+let _pendingBulkClone = null;
+function openBulkCloneOptions(payload){
+  _pendingBulkClone=payload;
+  const bg=document.getElementById('bulkCloneOptionsBg');
+  const prefix=document.getElementById('bulkClonePrefix');
+  const pass=document.getElementById('bulkClonePassword');
+  prefix.value='CPMMONEY'; pass.value='';
+  const updateCount=()=>{document.getElementById('bulkClonePrefixCount').textContent=prefix.value.length+' / 24 characters';document.getElementById('bulkClonePrefixExample').textContent='Example: '+(prefix.value||'Random')+' + 6 random characters + @gmail.com';};
+  prefix.oninput=updateCount; updateCount();
+  bg.classList.add('show');
+}
+document.getElementById('bulkCloneReset').onclick=()=>{document.getElementById('bulkClonePrefix').value='CPMMONEY';document.getElementById('bulkClonePrefix').dispatchEvent(new Event('input'));};
+document.getElementById('bulkCloneOptionsCancel').onclick=()=>{document.getElementById('bulkCloneOptionsBg').classList.remove('show');_pendingBulkClone=null;};
+document.getElementById('bulkCloneOptionsOk').onclick=async()=>{
+  if(!_pendingBulkClone)return;
+  const email_prefix=document.getElementById('bulkClonePrefix').value.trim();
+  const new_password=document.getElementById('bulkClonePassword').value;
+  if(!/^[A-Za-z0-9.]{1,24}$/.test(email_prefix)){toast('Prefix must be 1–24 letters, numbers or dots.');return;}
+  if(new_password&&new_password.length<6){toast('Password must be at least 6 characters.');return;}
+  const payload={..._pendingBulkClone,email_prefix,new_password};
+  _pendingBulkClone=null;document.getElementById('bulkCloneOptionsBg').classList.remove('show');
   toast('Starting bulk clone…');
-  const r = await api('/api/bulk_clone', { src_email, src_pass, count });
-  toast(r.ok?'✅ OK':'❌ Failed');
-  if(r.ok && r.job_id) pollJob(r.job_id, count);
+  try{
+    const r=await api('/api/bulk_clone',payload);
+    if(!r.ok){toast(r.message||r.error||'Bulk clone failed');return;}
+    toast('✅ Bulk clone started');if(r.job_id)pollJob(r.job_id,payload.count);
+  }catch(e){toast(String(e))}
+};
+document.getElementById('btnBulkClone').onclick = () => {
+  if(!SUB.active){ toast('Subscription required'); return; }
+  const src_email=document.getElementById('srcEmail').value.trim();
+  const src_pass=document.getElementById('srcPass').value;
+  const count=parseInt(document.getElementById('bulkCount').value||'1',10)||1;
+  if(!src_email||!src_pass){toast('Enter source email + password');return;}
+  openBulkCloneOptions({src_email,src_pass,count});
 };
 
 document.getElementById('menu').addEventListener('click', e => {
