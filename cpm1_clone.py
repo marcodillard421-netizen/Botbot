@@ -2767,7 +2767,7 @@ def flying_scan(email, password):
                     except Exception: continue
                     if not math.isfinite(fv) or abs(fv)>limit:
                         hits.append("%s[%d]%s=%g"%(field,i,("."+k) if k else "",fv))
-        if hits:
+        if True:
             dump={}
             for field,kind in (("vectors","vectors"),("floats","floats"),("gears","floats")):
                 try:
