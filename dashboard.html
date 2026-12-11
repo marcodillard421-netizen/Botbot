@@ -1091,5 +1091,93 @@ async function openStyleTransfer(){
  toast(r.message||(r.ok?'✅ Done':'❌ Failed'));
 }
 </script>
+<div class="bulk-sheet-bg" id="confirmBg"><div class="bulk-sheet" style="border:2px solid #a855f7;background:#0b1220;box-shadow:0 0 28px rgba(236,72,153,.4);box-sizing:border-box;max-height:calc(100dvh - 24px);overflow-y:auto">
+<div class="clone-title" id="confirmTitle">Confirm</div>
+<div class="clone-sub" id="confirmDesc" style="font-size:16px;line-height:1.5"></div>
+<div class="car-card"><small>Confirm this account?</small><b id="confirmAccount">—</b></div>
+<button type="button" class="c-btn-rb" id="btnConfirmYes">✅ CONFIRM</button>
+<button type="button" class="c-btn-rb" id="btnConfirmNo" style="filter:grayscale(.4)">❌ DENY</button>
+</div></div>
+<script>
+(function(){
+ const DESC=[
+ [/Copy Friends/i,'Copies friends from a source account to a target account.'],
+ [/Bulk Copy Friends/i,'Copies friends from a source account to many target accounts.'],
+ [/Change name/i,'Changes the CPM name on the logged-in account.'],
+ [/HEX Name/i,'Design a custom colored HEX name and apply it to the account.'],
+ [/Change ID/i,'Changes the CPM ID on the logged-in account.'],
+ [/HEX ID/i,'Design a custom colored HEX ID and apply it to the account.'],
+ [/Change email/i,'Changes the email on the logged-in CPM account.'],
+ [/Change password/i,'Changes the password on the logged-in CPM account.'],
+ [/Refresh account/i,'Reloads the account details shown at the top.'],
+ [/Account Checker/i,'Checks an account: money, coins, cars, bodykits, maps, animations, clothes, wheels and friends count.'],
+ [/Garage Checker/i,'Shows the garage: total cars, vinyl, window vinyl, bodykits, sirens and health score.'],
+ [/Garage Compare/i,'Compares two garages side by side and shows cars only in one account.'],
+ [/Missing Cars/i,'Shows which known cars the account is missing, with unlock-all-missing.'],
+ [/Bulk Checker/i,'Checks many accounts at once and sends the results file to Telegram.'],
+ [/CarID Lookup/i,'Search all 210 car IDs and names, tap to copy an ID.'],
+ [/Money 50M/i,'Sets money to 50,000,000 on the logged-in account.'],
+ [/Coins 500K/i,'Sets coins to 500,000 on the logged-in account.'],
+ [/Custom money/i,'Sets a custom money amount on the logged-in account.'],
+ [/Custom coins/i,'Sets a custom coin amount on the logged-in account.'],
+ [/W16/i,'Unlocks the W16 engine.'],
+ [/Smoke/i,'Unlocks smoke.'],
+ [/Fuel/i,'Unlocks unlimited fuel.'],
+ [/No Damage/i,'Unlocks no damage.'],
+ [/Horns/i,'Unlocks horns.'],
+ [/Animations/i,'Unlocks animations.'],
+ [/Houses/i,'Unlocks houses.'],
+ [/Wheels/i,'Unlocks wheels.'],
+ [/All Levels/i,'Unlocks all levels.'],
+ [/Unlock All$/i,'Unlocks everything in the Unlocks section in one go.'],
+ [/Unlock All Cars/i,'Unlocks all cars into the logged-in account.'],
+ [/Unlock Single Car/i,'Unlocks one car by ID into the logged-in account.'],
+ [/W124/i,'Unlocks the Mercedes W124.'],
+ [/Camry/i,'Unlocks the Toyota Camry.'],
+ [/Siren All/i,'Adds sirens to all cars.'],
+ [/Siren Single/i,'Adds a siren to one car by ID.'],
+ [/Remove Bumper — One/i,'Removes the bumper from one car.'],
+ [/Remove Bumper — All/i,'Removes bumpers from all cars.'],
+ [/Inject Plates/i,'Injects custom plates into the account.'],
+ [/Copy Plates/i,'Copies plates from another account.'],
+ [/Transfer Vinyl — Same Car/i,'Copies vinyl from one car to the same car ID on another account.'],
+ [/Transfer All Vinyls/i,'Copies vinyl for all matching cars to another account.'],
+ [/Any Car ID/i,'Copies one car vinyl to any car ID on another account.'],
+ [/Same Account, Car to Car/i,'Copies vinyl from one car to another car in the same account.'],
+ [/To All Cars/i,'Copies one car vinyl to all cars in the same account. This overwrites vinyl on those cars.'],
+ [/Vinyl Backup/i,'Save a car vinyl design on this phone, or restore a saved design to a car.'],
+ [/Bodykit \/ Paint/i,'Copies bodykit, paint, or wheels from one car to another in the same account.'],
+ [/Bulk Clone Accounts/i,'Creates new accounts and clones the whole source account into all of them.'],
+ [/Clone Single Account/i,'Clones a source account into one target account.'],
+ [/Generate Account/i,'Generates a new account with a design source.'],
+ [/Clone Single Car/i,'Clones one car from another account into this account.'],
+ [/Clone All Cars/i,'Clones all cars from another account into this account.'],
+ [/Cloning Prefix/i,'Sets the email prefix used for cloned accounts.'],
+ [/Copy Map/i,'Copies maps from a source account to a target account.'],
+ [/Inject Maps/i,'Injects a preset map into an account.'],
+ [/Bulk Email/i,'Changes email/password for many accounts.'],
+ ];
+ let pending=null;
+ document.addEventListener('click',e=>{
+  const row=e.target.closest('#menu .row,#favList .row');
+  if(!row||row._confirmed) return;
+  if(e.target.textContent.trim()==='☆'||e.target.textContent.trim()==='★') return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  pending=row;
+  const name=row.textContent.replace(/[☆★]/g,'').trim();
+  const hit=DESC.find(d=>d[0].test(name));
+  document.getElementById('confirmTitle').textContent=name;
+  document.getElementById('confirmDesc').textContent=hit?hit[1]:'Runs this feature on the account below.';
+  document.getElementById('confirmAccount').textContent=document.getElementById('cpmEmail').textContent||'Logged-in account';
+  document.getElementById('confirmBg').classList.add('show');
+ },true);
+ document.getElementById('btnConfirmNo').onclick=()=>{pending=null;document.getElementById('confirmBg').classList.remove('show')};
+ document.getElementById('btnConfirmYes').onclick=()=>{
+  document.getElementById('confirmBg').classList.remove('show');
+  if(!pending)return; const row=pending; pending=null;
+  row._confirmed=true; row.click(); setTimeout(()=>row._confirmed=false,300);
+ };
+})();
+</script>
 </body>
 </html>
