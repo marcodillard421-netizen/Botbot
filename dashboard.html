@@ -1007,7 +1007,7 @@ document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getE
  rows.forEach((r,i)=>{r.dataset.home=i; const star=document.createElement('span'); star.textContent='☆'; star.title='Favorite'; star.style.cssText='margin-left:auto;font-size:22px;padding:4px 2px 4px 10px;flex-shrink:0'; star.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFav(r,star)}; r.appendChild(star); r._star=star;});
  let favs=[]; try{favs=JSON.parse(localStorage.getItem('pickleFavs')||'[]')}catch(e){}
  function save(){try{localStorage.setItem('pickleFavs',JSON.stringify(favs))}catch(e){}}
- function apply(){const list=document.getElementById('favList'); rows.forEach(r=>{const name=r.textContent.replace('☆','').replace('★','').trim(); const isFav=favs.includes(name); r._star.textContent=isFav?'★':'☆'; r._star.style.color=isFav?'#facc15':'#94a3b8'; if(isFav) list.appendChild(r); else {const secs=[...menu.querySelectorAll('.sec')]; menu.appendChild(r);}}); 
+ function apply(){const list=document.getElementById('favList'); rows.forEach(r=>{const name=r.textContent.replace('☆','').replace('★','').trim(); const isFav=favs.includes(name); r._star.textContent=isFav?'★':'☆'; r._star.style.color=isFav?'#facc15':'#94a3b8'; if(isFav) list.appendChild(r);}); 
    // restore original order for non-favs by re-appending in order after secs is complex; keep simple: sort menu children
    document.getElementById('favWrap').style.display=favs.length?'block':'none';}
  function toggleFav(r,star){const name=r.textContent.replace('☆','').replace('★','').trim(); if(favs.includes(name)) favs=favs.filter(x=>x!==name); else favs.push(name); save(); location.reload();}
