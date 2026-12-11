@@ -1478,7 +1478,7 @@ def api_copy_friends():
     def work():
         try:
             from cpm1_clone import copy_friends_from_account
-            successes, failures = 0, []
+            successes, friends_copied, failures = 0, 0, []
             for index, (email, password) in enumerate(clean_targets, 1):
                 def progress(pct, msg, idx=index):
                     overall = int(((idx - 1) + max(0, min(100, int(pct))) / 100) * 100 / len(clean_targets))
@@ -1487,17 +1487,18 @@ def api_copy_friends():
                 result = copy_friends_from_account(src_email, src_pass, email, password, progress_cb=progress)
                 if result.get("ok"):
                     successes += 1
+                    friends_copied += int(result.get("friends") or 0)
                 else:
                     failures.append("%s: %s" % (email, result.get("message") or "failed"))
                 job_set(jid, status="running", done=index, total=len(clean_targets),
                         percent=int(index * 100 / len(clean_targets)),
                         message="Processed %d/%d · %d successful" % (index, len(clean_targets), successes))
-            summary = "Friends copy finished · %d/%d successful" % (successes, len(clean_targets))
+            summary = "Friends list copy finished · %d friends successfully copied · %d/%d target accounts successful" % (friends_copied, successes, len(clean_targets))
             if failures:
                 summary += "\\nFailed: " + " | ".join(failures[:10])
             job_set(jid, status="done" if successes else "error", percent=100,
                     done=len(clean_targets), total=len(clean_targets), message=summary,
-                    result={"success": successes, "failed": len(failures), "errors": failures})
+                    result={"success": successes, "failed": len(failures), "friends_copied": friends_copied, "errors": failures})
             _send_tg(tg_id, ("✅ " if successes else "❌ ") + summary.replace("\\n", "\\n"))
         except Exception as exc:
             job_set(jid, status="error", percent=100, message=str(exc)[:240], error=str(exc)[:240])
