@@ -2341,6 +2341,24 @@ def _cars_by_id(cars):
     return out
 
 
+def _car_vinyl_count(car):
+    n = 0
+    if not isinstance(car, dict):
+        return 0
+    for k in ("Vynils", "vynils"):
+        v = car.get(k)
+        if isinstance(v, dict) and isinstance(v.get("allVynils"), list):
+            n += len(v["allVynils"])
+        elif isinstance(v, list):
+            n += len(v)
+    for k in ("WindowVinyls", "windowVinyls"):
+        v = car.get(k)
+        if isinstance(v, list):
+            n += len(v)
+        elif isinstance(v, dict) and isinstance(v.get("allVynils"), list):
+            n += len(v["allVynils"])
+    return n
+
 def _copy_vinyl_fields(src_car, tgt_car):
     """Copy body + window vinyl (+ related design fields) onto target car shell."""
     import copy
@@ -2349,7 +2367,6 @@ def _copy_vinyl_fields(src_car, tgt_car):
         return out
     for key in (
         "Vynils", "WindowVinyls", "vynils", "windowVinyls",
-        "vectors", "Vectors",
     ):
         if key in src_car and src_car[key] is not None:
             out[key] = copy.deepcopy(src_car[key])
@@ -2382,6 +2399,8 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
     tgt_map = _cars_by_id(fr.get("cars") or [])
     if car_id not in src_map:
         return {"ok": False, "message": "Source does not have car ID %s" % car_id}
+    if _car_vinyl_count(src_map[car_id]) == 0:
+        return {"ok": False, "message": "Source car %s shows no vinyl — stopped, nothing changed" % car_id}
     if to_car_id not in tgt_map:
         return {"ok": False, "message": "Target does not have car ID %s — unlock/clone car first" % to_car_id}
     merged = _copy_vinyl_fields(src_map[car_id], tgt_map[to_car_id])
@@ -2414,6 +2433,14 @@ def copy_car_vinyl_single(src_email, src_pass, tgt_email, tgt_pass, car_id, prog
         if tgt_lr.get("ok"):
             sr = cpm1_save_car_encrypted_v2(tgt_lr["auth"], car, tgt_lr.get("firebase_uid"), retries=2)
     if sr.get("success"):
+        try:
+            fr3 = cpm1_fetch_cars_v2(tgt_lr["auth"])
+            if fr3.get("success"):
+                chk = _cars_by_id(fr3.get("cars") or []).get(to_car_id)
+                if chk is not None and _car_vinyl_count(chk) == 0:
+                    return {"ok": False, "message": "Vinyl save accepted but reload shows no vinyl on car %s — do not use all-cars" % to_car_id}
+        except Exception:
+            pass
         return {"ok": True, "message": "Vinyl copied car %s → car %s — reopen game" % (car_id, to_car_id)}
     return {"ok": False, "message": "Vinyl save failed: %s" % (sr.get("error") or sr.get("message") or "error")}
 
@@ -2496,6 +2523,8 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
     tgt_map = _cars_by_id(fr.get("cars") or [])
     if from_car_id not in src_map:
         return {"ok": False, "message": "Account does not have car ID %s" % from_car_id}
+    if _car_vinyl_count(src_map[from_car_id]) == 0:
+        return {"ok": False, "message": "Car %s shows no vinyl — stopped, nothing changed" % from_car_id}
     targets = [cid for cid in sorted(tgt_map) if cid != from_car_id]
     if not targets:
         return {"ok": False, "message": "No other cars in garage"}
