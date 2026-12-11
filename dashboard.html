@@ -184,6 +184,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <div class="sec sec-pop">🔍 Checkers</div>
     <button type="button" class="row rb-border" data-a="acc_check" onclick="event.preventDefault();openChecker()"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg></span>Account Checker</button>
     <button type="button" class="row rb-border" onclick="event.preventDefault();openGarageChecker()"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg></span>Garage Checker</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openGarageCompare()"><span class="ico">⚖️</span>Garage Compare</button>
 <button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
   <button type="button" class="row rb-border" id="btnOpenCarIds"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M7 13h10"/></svg></span>CarID Lookup</button>
     <div class="sec sec-pop">💰 Economy</div>
@@ -1014,6 +1015,21 @@ document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getE
  apply();
  document.getElementById('menuSearch').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase(); document.querySelectorAll('#menu .row,#favList .row').forEach(r=>{r.style.display=!q||r.textContent.toLowerCase().includes(q)?'':'none'}); document.querySelectorAll('#menu .sec').forEach(sec=>{let n=sec.nextElementSibling,show=false; while(n&&!n.classList.contains('sec')){if(n.classList.contains('row')&&n.style.display!=='none')show=true; n=n.nextElementSibling} sec.style.display=show?'':'none'});});
 })();
+</script>
+<script>
+async function openGarageCompare(){
+ const a=prompt('Account A email:password'); if(!a)return;
+ const b=prompt('Account B email:password'); if(!b)return;
+ document.getElementById('garageSheetBg').classList.add('show');
+ const body=document.getElementById('garageBody'); body.textContent='Loading…';
+ const r=await api('/api/action',{action:'garage_compare',value:{a,b}});
+ if(!r.ok){body.textContent=r.message||'Failed';return}
+ const row=(t,x,y)=>'<div class="car-card svc"><div><b>'+t+'</b><small>A vs B</small></div><span class="mark">'+x+' vs '+y+'</span></div>';
+ body.innerHTML=row('Total Cars',r.a.total,r.b.total)+row('Cars With Vinyl',r.a.vinyl_cars,r.b.vinyl_cars)+row('Vinyl Pieces',r.a.vinyl_pieces,r.b.vinyl_pieces)+row('Window Vinyl Cars',r.a.window_cars,r.b.window_cars)+row('Bodykit Cars',r.a.bodykit_cars,r.b.bodykit_cars)+row('Siren Cars',r.a.siren_cars,r.b.siren_cars)
+ +'<div class="sec">ONLY IN A ('+r.only_a.length+')</div><div class="car-card"><small>'+(r.only_a.join(', ')||'None')+'</small></div>'
+ +'<div class="sec">ONLY IN B ('+r.only_b.length+')</div><div class="car-card"><small>'+(r.only_b.join(', ')||'None')+'</small></div>';
+ document.getElementById('garageText').value='⚖️ GARAGE COMPARE\nTotal cars: '+r.a.total+' vs '+r.b.total+'\nVinyl cars: '+r.a.vinyl_cars+' vs '+r.b.vinyl_cars+'\nVinyl pieces: '+r.a.vinyl_pieces+' vs '+r.b.vinyl_pieces+'\nOnly in A: '+(r.only_a.join(', ')||'None')+'\nOnly in B: '+(r.only_b.join(', ')||'None');
+}
 </script>
 </body>
 </html>

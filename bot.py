@@ -1038,6 +1038,20 @@ def api_action():
             from cpm1_clone import garage_report
             _gr=garage_report(_ge.strip(),_gp)
             return jsonify(_gr)
+        if action == "garage_compare":
+            _v=value if isinstance(value,dict) else {}
+            def _cred2(x):
+                x=str(x or "").strip(); return x.split(":",1) if ":" in x else (None,None)
+            _ae,_ap=_cred2(_v.get("a")); _be,_bp=_cred2(_v.get("b"))
+            if not _ae or not _be:
+                return jsonify({"ok":False,"message":"Enter both accounts email:password"})
+            from cpm1_clone import garage_report
+            _ra=garage_report(_ae.strip(),_ap); _rb=garage_report(_be.strip(),_bp)
+            if not _ra.get("ok") or not _rb.get("ok"):
+                return jsonify({"ok":False,"message":"Login failed for one account"})
+            _ga,_gb=_ra["garage"],_rb["garage"]
+            _ids_a={c["id"] for c in _ga["cars"]}; _ids_b={c["id"] for c in _gb["cars"]}
+            return jsonify({"ok":True,"a":_ga,"b":_gb,"only_a":sorted(_ids_a-_ids_b),"only_b":sorted(_ids_b-_ids_a)})
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
