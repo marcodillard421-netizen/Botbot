@@ -208,7 +208,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
     <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
 <button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
-<button type="button" class="row rb-border" onclick="openCloningPrefixSettings()"><span class="ico">≡</span>I'm a Pickle — Cloning Prefix</button>
+<button type="button" class="row rb-border" id="btnCloningPrefixSettings"><span class="ico">≡</span>I'm a Pickle — Cloning Prefix</button>
 <button type="button" class="row rb-border" onclick="openInjectMaps()"><span class="ico">⬇</span>Inject Maps (Presets)</button>
     <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
@@ -677,7 +677,11 @@ function getCloneOptions(){
   try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'ImAPickle',new_password:localStorage.getItem('clone_new_password')||''}}
   catch(e){return {email_prefix:'ImAPickle',new_password:''}}
 }
-function openCloningPrefixSettings(){
+window.openCloningPrefixSettings = function(){
+  const bg=document.getElementById('bulkCloneOptionsBg');
+  const prefixInput=document.getElementById('bulkClonePrefix');
+  const passwordInput=document.getElementById('bulkClonePassword');
+  if(!bg || !prefixInput || !passwordInput){ toast('Cloning Prefix settings could not load. Please refresh the Mini App.'); return; }
   const opts=getCloneOptions();
   document.getElementById('bulkClonePrefix').value=opts.email_prefix;
   document.getElementById('bulkClonePassword').value=opts.new_password;
@@ -687,7 +691,11 @@ function openCloningPrefixSettings(){
     document.getElementById('bulkClonePrefixExample').textContent='Example: '+(prefix.value||'Random')+' + 6 random characters + @gmail.com';
   };
   prefix.oninput=updateCount;updateCount();
-  document.getElementById('bulkCloneOptionsBg').classList.add('show');
+  bg.classList.add('show');
+};
+const prefixSettingsButton=document.getElementById('btnCloningPrefixSettings');
+if(prefixSettingsButton){
+  prefixSettingsButton.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); window.openCloningPrefixSettings(); });
 }
 document.getElementById('bulkCloneReset').onclick=()=>{
   document.getElementById('bulkClonePrefix').value='ImAPickle';
