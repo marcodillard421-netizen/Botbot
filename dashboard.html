@@ -208,7 +208,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
     <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
 <button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
-<button type="button" class="row rb-border" onclick="openCloningPrefixSettings()"><span class="ico">≡</span>Cloning prefix</button>
+<button type="button" class="row rb-border" onclick="openCloningPrefixSettings()"><span class="ico">≡</span>I'm a Pickle — Cloning Prefix</button>
 <button type="button" class="row rb-border" onclick="openInjectMaps()"><span class="ico">⬇</span>Inject Maps (Presets)</button>
     <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
@@ -243,21 +243,21 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
 <label style="display:grid;gap:9px;margin-bottom:22px;text-align:left"><span style="font-size:16px;font-weight:800;color:#a7f3d0">New password for all (optional)</span>
 <input id="bulkChangePassword" type="text" autocomplete="off" placeholder="Leave blank to generate a secure password" style="width:100%;box-sizing:border-box;padding:16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font-size:16px;outline:none"/></label>
 <label style="display:grid;gap:9px;margin-bottom:22px;text-align:left"><span style="font-size:16px;font-weight:800;color:#a7f3d0">New email prefix</span>
-<input id="bulkChangePrefix" type="text" value="Meks" maxlength="24" autocomplete="off" placeholder="Meks" style="width:100%;box-sizing:border-box;padding:16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font-size:16px;outline:none"/>
-<span style="font-size:12px;color:#9bc9b8">Example: Meks + random characters + @gmail.com</span></label>
+<input id="bulkChangePrefix" type="text" value="ImAPickle" maxlength="24" autocomplete="off" placeholder="ImAPickle" style="width:100%;box-sizing:border-box;padding:16px;border:1.5px solid #238566;border-radius:18px;background:#03170f;color:#eafff6;font-size:16px;outline:none"/>
+<span style="font-size:12px;color:#9bc9b8">Example: ImAPickle + random characters + @gmail.com</span></label>
 <div id="bulkChangeStatus" style="min-height:20px;margin:2px 0 12px;color:#a7f3d0;font-size:13px"></div>
 <button type="button" onclick="startBulkChange()" style="width:100%;padding:17px 12px;border:2px solid #18d7c3;border-radius:22px;background:linear-gradient(100deg,#34d399,#22d3ee);color:#03251c;font-size:17px;font-weight:900">🔁 START BULK CHANGE</button>
 <button type="button" onclick="closeBulkChangeModal()" style="width:100%;margin-top:12px;padding:15px;border:2px solid transparent;border-radius:20px;background:linear-gradient(#03170f,#03170f) padding-box,linear-gradient(100deg,#a855f7,#2dd4bf) border-box;color:#a7f3d0;font-weight:800">Back</button>
 </div></div>
 <div class="modal-bg" id="bulkCloneOptionsBg"><div class="modal" style="width:92vw;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;border:2px solid transparent;background:linear-gradient(#0b1713,#07110e) padding-box,var(--rainbow) border-box;text-align:left">
-<h3 style="color:#34d399;margin-bottom:6px">Cloning prefix</h3>
+<h3 style="color:#34d399;margin-bottom:6px">I'm a Pickle — Cloning Prefix</h3>
 <p style="color:#94a3b8;line-height:1.45">Your generated accounts will use this email prefix and password. This only applies to the new cloned accounts.</p>
-<p id="bulkClonePrefixExample" style="color:#cbd5e1;line-height:1.45">Example: Meks + random characters + @gmail.com</p>
+<p id="bulkClonePrefixExample" style="color:#cbd5e1;line-height:1.45">Example: ImAPickle + random characters + @gmail.com</p>
 <label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New prefix <span id="bulkClonePrefixCount" style="float:right;color:#94a3b8;font-weight:400">8 / 24 characters</span></label>
-<input class="m-field" id="bulkClonePrefix" maxlength="24" value="Meks" placeholder="Meks" autocomplete="off"/>
+<input class="m-field" id="bulkClonePrefix" maxlength="24" value="ImAPickle" placeholder="ImAPickle" autocomplete="off"/>
 <label style="display:block;color:#a7f3d0;font-weight:700;margin:14px 0 6px">New password (min 6)</label>
 <input class="m-field" id="bulkClonePassword" type="password" placeholder="Leave blank to generate a random password" autocomplete="new-password"/>
-<button type="button" class="btn sec" id="bulkCloneReset" style="margin-top:10px">↩ RESET TO DEFAULT (Meks)</button>
+<button type="button" class="btn sec" id="bulkCloneReset" style="margin-top:10px">↩ RESET TO DEFAULT (I'M A PICKLE)</button>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
 <button type="button" class="btn" id="bulkCloneOptionsOk">OK</button>
 <button type="button" class="btn sec" id="bulkCloneOptionsCancel">CANCEL</button>
@@ -333,14 +333,14 @@ function openBulkChangeModal(){
   document.getElementById('bulkChangePage').classList.add('show');
   document.getElementById('bulkChangeAccounts').value='';
   document.getElementById('bulkChangePassword').value='';
-  document.getElementById('bulkChangePrefix').value='Meks';
+  document.getElementById('bulkChangePrefix').value='ImAPickle';
   document.getElementById('bulkChangeStatus').textContent='';
 }
 function closeBulkChangeModal(){document.getElementById('bulkChangePage').classList.remove('show')}
 async function startBulkChange(){
   const accounts=document.getElementById('bulkChangeAccounts').value.trim();
   const new_password=document.getElementById('bulkChangePassword').value;
-  const email_prefix=document.getElementById('bulkChangePrefix').value.trim()||'Meks';
+  const email_prefix=document.getElementById('bulkChangePrefix').value.trim()||'ImAPickle';
   const status=document.getElementById('bulkChangeStatus');
   const lines=accounts.split(/\r?\n/).filter(x=>x.trim());
   if(!lines.length){status.textContent='Add at least one account.';return}
@@ -674,8 +674,8 @@ document.getElementById('btnCloneOne').onclick = async () => {
 };
 
 function getCloneOptions(){
-  try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'Meks',new_password:localStorage.getItem('clone_new_password')||''}}
-  catch(e){return {email_prefix:'Meks',new_password:''}}
+  try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'ImAPickle',new_password:localStorage.getItem('clone_new_password')||''}}
+  catch(e){return {email_prefix:'ImAPickle',new_password:''}}
 }
 function openCloningPrefixSettings(){
   const opts=getCloneOptions();
@@ -690,7 +690,7 @@ function openCloningPrefixSettings(){
   document.getElementById('bulkCloneOptionsBg').classList.add('show');
 }
 document.getElementById('bulkCloneReset').onclick=()=>{
-  document.getElementById('bulkClonePrefix').value='Meks';
+  document.getElementById('bulkClonePrefix').value='ImAPickle';
   document.getElementById('bulkClonePassword').value='';
   document.getElementById('bulkClonePrefix').dispatchEvent(new Event('input'));
 };
@@ -705,7 +705,7 @@ document.getElementById('bulkCloneOptionsOk').onclick=()=>{
     localStorage.setItem('clone_new_password',new_password);
   }catch(e){toast('Could not save settings on this device.');return;}
   document.getElementById('bulkCloneOptionsBg').classList.remove('show');
-  toast('✅ Cloning prefix and password saved');
+  toast('✅ I'm a Pickle — Cloning Prefix and password saved');
 };
 document.getElementById('btnBulkClone').onclick=async()=>{
   if(!SUB.active){toast('Subscription required');return;}
@@ -764,7 +764,7 @@ document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custo
 </script>
 <script>async function openChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;const r=await api('/api/action',{action:'acc_check',value:email+':'+pass});if(!r.ok||!r.details){toast(r.message||'Failed');return}document.getElementById('detailsSheetBg').classList.add('show');const d=r.details;document.getElementById('detailsBody').innerHTML='<div class="car-card core"><div><small>Nickname</small><b>'+colored(d.name)+'</b></div><div><small>ID</small><b>'+colored(d.id)+'</b></div><div><small>Money</small><b>'+Number(d.money||0).toLocaleString()+'</b></div><div><small>Coins</small><b>'+Number(d.coin||0).toLocaleString()+'</b></div><div><small>Total Cars</small><b>'+d.cars+' cars<br>🎬 Animations: '+(d.animations||0)+' · 🛞 Wheels: '+(d.wheels||0)+'<br>🏁 Levels: '+(d.levels||0)+' · 👕 Clothes: '+(d.clothes||0)+'<br>👥 Friends: '+(d.friends||0)+' · 🗺️ Maps: '+(d.maps||0)+' · Bodykit: '+(d.bodykit||0)+'</b></div></div>'+d.services.map(x=>'<div class="car-card svc"><div><b>'+x[0]+'</b><small>'+x[1]+'</small></div><span class="mark">'+(x[2]?'✅':'❌')+'</span></div>').join('')}</script><div class="bulk-sheet-bg" id="bulkCheckBg"><div class="bulk-sheet"><button type="button" class="sheet-x" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">×</button><div class="clone-title">🔍 Bulk Checker</div><div class="clone-sub">Verify many accounts at once: valid, money, coins, cars, bodykit, maps.</div><div class="c-label">Accounts (one per line)</div><textarea class="c-in" id="bulkCheckIn" rows="8" placeholder="account1@gmail.com:password"></textarea><div id="bulkCheckOut"></div><button type="button" class="c-btn-rb" onclick="runBulkCheck()">🔍 START BULK CHECKER</button><button type="button" class="c-btn-rb" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">Back</button></div></div>
 <script>function showSheet(k){if(k=='bulkcheck')document.getElementById('bulkCheckBg').classList.add('show');else alert(k)}
-async function runBulkCheck(){const lines=document.getElementById('bulkCheckIn').value.split(/\n/).filter(x=>x.trim());let out='';for(const line of lines){const r=await api('/api/action',{action:'acc_check',value:line.trim()});out+='<div class="car-card">'+(r.ok&&r.details?'✅ Valid · Money '+Number(r.details.money||0).toLocaleString()+' · Coins '+Number(r.details.coin||0).toLocaleString()+' · Cars '+r.details.cars+' · Bodykit '+(r.details.bodykit||0)+' · Maps '+(r.details.maps||0)+' · Clothes '+(r.details.clothes||0)+' · Levels '+(r.details.levels||0)+' · Animations '+(r.details.animations||0)+' · Wheels '+(r.details.wheels||0)+' · Friends '+(r.details.friends||0):'❌ Failed')+'</div>'}document.getElementById('bulkCheckOut').innerHTML='<div class="car-card">✅ Successfully checked accounts. File sent to Telegram.</div>';api('/api/action',{action:'bulk_check_file',value:'CPM1 Big Boy Pickle Bot\nBULK CHECKER\n'+out.replace(/<[^>]+>/g,'\n').replace(/ · /g,'\n')})}</script><script>function showSheetOld(k){const t={bulkcheck:'🔍 Bulk Checker\nVerify many accounts at once: valid, money, coins, cars, bodykit, maps.\nAccounts (one per line)',prefix:'Cloning prefix',injectmaps:'Inject Maps (Presets) · 3 MAPS\n01 Mex\n02 Mansión\n03 House 🚀'};alert(t[k]||k)}</script>
+async function runBulkCheck(){const lines=document.getElementById('bulkCheckIn').value.split(/\n/).filter(x=>x.trim());let out='';for(const line of lines){const r=await api('/api/action',{action:'acc_check',value:line.trim()});out+='<div class="car-card">'+(r.ok&&r.details?'✅ Valid · Money '+Number(r.details.money||0).toLocaleString()+' · Coins '+Number(r.details.coin||0).toLocaleString()+' · Cars '+r.details.cars+' · Bodykit '+(r.details.bodykit||0)+' · Maps '+(r.details.maps||0)+' · Clothes '+(r.details.clothes||0)+' · Levels '+(r.details.levels||0)+' · Animations '+(r.details.animations||0)+' · Wheels '+(r.details.wheels||0)+' · Friends '+(r.details.friends||0):'❌ Failed')+'</div>'}document.getElementById('bulkCheckOut').innerHTML='<div class="car-card">✅ Successfully checked accounts. File sent to Telegram.</div>';api('/api/action',{action:'bulk_check_file',value:'CPM1 Big Boy Pickle Bot\nBULK CHECKER\n'+out.replace(/<[^>]+>/g,'\n').replace(/ · /g,'\n')})}</script><script>function showSheetOld(k){const t={bulkcheck:'🔍 Bulk Checker\nVerify many accounts at once: valid, money, coins, cars, bodykit, maps.\nAccounts (one per line)',prefix:'I'm a Pickle — Cloning Prefix',injectmaps:'Inject Maps (Presets) · 3 MAPS\n01 Mex\n02 Mansión\n03 House 🚀'};alert(t[k]||k)}</script>
 <div class="bulk-sheet-bg" id="injectMapsBg"><div class="bulk-sheet" style="max-width:440px;width:calc(100% - 28px);padding:20px 18px 22px;box-sizing:border-box;overflow-y:auto;max-height:88vh">
 <button type="button" class="sheet-x" onclick="closeInjectMaps()">×</button>
 <div class="clone-title">Inject Maps</div>
