@@ -208,7 +208,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
   <button type="button" class="row rb-border" id="btnOpenBulk"><span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Bulk Clone Accounts</button>
     <button type="button" class="row rb-border" data-a="map_copy"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/></svg></span>Copy Map</button>
 <button type="button" class="row rb-border" onclick="showSheet('bulkcheck')"><span class="ico">🔍</span>Bulk Checker</button>
-<button type="button" class="row rb-border" onclick="showSheet('prefix')"><span class="ico">≡</span>Cloning prefix</button>
+<button type="button" class="row rb-border" onclick="openCloningPrefixSettings()"><span class="ico">≡</span>Cloning prefix</button>
 <button type="button" class="row rb-border" onclick="openInjectMaps()"><span class="ico">⬇</span>Inject Maps (Presets)</button>
     <button type="button" class="row rb-border" onclick="openBulkChangeModal()"><span class="ico" style="background:#0369a1">🔑</span>Bulk Email/Password Changer</button>
   </div>
@@ -673,41 +673,53 @@ document.getElementById('btnCloneOne').onclick = async () => {
   if(r.ok && r.job_id) pollJob(r.job_id, 1);
 };
 
-let _pendingBulkClone = null;
-function openBulkCloneOptions(payload){
-  _pendingBulkClone=payload;
-  const bg=document.getElementById('bulkCloneOptionsBg');
-  const prefix=document.getElementById('bulkClonePrefix');
-  const pass=document.getElementById('bulkClonePassword');
-  prefix.value='CPMMONEY'; pass.value='';
-  const updateCount=()=>{document.getElementById('bulkClonePrefixCount').textContent=prefix.value.length+' / 24 characters';document.getElementById('bulkClonePrefixExample').textContent='Example: '+(prefix.value||'Random')+' + 6 random characters + @gmail.com';};
-  prefix.oninput=updateCount; updateCount();
-  bg.classList.add('show');
+function getCloneOptions(){
+  try{return {email_prefix:localStorage.getItem('clone_email_prefix')||'CPMMONEY',new_password:localStorage.getItem('clone_new_password')||''}}
+  catch(e){return {email_prefix:'CPMMONEY',new_password:''}}
 }
-document.getElementById('bulkCloneReset').onclick=()=>{document.getElementById('bulkClonePrefix').value='CPMMONEY';document.getElementById('bulkClonePrefix').dispatchEvent(new Event('input'));};
-document.getElementById('bulkCloneOptionsCancel').onclick=()=>{document.getElementById('bulkCloneOptionsBg').classList.remove('show');_pendingBulkClone=null;};
-document.getElementById('bulkCloneOptionsOk').onclick=async()=>{
-  if(!_pendingBulkClone)return;
+function openCloningPrefixSettings(){
+  const opts=getCloneOptions();
+  document.getElementById('bulkClonePrefix').value=opts.email_prefix;
+  document.getElementById('bulkClonePassword').value=opts.new_password;
+  const prefix=document.getElementById('bulkClonePrefix');
+  const updateCount=()=>{
+    document.getElementById('bulkClonePrefixCount').textContent=prefix.value.length+' / 24 characters';
+    document.getElementById('bulkClonePrefixExample').textContent='Example: '+(prefix.value||'Random')+' + 6 random characters + @gmail.com';
+  };
+  prefix.oninput=updateCount;updateCount();
+  document.getElementById('bulkCloneOptionsBg').classList.add('show');
+}
+document.getElementById('bulkCloneReset').onclick=()=>{
+  document.getElementById('bulkClonePrefix').value='CPMMONEY';
+  document.getElementById('bulkClonePassword').value='';
+  document.getElementById('bulkClonePrefix').dispatchEvent(new Event('input'));
+};
+document.getElementById('bulkCloneOptionsCancel').onclick=()=>document.getElementById('bulkCloneOptionsBg').classList.remove('show');
+document.getElementById('bulkCloneOptionsOk').onclick=()=>{
   const email_prefix=document.getElementById('bulkClonePrefix').value.trim();
   const new_password=document.getElementById('bulkClonePassword').value;
   if(!/^[A-Za-z0-9.]{1,24}$/.test(email_prefix)){toast('Prefix must be 1–24 letters, numbers or dots.');return;}
-  if(new_password&&new_password.length<6){toast('Password must be at least 6 characters.');return;}
-  const payload={..._pendingBulkClone,email_prefix,new_password};
-  _pendingBulkClone=null;document.getElementById('bulkCloneOptionsBg').classList.remove('show');
-  toast('Starting bulk clone…');
+  if(new_password&&new_password.length<6){toast('New password must be at least 6 characters.');return;}
   try{
-    const r=await api('/api/bulk_clone',payload);
-    if(!r.ok){toast(r.message||r.error||'Bulk clone failed');return;}
-    toast('✅ Bulk clone started');if(r.job_id)pollJob(r.job_id,payload.count);
-  }catch(e){toast(String(e))}
+    localStorage.setItem('clone_email_prefix',email_prefix);
+    localStorage.setItem('clone_new_password',new_password);
+  }catch(e){toast('Could not save settings on this device.');return;}
+  document.getElementById('bulkCloneOptionsBg').classList.remove('show');
+  toast('✅ Cloning prefix and password saved');
 };
-document.getElementById('btnBulkClone').onclick = () => {
-  if(!SUB.active){ toast('Subscription required'); return; }
+document.getElementById('btnBulkClone').onclick=async()=>{
+  if(!SUB.active){toast('Subscription required');return;}
   const src_email=document.getElementById('srcEmail').value.trim();
   const src_pass=document.getElementById('srcPass').value;
   const count=parseInt(document.getElementById('bulkCount').value||'1',10)||1;
   if(!src_email||!src_pass){toast('Enter source email + password');return;}
-  openBulkCloneOptions({src_email,src_pass,count});
+  const opts=getCloneOptions();
+  toast('Starting bulk clone…');
+  try{
+    const r=await api('/api/bulk_clone',{src_email,src_pass,count,...opts});
+    if(!r.ok){toast(r.message||r.error||'Bulk clone failed');return;}
+    toast('✅ Bulk clone started');if(r.job_id)pollJob(r.job_id,count);
+  }catch(e){toast(String(e))}
 };
 
 document.getElementById('menu').addEventListener('click', e => {
