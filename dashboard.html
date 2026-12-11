@@ -674,27 +674,48 @@ document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custo
 <script>async function openChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;const r=await api('/api/action',{action:'acc_check',value:email+':'+pass});if(!r.ok||!r.details){toast(r.message||'Failed');return}document.getElementById('detailsSheetBg').classList.add('show');const d=r.details;document.getElementById('detailsBody').innerHTML='<div class="car-card core"><div><small>Nickname</small><b>'+colored(d.name)+'</b></div><div><small>ID</small><b>'+colored(d.id)+'</b></div><div><small>Money</small><b>'+Number(d.money||0).toLocaleString()+'</b></div><div><small>Coins</small><b>'+Number(d.coin||0).toLocaleString()+'</b></div><div><small>Total Cars</small><b>'+d.cars+' cars<br>🎬 Animations: '+(d.animations||0)+' · 🛞 Wheels: '+(d.wheels||0)+'<br>🏁 Levels: '+(d.levels||0)+' · 👕 Clothes: '+(d.clothes||0)+'<br>👥 Friends: '+(d.friends||0)+' · 🗺️ Maps: '+(d.maps||0)+' · Bodykit: '+(d.bodykit||0)+'</b></div></div>'+d.services.map(x=>'<div class="car-card svc"><div><b>'+x[0]+'</b><small>'+x[1]+'</small></div><span class="mark">'+(x[2]?'✅':'❌')+'</span></div>').join('')}</script><div class="bulk-sheet-bg" id="bulkCheckBg"><div class="bulk-sheet"><button type="button" class="sheet-x" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">×</button><div class="clone-title">🔍 Bulk Checker</div><div class="clone-sub">Verify many accounts at once: valid, money, coins, cars, bodykit, maps.</div><div class="c-label">Accounts (one per line)</div><textarea class="c-in" id="bulkCheckIn" rows="8" placeholder="account1@gmail.com:password"></textarea><div id="bulkCheckOut"></div><button type="button" class="c-btn-rb" onclick="runBulkCheck()">🔍 START BULK CHECKER</button><button type="button" class="c-btn-rb" onclick="document.getElementById('bulkCheckBg').classList.remove('show')">Back</button></div></div>
 <script>function showSheet(k){if(k=='bulkcheck')document.getElementById('bulkCheckBg').classList.add('show');else alert(k)}
 async function runBulkCheck(){const lines=document.getElementById('bulkCheckIn').value.split(/\n/).filter(x=>x.trim());let out='';for(const line of lines){const r=await api('/api/action',{action:'acc_check',value:line.trim()});out+='<div class="car-card">'+(r.ok&&r.details?'✅ Valid · Money '+Number(r.details.money||0).toLocaleString()+' · Coins '+Number(r.details.coin||0).toLocaleString()+' · Cars '+r.details.cars+' · Bodykit '+(r.details.bodykit||0)+' · Maps '+(r.details.maps||0)+' · Clothes '+(r.details.clothes||0)+' · Levels '+(r.details.levels||0)+' · Animations '+(r.details.animations||0)+' · Wheels '+(r.details.wheels||0)+' · Friends '+(r.details.friends||0):'❌ Failed')+'</div>'}document.getElementById('bulkCheckOut').innerHTML='<div class="car-card">✅ Successfully checked accounts. File sent to Telegram.</div>';api('/api/action',{action:'bulk_check_file',value:'CPM1 Big Boy Pickle Bot\nBULK CHECKER\n'+out.replace(/<[^>]+>/g,'\n').replace(/ · /g,'\n')})}</script><script>function showSheetOld(k){const t={bulkcheck:'🔍 Bulk Checker\nVerify many accounts at once: valid, money, coins, cars, bodykit, maps.\nAccounts (one per line)',prefix:'Cloning prefix',injectmaps:'Inject Maps (Presets) · 3 MAPS\n01 Mex\n02 Mansión\n03 House 🚀'};alert(t[k]||k)}</script>
-<div class="bulk-sheet-bg" id="injectMapsBg"><div class="bulk-sheet">
+<div class="bulk-sheet-bg" id="injectMapsBg"><div class="bulk-sheet" style="max-width:440px;width:calc(100% - 28px);padding:20px 18px 22px;box-sizing:border-box;overflow-y:auto;max-height:88vh">
 <button type="button" class="sheet-x" onclick="closeInjectMaps()">×</button>
 <div class="clone-title">Inject Maps</div>
-<div class="clone-sub">Choose a source preset configured in the Overseer Panel, then enter the target account.</div>
-<div class="c-label">Target account email:password</div>
-<input class="c-in" id="houseTarget" type="password" autocomplete="off" placeholder="Target email:password" style="width:100%;margin:8px 0 12px"/>
-<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 1')">INJECT HOUSE 1</button>
-<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 2')">INJECT HOUSE 2</button>
-<button type="button" class="c-btn-rb" onclick="injectHousePreset('House 3')">INJECT HOUSE 3</button>
+<div class="clone-sub">Select a House preset, then enter the target account details.</div>
+<div style="display:grid;gap:12px;margin:18px 0 16px">
+  <label style="display:grid;gap:6px;text-align:left">
+    <span class="c-label">Target Email</span>
+    <input class="c-in" id="houseTargetEmail" type="email" autocomplete="off" autocapitalize="none" placeholder="Enter target email" style="width:100%;min-width:0;box-sizing:border-box;margin:0;padding:13px 14px;font-size:16px"/>
+  </label>
+  <label style="display:grid;gap:6px;text-align:left">
+    <span class="c-label">TARGET PASSWORD</span>
+    <div style="display:flex;gap:8px;align-items:center;width:100%">
+      <input class="c-in" id="houseTargetPassword" type="password" autocomplete="off" placeholder="Enter target password" style="flex:1;min-width:0;box-sizing:border-box;margin:0;padding:13px 14px;font-size:16px"/>
+      <button type="button" id="housePasswordToggle" onclick="toggleHousePassword()" style="flex:0 0 auto;width:54px;height:46px;border-radius:12px;border:1px solid #2563eb;background:#111827;color:#e5e7eb;font-weight:700">SHOW</button>
+    </div>
+  </label>
+  <div id="houseTargetCheck" style="font-size:.78rem;color:#94a3b8;min-height:18px">Email stays visible. Password is hidden until you tap SHOW.</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:100%;margin-top:8px">
+  <button type="button" class="c-btn-rb" style="min-width:0;width:100%;margin:0;padding:13px 4px;font-size:clamp(11px,3.2vw,14px);line-height:1.2;white-space:normal;border-radius:13px" onclick="injectHousePreset('House 1')">HOUSE 1</button>
+  <button type="button" class="c-btn-rb" style="min-width:0;width:100%;margin:0;padding:13px 4px;font-size:clamp(11px,3.2vw,14px);line-height:1.2;white-space:normal;border-radius:13px" onclick="injectHousePreset('House 2')">HOUSE 2</button>
+  <button type="button" class="c-btn-rb" style="min-width:0;width:100%;margin:0;padding:13px 4px;font-size:clamp(11px,3.2vw,14px);line-height:1.2;white-space:normal;border-radius:13px" onclick="injectHousePreset('House 3')">HOUSE 3</button>
+</div>
 </div></div>
 <script>
 function openInjectMaps(){document.getElementById("injectMapsBg").classList.add("show")}
 function closeInjectMaps(){document.getElementById("injectMapsBg").classList.remove("show")}
+function toggleHousePassword(){
+ const input=document.getElementById("houseTargetPassword"),btn=document.getElementById("housePasswordToggle");
+ const visible=input.type==="password";input.type=visible?"text":"password";btn.textContent=visible?"HIDE":"SHOW";
+}
 async function injectHousePreset(preset){
- const target=document.getElementById("houseTarget").value.trim();
- if(!target.includes(":")){toast("Enter target email:password");return}
- if(!confirm("Copy "+preset+" map to this target account?"))return;
- toast("Starting "+preset+"…");
- try{const r=await api("/api/action",{action:"map_preset_inject",value:{preset,target}});
- toast(r.ok?r.message:(r.error||r.message||"Injection failed"));
- }catch(e){toast(String(e))}
+ const email=document.getElementById("houseTargetEmail").value.trim();
+ const password=document.getElementById("houseTargetPassword").value;
+ const status=document.getElementById("houseTargetCheck");
+ if(!email||!email.includes("@")){status.textContent="Please enter a valid target email.";status.style.color="#fca5a5";document.getElementById("houseTargetEmail").focus();return}
+ if(!password){status.textContent="Please enter the target password.";status.style.color="#fca5a5";document.getElementById("houseTargetPassword").focus();return}
+ if(!confirm("Copy "+preset+" map to "+email+"?"))return;
+ status.textContent="Starting "+preset+" injection…";status.style.color="#93c5fd";
+ try{const r=await api("/api/action",{action:"map_preset_inject",value:{preset,target:email+":"+password}});
+ status.textContent=r.ok?(r.message||"Injection started."):(r.error||r.message||"Injection failed");status.style.color=r.ok?"#86efac":"#fca5a5";
+ }catch(e){status.textContent=String(e);status.style.color="#fca5a5"}
 }
 </script>
 
