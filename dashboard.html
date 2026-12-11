@@ -319,7 +319,7 @@ async function startBulkChange(){
   const new_password=document.getElementById('bulkChangePassword').value;
   const email_prefix=document.getElementById('bulkChangePrefix').value.trim()||'Meks';
   const status=document.getElementById('bulkChangeStatus');
-  const lines=accounts.split(/\\r?\\n/).filter(x=>x.trim());
+  const lines=accounts.split(/\r?\n/).filter(x=>x.trim());
   if(!lines.length){status.textContent='Add at least one account.';return}
   if(lines.length>25){status.textContent='Maximum 25 accounts per batch.';return}
   if(lines.some(x=>!/^.+:.+$/.test(x.trim()))){status.textContent='Each line must be email:password.';return}
