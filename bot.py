@@ -638,7 +638,7 @@ def login_page():
 @flask_app.route("/app")
 @flask_app.route("/dashboard")
 def app_page():
-    return _html("dashboard.html"), 200, {"Content-Type": "text/html; charset=utf-8"}
+    return _html("dashboard.html"), 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"}
 
 
 @flask_app.route("/api/me", methods=["POST"])
