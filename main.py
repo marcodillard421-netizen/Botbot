@@ -385,8 +385,8 @@ def set_subscription(tg_id, plan_key):
 
 
 def set_subscription_days(tg_id, days):
-    days=max(1,int(days)); expires=time.time()+days*86400
-    label="lifetime" if days>=36500 else "%dday"%days
+    days=max(0.01,float(days)); expires=time.time()+days*86400
+    label="lifetime" if days>=36500 else ("%ghour"%(days*24) if days<1 else "%gday"%days)
     with db() as c:
         c.execute("UPDATE users SET sub_plan=?, sub_expires=? WHERE tg_id=?",(label,expires,tg_id))
         if c.total_changes==0:
@@ -2646,15 +2646,15 @@ if bot:
 
         if mode=="promo_code":
             _ov_states[uid]={"mode":"promo_days","code":raw.strip().upper(),"msg_id":st_data.get("msg_id")}
-            bot.reply_to(message,"How many days for code %s? Send number:"%raw.strip().upper()); return
+            bot.reply_to(message,"How long for code %s? Send 5h, 1d, 1mo, 1y, or lifetime:"%raw.strip().upper()); return
         if mode=="promo_days":
-            if not raw.isdigit() or int(raw)<1: bot.reply_to(message,"Send days number"); return
-            _ov_states[uid]={"mode":"promo_limit","code":st_data["code"],"days":int(raw)}
+            _r=raw.strip().lower(); _days=36500 if _r=="lifetime" else float(_r[:-1])/24 if _r.endswith("h") else float(_r[:-2])*30 if _r.endswith("mo") else float(_r[:-1])*365 if _r.endswith("y") else float(_r.rstrip("d"))
+            _ov_states[uid]={"mode":"promo_limit","code":st_data["code"],"days":_days}
             bot.reply_to(message,"How many people can redeem it? Send limit number, or 0 for unlimited:"); return
         if mode=="promo_limit":
             if not raw.isdigit(): bot.reply_to(message,"Send limit number, or 0 unlimited"); return
             code=create_promo(st_data["code"],st_data["days"],uid,max_uses=int(raw))
-            bot.reply_to(message,"✅ Promo created: <code>%s</code> = %d days · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
+            bot.reply_to(message,"✅ Promo created: <code>%s</code> = %g days · limit %s\nRedeem at @bigboycpm1bot\nUsers tap Redeem Promo or /redeem %s"%(code,st_data["days"],raw if int(raw) else "unlimited",code),parse_mode="HTML"); return
 
         if mode=="design_name":
             _ov_states[uid]={"mode":"design_category","name":raw}; bot.reply_to(message,"Send category (Anime, Mixed, Clean, HD Logos, Other):"); return
