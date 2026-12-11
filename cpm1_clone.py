@@ -2640,6 +2640,39 @@ def copy_car_vinyl_same_all(email, password, from_car_id, progress_cb=None):
     return {"ok": verified > 0, "message": "Vinyl from car %s copied to %d cars, %d fail — reopen game" % (from_car_id, verified, len(targets) - verified), "ok_n": verified, "fail_n": len(targets) - verified}
 
 
+def garage_report(email, password):
+    lr = nuker.login(email, password)
+    if not lr.get("ok"):
+        return {"ok": False, "message": "Login failed"}
+    fr = cpm1_fetch_cars_v2(lr["auth"])
+    if not fr.get("success"):
+        return {"ok": False, "message": "Garage fetch failed"}
+    cars = [c for c in (fr.get("cars") or []) if isinstance(c, dict)]
+    rows = []
+    for c in cars:
+        try: cid = int(c.get("CarID"))
+        except Exception: continue
+        rows.append({
+            "id": cid,
+            "vinyl": _car_vinyl_count(c),
+            "window": _window_vinyl_string_count(c["WindowVinyls"]) if isinstance(c.get("WindowVinyls"), str) else (len(c.get("WindowVinyls") or []) if isinstance(c.get("WindowVinyls"), list) else 0),
+            "bodykit": bool(c.get("bodyKitMeshMods")),
+            "siren": bool(c.get("installedPoliceLights")),
+        })
+    rows.sort(key=lambda r: r["id"])
+    vinyl_rows = [r for r in rows if r["vinyl"] > 0]
+    return {"ok": True, "garage": {
+        "total": len(rows),
+        "vinyl_cars": len(vinyl_rows),
+        "vinyl_pieces": sum(r["vinyl"] for r in rows),
+        "window_cars": sum(1 for r in rows if r["window"] > 0),
+        "bodykit_cars": sum(1 for r in rows if r["bodykit"]),
+        "siren_cars": sum(1 for r in rows if r["siren"]),
+        "no_vinyl": [r["id"] for r in rows if r["vinyl"] == 0],
+        "top": sorted(vinyl_rows, key=lambda r: -r["vinyl"])[:10],
+        "cars": rows,
+    }}
+
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
     try:

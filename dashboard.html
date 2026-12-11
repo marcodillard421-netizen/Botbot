@@ -126,7 +126,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
         <div class="subline" id="subLine">Subscription —</div>
       </div>
     </div>
-    <button type="button" id="btnEye" title="Account Details" style="float:right;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">👁</button><div class="stats">
+    <button type="button" id="btnGarage" title="Garage Checker" style="float:right;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">🏎️</button><button type="button" id="btnEye" title="Account Details" style="float:right;background:none;border:0;color:#fff;font-size:22px;cursor:pointer">👁</button><div class="stats">
       <div class="stat"><div class="l">Gmail</div><div class="v" id="cpmEmail">—</div></div>
       <div class="stat"><div class="l">CPM Name</div><div class="v" id="cpmName">—</div></div>
       <div class="stat"><div class="l">CPM ID</div><div class="v" id="cpmId">—</div></div>
@@ -172,6 +172,7 @@ body{padding:10px 10px 60px}.top{padding:12px 14px;border-radius:18px;margin-bot
     <button type="button" class="row rb-border" data-a="acc_pass"><span class="ico" style="background:#374151"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Change password</button>
     <button type="button" class="row rb-border" data-a="acc_refresh"><span class="ico" style="background:#334155"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span>Refresh account</button>
     <button type="button" class="row rb-border" data-a="acc_check" onclick="event.preventDefault();openChecker()"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg></span>Account Checker</button>
+    <button type="button" class="row rb-border" onclick="event.preventDefault();openGarageChecker()"><span class="ico" style="background:linear-gradient(135deg,#06b6d4,#ec4899)"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg></span>Garage Checker</button>
     <div class="sec">Economy</div>
     <button type="button" class="row rb-border" data-a="eco_money"><span class="ico" style="background:#166534"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h4.5a2 2 0 1 1 0 4H9"/></svg></span>Money 50M</button>
     <button type="button" class="row rb-border" data-a="eco_coin"><span class="ico" style="background:#854d0e"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/></svg></span>Coins 500K</button>
@@ -957,5 +958,23 @@ async function injectHousePreset(preset){
 }
 </script>
 
+<div class="bulk-sheet-bg" id="garageSheetBg"><div class="bulk-sheet" style="border:2px solid transparent;background:linear-gradient(#0b1220,#0b1220) padding-box,var(--rainbow) border-box;max-height:92vh;overflow-y:auto"><button type="button" class="sheet-x" onclick="document.getElementById('garageSheetBg').classList.remove('show')">×</button><div class="clone-title">🏎️ Garage Checker</div><div class="clone-sub">Cars, vinyl, bodykits and sirens in this garage.</div><div id="garageBody">Loading…</div><button type="button" class="c-btn-rb" onclick="document.getElementById('garageSheetBg').classList.remove('show')">CLOSE</button></div></div>
+<script>
+async function showGarage(value){
+ document.getElementById('garageSheetBg').classList.add('show');
+ const body=document.getElementById('garageBody'); body.textContent='Loading…';
+ const r=await api('/api/action', value?{action:'garage_check',value}:{action:'garage_check'});
+ if(!r.ok||!r.garage){body.textContent=r.message||'Failed — login first';return}
+ const g=r.garage;
+ const card=(t,v,sub)=>'<div class="car-card svc"><div><b>'+t+'</b><small>'+sub+'</small></div><span class="mark">'+v+'</span></div>';
+ body.innerHTML=
+  '<div class="car-card core"><div><small>Total Cars</small><b>'+g.total+'</b></div><div><small>Cars With Vinyl</small><b>'+g.vinyl_cars+'</b></div><div><small>Vinyl Pieces</small><b>'+Number(g.vinyl_pieces).toLocaleString()+'</b></div><div><small>Window Vinyl Cars</small><b>'+g.window_cars+'</b></div><div><small>Bodykit Cars</small><b>'+g.bodykit_cars+'</b></div><div><small>Siren Cars</small><b>'+g.siren_cars+'</b></div></div>'
+  +'<div class="sec">TOP VINYL CARS</div>'+g.top.map(x=>card('Car ID '+x.id,x.vinyl,'vinyl pieces'+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
+  +'<div class="sec">ALL CARS</div>'+g.cars.map(x=>card('Car ID '+x.id,(x.vinyl?'🎨 '+x.vinyl:'—'),'vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':''))).join('')
+  +'<div class="sec">CARS WITH NO VINYL ('+g.no_vinyl.length+')</div><div class="car-card"><small>'+(g.no_vinyl.join(', ')||'None')+'</small></div>';
+}
+async function openGarageChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;showGarage(email+':'+pass)}
+document.getElementById('btnGarage').onclick=()=>showGarage(null);
+</script>
 </body>
 </html>

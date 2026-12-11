@@ -1033,6 +1033,11 @@ def api_action():
              ["Wheels","All wheels unlocked",len(rec.get("favouriteWheels") or [])>=148],
              ["All Levels","All levels completed",len(rec.get("LevelsDoneTime") or [])>=110]]}
             return jsonify({"ok":True,"message":msg,"details":details})
+        if action == "garage_check":
+            _ge,_gp=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
+            from cpm1_clone import garage_report
+            _gr=garage_report(_ge.strip(),_gp)
+            return jsonify(_gr)
         if action == "acc_email":
             new_email = str(value or "").strip()
             res = nuker.change_email(uid, new_email)
