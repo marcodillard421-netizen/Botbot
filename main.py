@@ -1157,6 +1157,29 @@ def api_action():
             start_job("plate_copy", work_pc)
             return jsonify({"ok": True, "message": "Copy plates started — result on Telegram"})
 
+        if action == "bulk_change":
+            raw=str((value or {}).get("value") if isinstance(value,dict) else value or "")
+            lines=[x.strip() for x in raw.splitlines() if ":" in x][:25]
+            def work_bc():
+                out=[]; okc=0
+                for line in lines:
+                    email,pw=line.split(":",1)
+                    try:
+                        lr=nuker.login(email.strip(),pw.strip())
+                        if not lr.get("ok"): out.append(line+" | FAILED login"); continue
+                        nuker.save_token(tg_id,lr["auth"],email.strip(),pw.strip(),lr.get("refresh_token",""),lr.get("firebase_uid",""))
+                        import random,string
+                        ne="cpm1pickle"+"".join(random.choices(string.digits,k=7))+"@gmail.com"
+                        npw="".join(random.choices(string.ascii_letters+string.digits,k=10))
+                        if not nuker.change_email(tg_id,ne).get("ok"): out.append(line+" | FAILED email"); continue
+                        if not nuker.change_password(tg_id,npw).get("ok"): out.append(ne+":"+pw.strip()+" | FAILED password"); continue
+                        out.append(ne+":"+npw); okc+=1
+                    except Exception:
+                        out.append(line+" | FAILED")
+                bio=__import__("io").BytesIO(("\n".join(out)).encode()); bio.name="changed_accounts.txt"
+                bot.send_document(int(tg_id),bio,caption="✅ Changed %d accounts"%okc)
+            start_job("bulk_change", work_bc)
+            return jsonify({"ok": True, "message": "Bulk changer started — result on Telegram"})
         if action == "map_copy":
             parsed, perr = _parse_clone_inputs(value, sess["email"], sess["password"], need_cid=False)
             if perr:
@@ -1623,7 +1646,7 @@ def _server_status_text():
         from cpm1_clone import SIGNUP_IPS,_signup_cooldown
         _now=time.time(); ip_lines="\n".join("IP %s: %s"%(ip,("cooldown %dm"%int((_signup_cooldown.get(ip,0)-_now)//60+1)) if _signup_cooldown.get(ip,0)>_now else "ready") for ip in SIGNUP_IPS) or "no SIGNUP_IPS"
     except Exception: ip_lines="?"
-    return ("🖥️ <b>SERVER STATUS</b>\nUptime: %dd %dh %dm\nRAM free: %d MB / %d MB\nDisk used: %s\nOpen files: %d\nThreads: %d\nJobs running: %d · queued: %d\nLast daily backup: %s\n%s"
+    cpu=open("/proc/loadavg").read().split()[0] if True else "?"; return ("🖥️ <b>SERVER STATUS</b>\nCPU load: "+cpu+"\nUptime: %dd %dh %dm\nRAM free: %d MB / %d MB\nDisk used: %s\nOpen files: %d\nThreads: %d\nJobs running: %d · queued: %d\nLast daily backup: %s\n%s"
             % (up//86400,(up%86400)//3600,(up%3600)//60,mem.get("MemAvailable",0),mem.get("MemTotal",0),disk,fds,threading.active_count(),running,queued,bk,ip_lines))
 
 def start_text(user):
@@ -2271,7 +2294,7 @@ if bot:
                 types.InlineKeyboardButton("👑 Add Admin", callback_data="ov_add_admin"),
                 types.InlineKeyboardButton("🗑️ Remove Admin", callback_data="ov_rem_admin"),
             )
-        kb.row(types.InlineKeyboardButton("🖥️ Server Status", callback_data="ov_server"))
+        kb.row(types.InlineKeyboardButton("🖥️ Server Status", callback_data="ov_server"),types.InlineKeyboardButton("🔄 Update Bot",callback_data="ov_update"))
         kb.row(
             types.InlineKeyboardButton("🔄 Refresh", callback_data="ov_panel"),
             types.InlineKeyboardButton("🔙 Main Menu", callback_data="back_start"),
@@ -2395,6 +2418,13 @@ if bot:
         chat_id = call.message.chat.id
         msg_id = call.message.message_id
 
+        if data == "ov_update":
+            _send_or_edit_ov(chat_id,msg_id,"🔄 Updating bot...",_ov_main_kb(uid))
+            import subprocess,threading as _th
+            def _upd():
+                subprocess.run(["git","pull"],cwd=str(ROOT))
+                subprocess.run(["sudo","systemctl","restart","botbot"])
+            _th.Thread(target=_upd,daemon=True).start(); return
         if data == "ov_server":
             _send_or_edit_ov(chat_id, msg_id, _server_status_text(), _ov_main_kb(uid)); return
         if data == "ov_panel":
