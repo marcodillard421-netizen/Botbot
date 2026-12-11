@@ -979,7 +979,7 @@ async function showGarage(value){
   +'<div class="sec">CARS WITH NO VINYL ('+g.no_vinyl.length+')</div><div class="car-card"><small>'+(g.no_vinyl.join(', ')||'None')+'</small></div>';
  document.getElementById('garageText').value='🏎️ GARAGE CHECKER\nTotal cars: '+g.total+'\nCars with vinyl: '+g.vinyl_cars+'\nVinyl pieces: '+g.vinyl_pieces+'\nWindow vinyl cars: '+g.window_cars+'\nBodykit cars: '+g.bodykit_cars+'\nSiren cars: '+g.siren_cars+'\n\nALL CARS\n'+g.cars.map(x=>'Car ID '+x.id+' — vinyl '+x.vinyl+(x.window?' · window '+x.window:'')+(x.bodykit?' · bodykit':'')+(x.siren?' · siren':'')).join('\n')+'\n\nCARS WITH NO VINYL ('+g.no_vinyl.length+')\n'+(g.no_vinyl.join(', ')||'None');
 }
-async function copyGarageCar(id,vinyl,win){const t='Car ID '+id+' — vinyl '+vinyl+(win?' · window '+win:'');try{await navigator.clipboard.writeText(t);toast('✅ Copied Car ID '+id)}catch(e){toast(t)}}
+async function copyGarageCar(id,vinyl,win){const t=String(id);try{await navigator.clipboard.writeText(t);toast('✅ Copied Car ID '+id)}catch(e){toast(t)}}
 async function openGarageChecker(){const email=prompt('Email');if(!email)return;const pass=prompt('Password');if(!pass)return;showGarage(email+':'+pass)}
 document.getElementById('btnGarage').onclick=()=>showGarage(null);
 document.getElementById('btnCopyGarage').onclick=async()=>{const t=document.getElementById('garageText');if(!t.value){toast('Open Garage Checker first');return}try{await navigator.clipboard.writeText(t.value);toast('✅ Garage list copied')}catch(e){t.focus();t.select();toast('Tap and hold to copy')}};
