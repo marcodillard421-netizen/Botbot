@@ -991,6 +991,11 @@ def api_action():
             "unl_all": lambda: nuker.unlock_all_features(uid),
             "acc_name": lambda: nuker.change_player_name(uid, str(value or "")),
         }
+        if action == "bulk_check_file":
+            import io as _io
+            bio=_io.BytesIO(str(value or "").encode()); bio.name="bulk_checker.txt"
+            bot.send_document(int(tg_id),bio,caption="🔍 Bulk Checker")
+            return jsonify({"ok":True,"message":"✅ OK"})
         if action == "acc_check":
             email,password=(str(value).split(":",1) if value and ":" in str(value) else (sess["email"],sess["password"]))
             lr=nuker.login(email,password)
