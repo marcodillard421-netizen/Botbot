@@ -74,20 +74,22 @@ def inject_plates(email: str, password: str, merge: bool = True, plates_path: Pa
 
 
 # Plate Studio (owner test): image rectangles -> plates 1-6.
-# Plate face coordinates estimated from plates.json designs:
-# x -0.53..0.53 (width 1.06), y 0.03..-0.53 (height 0.56).
-# Shape 0 is the plain rectangle shape; vectors[5] is RGB color 0..1.
-_PLATE_X0, _PLATE_W = -0.53, 1.06
-_PLATE_Y0, _PLATE_H = 0.03, 0.56
+# First in-game test (2026-12-11) showed the image stretched ~1.45x too
+# wide/tall, so the visible plate face is smaller than the editor
+# coordinate range in plates.json: width 0.73, height 0.386, centered
+# at x=0, y=-0.25. Shape 0 is the plain rectangle shape;
+# vectors[5] is RGB color 0..1.
+_PLATE_X0, _PLATE_W = -0.365, 0.73
+_PLATE_Y0, _PLATE_H = -0.057, 0.386
 
 
-def _rect_vinyl(index, rect):
+def _rect_vinyl(index, rect, total=100):
     x, y, w, h, r, g, b = rect
     cx = _PLATE_X0 + (x + w / 2.0) * _PLATE_W
     cy = _PLATE_Y0 - (y + h / 2.0) * _PLATE_H
     return {
         "vectors": [
-            {"x": cx, "y": cy, "z": -0.01 * (index + 1)},
+            {"x": cx, "y": cy, "z": -0.01 * (total - index)},
             {"x": max(0.001, w * _PLATE_W / 2.0), "y": 0.0035, "z": -max(0.001, h * _PLATE_H / 2.0)},
             {"x": 90.0, "y": 0.0, "z": 0.0},
             {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -147,7 +149,7 @@ def plate_studio(email, password, rects, backup_callback=None):
     for p in current.get("allPlates") or []:
         if isinstance(p, dict):
             by_id[int(p.get("plateId") or 0)] = normalize_plate(p)
-    vinyls = [_rect_vinyl(i, rect) for i, rect in enumerate(clean)]
+    vinyls = [_rect_vinyl(i, rect, len(clean)) for i, rect in enumerate(clean)]
     for plate_id in range(1, 7):
         old = by_id.get(plate_id) or {}
         by_id[plate_id] = {
