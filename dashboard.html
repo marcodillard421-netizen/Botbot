@@ -1273,6 +1273,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-grad
 <div style="color:#fbbf24;font-size:.84rem;line-height:1.45;margin:12px 2px">⚠️ This replaces plates 1–6 on that account. A backup of the current plates is sent to your Telegram first. Test on a spare account first, then check your plates in game.</div>
 <div id="plateStatus" style="color:#fff;font-size:.88rem;margin:8px 2px"></div>
 <button type="button" class="c-btn-rb" id="plateCreate">🖼️ CREATE PLATES 1–6</button>
+<button type="button" class="c-btn-rb" style="margin-top:10px" id="plateTest">🧪 TEST PATTERN (OWNER)</button>
 <button type="button" class="c-btn-rb" style="margin-top:10px" onclick="document.getElementById('plateStudioBg').classList.remove('show')">CLOSE</button>
 </div></div>
 <script>
@@ -1369,6 +1370,15 @@ function drawPlate(){
   });
   $('platePreviewNote').textContent='Preview ready · '+plateRects.length+' pieces per plate · plates 1–6';
 }
+$('plateTest').onclick=async()=>{
+  if(!confirm('Replace plates 1–6 with the test pattern? Log out of the game first.'))return;
+  $('plateStatus').textContent='Saving test pattern…';
+  try{
+    const r=await api('/api/action',{action:'plate_test',value:{account:$('plateAccount').value.trim()}});
+    $('plateStatus').textContent=(r&&r.message)||(r&&r.ok?'✅ Done':'❌ Failed');
+    toast((r&&r.message)||'Done');
+  }catch(e){$('plateStatus').textContent='❌ Failed: connection error'}
+};
 $('plateCreate').onclick=async()=>{
   if(!plateImg||!plateRects.length){toast('Pick an image first');return}
   if(!confirm('Replace plates 1–6 on that account with this image? Log out of the game first. Test on a spare account.'))return;
