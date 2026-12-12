@@ -84,16 +84,24 @@ _PLATE_Y0, _PLATE_H = -0.057, 0.386
 
 
 def _rect_vinyl(index, rect, total=100):
+    """One colored rectangle tile, calibrated from Marco's test patterns.
+
+    Calibration (2026-12-11): shape 0 is a rectangle; vectors[1] scale is
+    ignored by the game for plate vinyls; vectors[4] controls size
+    (width % of plate ~= 10 * v4.x, height % ~= 2.5 * v4.y).
+    Positions: x -0.51..0.51 spans the plate width, y 0.02..-0.54 spans
+    the plate height (top to bottom).
+    """
     x, y, w, h, r, g, b = rect
-    cx = _PLATE_X0 + (x + w / 2.0) * _PLATE_W
-    cy = _PLATE_Y0 - (y + h / 2.0) * _PLATE_H
+    cx = -0.51 + (x + w / 2.0) * 1.02
+    cy = 0.02 - (y + h / 2.0) * 0.56
     return {
         "vectors": [
             {"x": cx, "y": cy, "z": -0.01 * (total - index)},
-            {"x": max(0.001, w * _PLATE_W / 2.0), "y": 0.0035, "z": -max(0.001, h * _PLATE_H / 2.0)},
+            {"x": 0.03, "y": 0.0035, "z": -0.03},
             {"x": 90.0, "y": 0.0, "z": 0.0},
             {"x": 0.0, "y": 0.0, "z": 0.0},
-            {"x": 5.0, "y": 5.0, "z": 1.0},
+            {"x": max(0.05, w * 10.0), "y": max(0.05, h * 40.0), "z": 1.0},
             {"x": r / 255.0, "y": g / 255.0, "z": b / 255.0},
         ],
         "v": [],
@@ -106,7 +114,7 @@ def plate_studio(email, password, rects, backup_callback=None):
     """Replace plates 1-6 with the same image rectangles on each plate.
 
     rects: list of [x, y, w, h, r, g, b] with x/y/w/h normalized 0..1
-    and r/g/b 0..255. Max 300 rectangles (testing whether the game renders more than the editor's 100).
+    and r/g/b 0..255. Max 100 rectangles (one plate's vinyl limit).
     backup_callback(current_plates_data) runs before anything is replaced;
     if it raises, nothing is changed.
     """
@@ -126,8 +134,8 @@ def plate_studio(email, password, rects, backup_callback=None):
         clean.append([x, y, w, h, r, g, b])
     if not clean:
         return {"ok": False, "message": "No plate image pieces"}
-    if len(clean) > 300:
-        return {"ok": False, "message": "Plate image has too many pieces (%d/300)" % len(clean)}
+    if len(clean) > 100:
+        return {"ok": False, "message": "Plate image has too many pieces (%d/100)" % len(clean)}
 
     from cpm1_core import nuker
     lr = nuker.login(email, password)
