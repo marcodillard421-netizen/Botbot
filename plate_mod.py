@@ -71,3 +71,108 @@ def inject_plates(email: str, password: str, merge: bool = True, plates_path: Pa
         res["injected"] = len(incoming)
         res["total_on_account"] = len(final["allPlates"])
     return res
+
+
+# Plate Studio (owner test): image rectangles -> plates 1-6.
+# Plate face coordinates estimated from plates.json designs:
+# x -0.53..0.53 (width 1.06), y 0.03..-0.53 (height 0.56).
+# Shape 0 is the plain rectangle shape; vectors[5] is RGB color 0..1.
+_PLATE_X0, _PLATE_W = -0.53, 1.06
+_PLATE_Y0, _PLATE_H = 0.03, 0.56
+
+
+def _rect_vinyl(index, rect):
+    x, y, w, h, r, g, b = rect
+    cx = _PLATE_X0 + (x + w / 2.0) * _PLATE_W
+    cy = _PLATE_Y0 - (y + h / 2.0) * _PLATE_H
+    return {
+        "vectors": [
+            {"x": cx, "y": cy, "z": -0.01 * (index + 1)},
+            {"x": max(0.001, w * _PLATE_W / 2.0), "y": 0.0035, "z": -max(0.001, h * _PLATE_H / 2.0)},
+            {"x": 90.0, "y": 0.0, "z": 0.0},
+            {"x": 0.0, "y": 0.0, "z": 0.0},
+            {"x": 5.0, "y": 5.0, "z": 1.0},
+            {"x": r / 255.0, "y": g / 255.0, "z": b / 255.0},
+        ],
+        "v": [],
+        "floats": [float(index), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 13.0, -12.3],
+        "text": "",
+    }
+
+
+def plate_studio(email, password, rects, backup_callback=None):
+    """Replace plates 1-6 with the same image rectangles on each plate.
+
+    rects: list of [x, y, w, h, r, g, b] with x/y/w/h normalized 0..1
+    and r/g/b 0..255. Max 100 rectangles (one plate's vinyl limit).
+    backup_callback(current_plates_data) runs before anything is replaced;
+    if it raises, nothing is changed.
+    """
+    clean = []
+    for rect in rects or []:
+        if not isinstance(rect, (list, tuple)) or len(rect) != 7:
+            return {"ok": False, "message": "Bad plate image data"}
+        try:
+            x, y, w, h = (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
+            r, g, b = (int(rect[4]), int(rect[5]), int(rect[6]))
+        except Exception:
+            return {"ok": False, "message": "Bad plate image data"}
+        if not (0 <= x <= 1 and 0 <= y <= 1 and 0 < w <= 1 and 0 < h <= 1):
+            return {"ok": False, "message": "Plate image out of bounds"}
+        if not (0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255):
+            return {"ok": False, "message": "Plate image color out of bounds"}
+        clean.append([x, y, w, h, r, g, b])
+    if not clean:
+        return {"ok": False, "message": "No plate image pieces"}
+    if len(clean) > 100:
+        return {"ok": False, "message": "Plate image has too many pieces (%d/100)" % len(clean)}
+
+    from cpm1_core import nuker
+    lr = nuker.login(email, password)
+    if not lr.get("ok"):
+        return {"ok": False, "message": lr.get("message", "login failed")}
+    uid = abs(hash(email + ":plates")) % (10**9)
+    nuker.save_token(uid, lr["auth"], email, password, lr.get("refresh_token", ""), lr.get("firebase_uid", ""))
+    if not nuker.load(uid, force=True):
+        return {"ok": False, "message": "Could not load account"}
+    record = nuker.get_record(uid, email) or {}
+    current = record.get("platesData") if isinstance(record.get("platesData"), dict) else {"allPlates": []}
+    if backup_callback is not None:
+        try:
+            backup_callback(current)
+        except Exception as exc:
+            return {"ok": False, "message": "Plate backup failed, nothing changed: %s" % exc}
+
+    by_id = {}
+    for p in current.get("allPlates") or []:
+        if isinstance(p, dict):
+            by_id[int(p.get("plateId") or 0)] = normalize_plate(p)
+    vinyls = [_rect_vinyl(i, rect) for i, rect in enumerate(clean)]
+    for plate_id in range(1, 7):
+        old = by_id.get(plate_id) or {}
+        by_id[plate_id] = {
+            "plateId": plate_id,
+            "frontCarId": int(old.get("frontCarId") or 0),
+            "rearCarId": int(old.get("rearCarId") or 0),
+            "vinyls": vinyls,
+        }
+    final = {"allPlates": [by_id[k] for k in sorted(by_id)]}
+    res = nuker._modify(uid, {"platesData": final}, force_fields={"platesData"})
+    if not res.get("ok"):
+        return {"ok": False, "message": res.get("message") or "Plate save failed"}
+
+    # Reload-check: plates 1-6 must come back with the pieces we sent.
+    verified = 0
+    try:
+        if nuker.load(uid, force=True):
+            record2 = nuker.get_record(uid, email) or {}
+            saved = record2.get("platesData") if isinstance(record2.get("platesData"), dict) else {}
+            for p in saved.get("allPlates") or []:
+                if isinstance(p, dict) and 1 <= int(p.get("plateId") or 0) <= 6:
+                    if len(p.get("vinyls") or []) == len(clean):
+                        verified += 1
+    except Exception:
+        verified = 0
+    if verified == 6:
+        return {"ok": True, "message": "Plate Studio: image saved to plates 1-6 (%d pieces each, reload verified). Check your plates in game." % len(clean), "pieces": len(clean), "verified": verified}
+    return {"ok": False, "message": "Plate Studio save was accepted but reload check only saw %d/6 plates with %d pieces. Check plates in game before retrying." % (verified, len(clean)), "pieces": len(clean), "verified": verified}

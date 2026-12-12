@@ -1178,6 +1178,28 @@ def api_action():
                 _send_tg(tg_id, "%s Plates: %s" % ("✅" if res.get("ok") else "❌", res.get("message", "")))
             start_job("plates", work_plates)
             return jsonify({"ok": True, "message": "Plate inject started — close app OK, result on Telegram"})
+        if action == "plate_studio":
+            if not is_owner(tg_id):
+                return jsonify({"ok": False, "message": "Plate Studio is in owner testing right now"})
+            data = value if isinstance(value, dict) else {}
+            rects = data.get("rects") or []
+            account = str(data.get("account") or "").strip()
+            if account and ":" in account:
+                email, password = account.split(":", 1)
+                email, password = email.strip(), password.strip()
+            elif account:
+                return jsonify({"ok": False, "message": "Account must be email:password, or blank for logged-in account"})
+            else:
+                email, password = sess["email"], sess["password"]
+            def _plate_backup(current):
+                import io as _io, json as _json
+                bio = _io.BytesIO(_json.dumps(current).encode())
+                bio.name = "plates_backup.json"
+                bot.send_document(int(tg_id), bio, caption="🖼️ Plate Studio backup — your plates before replacing 1-6")
+            from plate_mod import plate_studio
+            res = plate_studio(email, password, rects, backup_callback=_plate_backup)
+            _send_tg(tg_id, "%s %s" % ("✅" if res.get("ok") else "❌", res.get("message", "")))
+            return jsonify({"ok": bool(res.get("ok")), "message": res.get("message") or "Plate Studio failed"})
         if action == "veh_all":
             email, password = sess["email"], sess["password"]
             def work_all():
