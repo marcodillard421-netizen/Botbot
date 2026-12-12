@@ -910,7 +910,7 @@ palette.forEach(([n,c])=>{const b=document.createElement('button');b.className='
 $('hexUsePreset').onclick=()=>{const t=$('hexPresetText').value.slice(0,20);segments=[...t].map((ch,i)=>({text:ch,color:presets[preset][i%presets[preset].length]}));render();};
 $('hexAdd').onclick=()=>{const t=$('hexSegment').value;if(t){segments.push({text:t,color});$('hexSegment').value='';render();}};
 $('hexCancel').onclick=()=>$('hexBg').classList.remove('show');
-$('hexApply').onclick=async()=>{if(!segments.length){toast('Add text first');return;}const value=segments.map(x=>'<color='+x.color+'>'+x.text).join('');$('hexBg').classList.remove('show');await submitAction(mode==='name'?'acc_name':'acc_id',value);};
+$('hexApply').onclick=async()=>{if(!segments.length){toast('Add text first');return;}const value=segments.map(x=>[...x.text].map(ch=>'['+x.color.slice(1).toUpperCase()+']'+ch).join('')).join('');$('hexBg').classList.remove('show');await submitAction(mode==='name'?'acc_name':'acc_id',value);};
 document.querySelectorAll('[data-a="acc_custom_rainbow_name"],[data-a="acc_custom_rainbow_id"]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();mode=b.dataset.a.includes('_id')?'id':'name';$('hexTitle').textContent=mode==='name'?'Custom Name Studio':'Custom ID Studio';segments=[];render();$('hexBg').classList.add('show');});
 })();
 </script>

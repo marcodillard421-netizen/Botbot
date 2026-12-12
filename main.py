@@ -919,6 +919,11 @@ def api_action():
                 "new_id": res.get("new_id"),
             })
 
+        if action in ("acc_name", "acc_id") and isinstance(value, str) and "<color=" in value.lower():
+            # CPM1 colors names with [RRGGBB] tags; <color=#RRGGBB> shows
+            # literally in game, so convert old-format values.
+            value = re.sub(r"<color=#([0-9A-Fa-f]{6})>", r"[\1]", value, flags=re.I)
+
         if action == "acc_rainbow_name":
             raw_name = str(value or "").strip()
             visible_name = "".join(ch for ch in raw_name if ch.isprintable() and ch not in "[]")
