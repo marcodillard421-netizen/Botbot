@@ -1914,7 +1914,7 @@ def webapp_kb(tg_id: int | None = None):
             types.InlineKeyboardButton("🎟️ Redeem Promo", callback_data="redeem_promo"),
         )
     kb.row(types.InlineKeyboardButton("💎 Plans & Prices", callback_data="plans_prices"))
-    kb.row(types.InlineKeyboardButton("ℹ️ Information of Bot", callback_data="bot_info"))
+    # Information button disabled for now (Marco, 2026-12-12)
     return kb
 
 
