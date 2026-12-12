@@ -346,12 +346,35 @@ function tgPayload(){
 
 const BASE=location.pathname.replace(/\/(app|login)(\/.*)?$/,'');
 async function api(path, body){
-  const res = await fetch(BASE+path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...tgPayload(), ...body })
-  });
-  return res.json();
+  const showProg = path==='/api/action' && body && body.action && !String(body.action).includes('check');
+  let ov=null,timer=null,t0=Date.now();
+  if(showProg){
+    ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML='<div style="background:#111827;border:2px solid #a855f7;border-radius:20px;padding:22px;width:100%;max-width:380px;text-align:center;color:#fff"><div style="font-size:34px">⏳</div><h3 id="progTitle">Working…</h3><p style="color:#fbbf24">Don’t log into the account yet</p><div style="height:14px;background:#374151;border-radius:99px;overflow:hidden"><div id="progBar" style="height:100%;width:8%;background:linear-gradient(90deg,#ef4444,#f59e0b,#22c55e,#3b82f6,#a855f7);transition:width .5s"></div></div><p id="progTime">0s</p><button id="progClose" style="display:none;background:linear-gradient(90deg,#22c55e,#3b82f6);color:#fff;border:0;border-radius:99px;padding:12px 28px;font-weight:800">CLOSE</button></div>';
+    document.body.appendChild(ov);
+    timer=setInterval(()=>{const sec=Math.floor((Date.now()-t0)/1000);const pt=ov.querySelector('#progTime');if(pt)pt.textContent=sec+'s';const pb=ov.querySelector('#progBar');if(pb)pb.style.width=Math.min(92,8+sec*4)+'%'},500);
+  }
+  try{
+    const res = await fetch(BASE+path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...tgPayload(), ...body })
+    });
+    const data = await res.json();
+    if(ov){
+      clearInterval(timer);
+      const ok=data && data.ok!==false;
+      ov.querySelector('#progTitle').textContent=(ok?'✅ Done':'❌ Failed')+(data&&data.message?': '+data.message:'');
+      ov.querySelector('#progBar').style.width='100%';
+      const btn=ov.querySelector('#progClose'); btn.style.display='inline-block'; btn.onclick=()=>ov.remove();
+      setTimeout(()=>{if(document.body.contains(ov))ov.remove()},12000);
+    }
+    return data;
+  }catch(e){
+    if(ov){clearInterval(timer);ov.querySelector('#progTitle').textContent='❌ Failed: connection error';const btn=ov.querySelector('#progClose');btn.style.display='inline-block';btn.onclick=()=>ov.remove()}
+    throw e;
+  }
 }
 
 function closeModal(){
