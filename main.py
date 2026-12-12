@@ -924,6 +924,19 @@ def api_action():
             # literally in game, so convert old-format values.
             value = re.sub(r"<color=#([0-9A-Fa-f]{6})>", r"[\1]", value, flags=re.I)
 
+        if action in ("acc_name", "acc_id") and isinstance(value, str) and re.search(r"\[[0-9A-Fa-f]{6}\]", value):
+            # Marco's tests: settings/dashboard show the colored Name, but
+            # online (Start/maps) the game shows localID as the name and
+            # overwrites Name with it, even for a short one-segment name.
+            # Set both to the same HEX text so it survives online.
+            name_result = nuker.change_player_name(uid, value)
+            if not name_result.get("ok"):
+                return jsonify({"ok": False, "message": name_result.get("message", "HEX name save failed")})
+            id_result = nuker.change_player_id(uid, value)
+            if not id_result.get("ok"):
+                return jsonify({"ok": False, "message": id_result.get("message", "HEX ID save failed")})
+            return jsonify({"ok": True, "message": "HEX name + ID saved. Reopen the game to refresh it."})
+
         if action == "acc_rainbow_name":
             raw_name = str(value or "").strip()
             visible_name = "".join(ch for ch in raw_name if ch.isprintable() and ch not in "[]")
