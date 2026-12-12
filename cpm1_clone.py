@@ -2815,28 +2815,32 @@ def anti_flying_fix(email, password):
     nuker.load(th,force=True)
     rec=nuker.get_record(th,email) or {}
     fixed=[]; failed=[]
-    for car in cars:
-        sc=_src.get(car.get("CarID"))
-        if not sc: continue
-        try:
-            vec=cpm1_decode_car_array(car.get("vectors"),"vectors")
-            svec=cpm1_decode_car_array(sc.get("vectors"),"vectors")
-        except Exception: continue
-        if len(vec)<20 or len(svec)<20: continue
-        vec[18]=copy.deepcopy(svec[18]); vec[19]=copy.deepcopy(svec[19])
-        merged=copy.deepcopy(car); merged["vectors"]=vec
-        try:
-            _fl=cpm1_decode_car_array(car.get("floats"),"floats")
-            _sfl=cpm1_decode_car_array(sc.get("floats"),"floats")
-            if len(_fl)>34 and len(_sfl)>34:
-                _fl[33]=_sfl[33]; _fl[34]=_sfl[34]
-                for _i in range(21,27): _fl[_i]=_sfl[_i]
-                merged["floats"]=_fl
-        except Exception: pass
-        prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
-        sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
-        (fixed if sr.get("success") else failed).append(car.get("CarID"))
-    return {"ok":not failed,"message":"Anti Flying COG reset: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":fixed,"failed":failed,"total":len(cars),"decode_errors":0,"extreme_values":len(fixed)}
+    for _pass in range(3):
+     if _pass:
+        _fr2=cpm1_fetch_cars_v2(lr["auth"])
+        if _fr2.get("success"): cars=[c for c in (_fr2.get("cars") or []) if isinstance(c,dict)]
+     for car in cars:
+         sc=_src.get(car.get("CarID"))
+         if not sc: continue
+         try:
+             vec=cpm1_decode_car_array(car.get("vectors"),"vectors")
+             svec=cpm1_decode_car_array(sc.get("vectors"),"vectors")
+         except Exception: continue
+         if len(vec)<20 or len(svec)<20: continue
+         vec[18]=copy.deepcopy(svec[18]); vec[19]=copy.deepcopy(svec[19])
+         merged=copy.deepcopy(car); merged["vectors"]=vec
+         try:
+             _fl=cpm1_decode_car_array(car.get("floats"),"floats")
+             _sfl=cpm1_decode_car_array(sc.get("floats"),"floats")
+             if len(_fl)>34 and len(_sfl)>34:
+                 _fl[33]=_sfl[33]; _fl[34]=_sfl[34]
+                 for _i in range(21,27): _fl[_i]=_sfl[_i]
+                 merged["floats"]=_fl
+         except Exception: pass
+         prepared=cpm1_prepare_car(merged,cpm1_resolve_cpm_id(rec))
+         sr=cpm1_save_car_encrypted_v2(lr["auth"],prepared,tu,retries=3)
+         (fixed if sr.get("success") else failed).append(car.get("CarID"))
+    return {"ok":not failed,"message":"Anti Flying COG reset: fixed %d cars%s"%(len(fixed),(" — failed: %s"%failed) if failed else " — log back in game"),"fixed":sorted(set(fixed)),"failed":sorted(set(failed)-set(fixed)),"total":len(cars),"decode_errors":0,"extreme_values":len(fixed)}
 
 def clone_single_car(src_email, src_pass, tgt_email, tgt_pass, car_id, progress_cb=None):
     """Inject one full car (body + vinyl + status) from source -> target."""
