@@ -1197,9 +1197,10 @@ def api_action():
             start_job("plates", work_plates)
             return jsonify({"ok": True, "message": "Plate inject started — close app OK, result on Telegram"})
         if action == "plate_studio":
-            if not is_owner(tg_id):
-                return jsonify({"ok": False, "message": "Plate Studio is in owner testing right now"})
             data = value if isinstance(value, dict) else {}
+            _presets = {"Pickle", "Anime Girl", "Ninja", "Cat", "Red Dragon", "Skull", "Race Car", "Anime Boy"}
+            if not is_owner(tg_id) and str(data.get("preset") or "") not in _presets:
+                return jsonify({"ok": False, "message": "Pick a preset design — custom upload is owner-only"})
             rects = data.get("rects") or []
             account = str(data.get("account") or "").strip()
             if account and ":" in account:
