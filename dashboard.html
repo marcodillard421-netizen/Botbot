@@ -1334,43 +1334,29 @@ function drawPlate(){
     }
     return{avg,err};
   }
-  // Layered painting: base color first, then each next rectangle is the
-  // one that fixes the most remaining error, painted over the last.
-  // This keeps far more detail than splitting into 100 separate blocks.
-  const whole=stats({x:0,y:0,w:W,h:H});
-  const canvas=new Float32Array(W*H*3);
-  for(let i=0;i<W*H;i++){canvas[i*3]=whole.avg[0];canvas[i*3+1]=whole.avg[1];canvas[i*3+2]=whole.avg[2]}
-  const cands=[];
-  [1,2,3,5,8,13,21,38].forEach(gw=>[1,2,3,5,8,13,20].forEach(gh=>{
-    for(let gy=0;gy<20;gy++)for(let gx=0;gx<38;gx++){
-      const x=gx*5,y=gy*5,w=Math.min(gw*5,W-x),h=Math.min(gh*5,H-y);
-      if(w>0&&h>0){const r={x,y,w,h};r.s=stats(r);cands.push(r)}
-    }
-  }));
-  const rects=[{x:0,y:0,w:W,h:H,s:whole}];
-  const E=new Float64Array((W+1)*(H+1));
-  for(let step=0;step<99;step++){
-    for(let y=0;y<H;y++){
-      let row=0;
-      for(let x=0;x<W;x++){
-        const i=(y*W+x)*4,j=(y*W+x)*3;
-        const dr=px[i]-canvas[j],dg=px[i+1]-canvas[j+1],db=px[i+2]-canvas[j+2];
-        row+=dr*dr+dg*dg+db*db;
-        E[(y+1)*(W+1)+(x+1)]=E[y*(W+1)+(x+1)]+row;
-      }
-    }
-    let best=null,bg=0;
-    for(const r of cands){
-      const cur=E[(r.y+r.h)*(W+1)+(r.x+r.w)]-E[r.y*(W+1)+(r.x+r.w)]-E[(r.y+r.h)*(W+1)+r.x]+E[r.y*(W+1)+r.x];
-      const gain=cur-r.s.err;
-      if(gain>bg){bg=gain;best=r}
-    }
-    if(!best)break;
-    for(let y=best.y;y<best.y+best.h;y++)for(let x=best.x;x<best.x+best.w;x++){
-      const j=(y*W+x)*3;
-      canvas[j]=best.s.avg[0];canvas[j+1]=best.s.avg[1];canvas[j+2]=best.s.avg[2];
-    }
-    rects.push(best);
+  // Partition painting: 100 separate rectangles, no overlap, so every
+  // piece is visible in game regardless of layer order. Split the
+  // rectangle with the most color error into 4, then single splits to
+  // use the full 100-piece budget.
+  let rects=[{x:0,y:0,w:W,h:H}];
+  rects[0].s=stats(rects[0]);
+  while(rects.length+3<=100){
+    let bi=-1,be=0;
+    rects.forEach((r,i)=>{if(r.w>2&&r.h>2&&r.s.err>be){be=r.s.err;bi=i}});
+    if(bi<0||be<400)break;
+    const r=rects.splice(bi,1)[0],w1=Math.floor(r.w/2),h1=Math.floor(r.h/2);
+    [{x:r.x,y:r.y,w:w1,h:h1},{x:r.x+w1,y:r.y,w:r.w-w1,h:h1},
+     {x:r.x,y:r.y+h1,w:w1,h:r.h-h1},{x:r.x+w1,y:r.y+h1,w:r.w-w1,h:r.h-h1}]
+     .forEach(a=>{a.s=stats(a);rects.push(a)});
+  }
+  while(rects.length<100){
+    let bi=-1,be=0;
+    rects.forEach((r,i)=>{if((r.w>1||r.h>1)&&r.s.err>be){be=r.s.err;bi=i}});
+    if(bi<0||be<400)break;
+    const r=rects.splice(bi,1)[0];let a,b;
+    if(r.w>=r.h&&r.w>1){const w1=Math.floor(r.w/2);a={x:r.x,y:r.y,w:w1,h:r.h};b={x:r.x+w1,y:r.y,w:r.w-w1,h:r.h}}
+    else{const h1=Math.floor(r.h/2);a={x:r.x,y:r.y,w:r.w,h:h1};b={x:r.x,y:r.y+h1,w:r.w,h:r.h-h1}}
+    a.s=stats(a);b.s=stats(b);rects.push(a,b);
   }
   plateRects=rects.map(r=>[+(r.x/W).toFixed(4),+(r.y/H).toFixed(4),+(r.w/W).toFixed(4),+(r.h/H).toFixed(4),
     Math.round(r.s.avg[0]),Math.round(r.s.avg[1]),Math.round(r.s.avg[2])]);
