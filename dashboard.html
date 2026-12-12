@@ -1313,41 +1313,28 @@ function drawPlate(){
     octx.drawImage(plateImg,(W-dw)/2,(H-dh)/2,dw,dh);
   }
   const px=octx.getImageData(0,0,W,H).data;
-  // Posterize to crisp flat colors (gold/black/white stay clean instead
-  // of averaging into muddy brown/grey).
-  for(let i=0;i<px.length;i+=4){px[i]=Math.round(px[i]/85)*85;px[i+1]=Math.round(px[i+1]/85)*85;px[i+2]=Math.round(px[i+2]/85)*85}
-  // Integral images for fast average + variance of any rectangle.
-  const S=[0,1,2].map(()=>new Float64Array((W+1)*(H+1)));
-  const Q=[0,1,2].map(()=>new Float64Array((W+1)*(H+1)));
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const i=(y*W+x)*4;
-    for(let c=0;c<3;c++){
-      const v=px[i+c],j=(y+1)*(W+1)+(x+1);
-      S[c][j]=v+S[c][j-1]+S[c][j-(W+1)]-S[c][j-(W+2)];
-      Q[c][j]=v*v+Q[c][j-1]+Q[c][j-(W+1)]-Q[c][j-(W+2)];
-    }
-  }
-  function stats(r){
-    const n=r.w*r.h;let err=0;const avg=[0,0,0];
-    for(let c=0;c<3;c++){
-      const a=S[c],q=Q[c];
-      const sum=a[(r.y+r.h)*(W+1)+(r.x+r.w)]-a[r.y*(W+1)+(r.x+r.w)]-a[(r.y+r.h)*(W+1)+r.x]+a[r.y*(W+1)+r.x];
-      const sq=q[(r.y+r.h)*(W+1)+(r.x+r.w)]-q[r.y*(W+1)+(r.x+r.w)]-q[(r.y+r.h)*(W+1)+r.x]+q[r.y*(W+1)+r.x];
-      avg[c]=sum/n; err+=Math.max(0,sq/n-avg[c]*avg[c])*n;
-    }
-    return{avg,err};
-  }
-  // Pixel grid: 20x5 = 100 square-ish tiles, exactly the plate limit.
-  // Each tile is the posterized average color of its cell.
-  const COLS=20,ROWS=5,rects=[];
+  // Pixel grid 14x7 = 98 tiles. Each tile takes the most common color in
+  // its cell (not the average), so flat logo colors stay true instead of
+  // averaging into muddy grey/olive at shape edges.
+  const COLS=14,ROWS=7,rects=[];
   for(let gy=0;gy<ROWS;gy++)for(let gx=0;gx<COLS;gx++){
-    const r={x:Math.floor(gx*W/COLS),y:Math.floor(gy*H/ROWS),
-             w:Math.floor((gx+1)*W/COLS)-Math.floor(gx*W/COLS),
-             h:Math.floor((gy+1)*H/ROWS)-Math.floor(gy*H/ROWS)};
-    r.s=stats(r);rects.push(r);
+    const x0=Math.floor(gx*W/COLS),x1=Math.floor((gx+1)*W/COLS);
+    const y0=Math.floor(gy*H/ROWS),y1=Math.floor((gy+1)*H/ROWS);
+    const buckets={};
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const i=(y*W+x)*4;
+      const k=(px[i]>>5)+','+(px[i+1]>>5)+','+(px[i+2]>>5);
+      (buckets[k]=buckets[k]||[]).push(i);
+    }
+    let best=null;
+    for(const k in buckets)if(!best||buckets[k].length>best.length)best=buckets[k];
+    const col=[0,0,0];
+    best.forEach(i=>{col[0]+=px[i];col[1]+=px[i+1];col[2]+=px[i+2]});
+    rects.push({x:x0,y:y0,w:x1-x0,h:y1-y0,
+      col:col.map(v=>Math.round(v/best.length))});
   }
   plateRects=rects.map(r=>[+(r.x/W).toFixed(4),+(r.y/H).toFixed(4),+(r.w/W).toFixed(4),+(r.h/H).toFixed(4),
-    Math.round(r.s.avg[0]/85)*85,Math.round(r.s.avg[1]/85)*85,Math.round(r.s.avg[2]/85)*85]);
+    r.col[0],r.col[1],r.col[2]]);
   plateRects.forEach(r=>{
     ctx.fillStyle='rgb('+r[4]+','+r[5]+','+r[6]+')';
     ctx.fillRect(r[0]*cv.width,r[1]*cv.height,Math.ceil(r[2]*cv.width),Math.ceil(r[3]*cv.height));
