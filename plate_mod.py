@@ -106,7 +106,7 @@ def plate_studio(email, password, rects, backup_callback=None):
     """Replace plates 1-6 with the same image rectangles on each plate.
 
     rects: list of [x, y, w, h, r, g, b] with x/y/w/h normalized 0..1
-    and r/g/b 0..255. Max 100 rectangles (one plate's vinyl limit).
+    and r/g/b 0..255. Max 300 rectangles (testing whether the game renders more than the editor's 100).
     backup_callback(current_plates_data) runs before anything is replaced;
     if it raises, nothing is changed.
     """
@@ -126,8 +126,8 @@ def plate_studio(email, password, rects, backup_callback=None):
         clean.append([x, y, w, h, r, g, b])
     if not clean:
         return {"ok": False, "message": "No plate image pieces"}
-    if len(clean) > 100:
-        return {"ok": False, "message": "Plate image has too many pieces (%d/100)" % len(clean)}
+    if len(clean) > 300:
+        return {"ok": False, "message": "Plate image has too many pieces (%d/300)" % len(clean)}
 
     from cpm1_core import nuker
     lr = nuker.login(email, password)

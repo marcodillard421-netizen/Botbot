@@ -1313,6 +1313,9 @@ function drawPlate(){
     octx.drawImage(plateImg,(W-dw)/2,(H-dh)/2,dw,dh);
   }
   const px=octx.getImageData(0,0,W,H).data;
+  // Posterize to crisp flat colors (gold/black/white stay clean instead
+  // of averaging into muddy brown/grey).
+  for(let i=0;i<px.length;i+=4){px[i]=Math.round(px[i]/85)*85;px[i+1]=Math.round(px[i+1]/85)*85;px[i+2]=Math.round(px[i+2]/85)*85}
   // Integral images for fast average + variance of any rectangle.
   const S=[0,1,2].map(()=>new Float64Array((W+1)*(H+1)));
   const Q=[0,1,2].map(()=>new Float64Array((W+1)*(H+1)));
@@ -1337,10 +1340,10 @@ function drawPlate(){
   // Partition painting: 100 separate rectangles, no overlap, so every
   // piece is visible in game regardless of layer order. Split the
   // rectangle with the most color error into 4, then single splits to
-  // use the full 100-piece budget.
+  // use the full piece budget (300 test: does the game render >100?).
   let rects=[{x:0,y:0,w:W,h:H}];
   rects[0].s=stats(rects[0]);
-  while(rects.length+3<=100){
+  while(rects.length+3<=300){
     let bi=-1,be=0;
     rects.forEach((r,i)=>{if(r.w>2&&r.h>2&&r.s.err>be){be=r.s.err;bi=i}});
     if(bi<0||be<400)break;
@@ -1349,7 +1352,7 @@ function drawPlate(){
      {x:r.x,y:r.y+h1,w:w1,h:r.h-h1},{x:r.x+w1,y:r.y+h1,w:r.w-w1,h:r.h-h1}]
      .forEach(a=>{a.s=stats(a);rects.push(a)});
   }
-  while(rects.length<100){
+  while(rects.length<300){
     let bi=-1,be=0;
     rects.forEach((r,i)=>{if((r.w>1||r.h>1)&&r.s.err>be){be=r.s.err;bi=i}});
     if(bi<0||be<400)break;
@@ -1359,7 +1362,7 @@ function drawPlate(){
     a.s=stats(a);b.s=stats(b);rects.push(a,b);
   }
   plateRects=rects.map(r=>[+(r.x/W).toFixed(4),+(r.y/H).toFixed(4),+(r.w/W).toFixed(4),+(r.h/H).toFixed(4),
-    Math.round(r.s.avg[0]),Math.round(r.s.avg[1]),Math.round(r.s.avg[2])]);
+    Math.round(r.s.avg[0]/85)*85,Math.round(r.s.avg[1]/85)*85,Math.round(r.s.avg[2]/85)*85]);
   plateRects.forEach(r=>{
     ctx.fillStyle='rgb('+r[4]+','+r[5]+','+r[6]+')';
     ctx.fillRect(r[0]*cv.width,r[1]*cv.height,Math.ceil(r[2]*cv.width),Math.ceil(r[3]*cv.height));
