@@ -181,12 +181,16 @@ def plate_studio(email, password, rects, backup_callback=None):
 
 
 def plate_test_pattern(email, password, backup_callback=None):
-    """Owner calibration: one shape per plate, 4x3 grid, sizes by row.
+    """Owner calibration v2: what controls piece size?
 
     Columns are red/green/blue/yellow at x=-0.36/-0.12/0.12/0.36.
-    Rows are scale 0.01/0.03/0.09 at y=-0.08/-0.25/-0.42.
-    Plates: 1=shape0, 2=shape89, 3=shape125, 4=text bullet,
-    5=shape95, 6=shape18.
+    Rows y=-0.05/-0.18/-0.31/-0.44.
+    Plate 1: shape0 rectangle, scale rows 0.05/0.1/0.2/0.4, v4=(5,5)
+    Plate 2: shape89 circle, scale rows, v4=(5,5)
+    Plate 3: shape0 rectangle, v4 rows (1,1)/(2,2)/(5,5)/(10,10)
+    Plate 4: shape89 circle, v4 rows
+    Plate 5: shape95 triangle, scale rows
+    Plate 6: shape95 triangle, v4 rows
     """
     from cpm1_core import nuker
     lr = nuker.login(email, password)
@@ -208,26 +212,31 @@ def plate_test_pattern(email, password, backup_callback=None):
         if isinstance(p, dict):
             by_id[int(p.get("plateId") or 0)] = normalize_plate(p)
     colors = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0)]
-    shapes = [0, 89, 125, 1, 95, 18]
-    for plate_id, shape in enumerate(shapes, 1):
+    # (shape, mode) mode: 'scale' rows vary vectors[1], 'v4' rows vary vectors[4]
+    plates_spec = [(0, "scale"), (89, "scale"), (0, "v4"), (89, "v4"), (95, "scale"), (95, "v4")]
+    for plate_id, (shape, mode) in enumerate(plates_spec, 1):
         vinyls = []
         index = 0
-        for row, scale in enumerate([0.01, 0.03, 0.09]):
+        for row in range(4):
+            if mode == "scale":
+                scale = [0.05, 0.1, 0.2, 0.4][row]
+                v4 = (5.0, 5.0)
+            else:
+                scale = 0.03
+                v4 = [(1.0, 1.0), (2.0, 2.0), (5.0, 5.0), (10.0, 10.0)][row]
             for col, color in enumerate(colors):
-                is_text = shape == 1
                 vinyls.append({
                     "vectors": [
-                        {"x": -0.36 + col * 0.24, "y": -0.08 - row * 0.17, "z": -0.01 * (12 - index)},
+                        {"x": -0.36 + col * 0.24, "y": -0.05 - row * 0.13, "z": -0.01 * (16 - index)},
                         {"x": scale, "y": 0.0035, "z": -scale},
                         {"x": 90.0, "y": 0.0, "z": 0.0},
                         {"x": 0.0, "y": 0.0, "z": 0.0},
-                        {"x": 5.0, "y": 5.0, "z": 1.0},
+                        {"x": v4[0], "y": v4[1], "z": 1.0},
                         {"x": float(color[0]), "y": float(color[1]), "z": float(color[2])},
                     ],
                     "v": [],
-                    "floats": [float(index), 0.0, 0.0, 0.0, float(shape), 1.0 if is_text else 0.0, 0.0, 1.0,
-                               37.97 if is_text else 13.0, 102.68 if is_text else -12.3],
-                    "text": "•" if is_text else "",
+                    "floats": [float(index), 0.0, 0.0, 0.0, float(shape), 0.0, 0.0, 1.0, 13.0, -12.3],
+                    "text": "",
                 })
                 index += 1
         old = by_id.get(plate_id) or {}
@@ -241,4 +250,4 @@ def plate_test_pattern(email, password, backup_callback=None):
     res = nuker._modify(uid, {"platesData": final}, force_fields={"platesData"})
     if not res.get("ok"):
         return {"ok": False, "message": res.get("message") or "Plate test save failed"}
-    return {"ok": True, "message": "Plate test pattern saved to plates 1-6. Screenshot each plate in game."}
+    return {"ok": True, "message": "Plate test pattern v2 saved to plates 1-6. Screenshot each plate in game."}
