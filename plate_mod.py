@@ -83,7 +83,7 @@ _PLATE_X0, _PLATE_W = -0.365, 0.73
 _PLATE_Y0, _PLATE_H = -0.057, 0.386
 
 
-def _rect_vinyl(index, rect, total=100):
+def _rect_vinyl(index, rect, total=100, wide=False):
     """One colored rectangle tile, calibrated from Marco's test patterns.
 
     Calibration (2026-12-11): shape 0 is a rectangle; vectors[1] scale is
@@ -93,15 +93,24 @@ def _rect_vinyl(index, rect, total=100):
     the plate height (top to bottom).
     """
     x, y, w, h, r, g, b = rect
-    cx = -0.51 + (x + w / 2.0) * 1.02
-    cy = 0.02 - (y + h / 2.0) * 0.56
+    # Marco's grid test: image occupied middle ~74% of width on both
+    # plate types, so x range is wider than first calibrated.
+    # Square plates (1/3/5) showed full height; wide plates (2/4/6)
+    # only showed the lower band, so compress y into that band there.
+    cx = (x + w / 2.0 - 0.5) * 1.40
+    if wide:
+        cy = -0.26 - (y + h / 2.0) * 0.28
+        v4y = max(0.05, h * 23.0)
+    else:
+        cy = 0.02 - (y + h / 2.0) * 0.56
+        v4y = max(0.05, h * 40.0)
     return {
         "vectors": [
             {"x": cx, "y": cy, "z": -0.01 * (total - index)},
             {"x": 0.03, "y": 0.0035, "z": -0.03},
             {"x": 90.0, "y": 0.0, "z": 0.0},
             {"x": 0.0, "y": 0.0, "z": 0.0},
-            {"x": max(0.05, w * 10.0), "y": max(0.05, h * 40.0), "z": 1.0},
+            {"x": max(0.05, w * 13.5), "y": v4y, "z": 1.0},
             {"x": r / 255.0, "y": g / 255.0, "z": b / 255.0},
         ],
         "v": [],
@@ -157,8 +166,9 @@ def plate_studio(email, password, rects, backup_callback=None):
     for p in current.get("allPlates") or []:
         if isinstance(p, dict):
             by_id[int(p.get("plateId") or 0)] = normalize_plate(p)
-    vinyls = [_rect_vinyl(i, rect, len(clean)) for i, rect in enumerate(clean)]
     for plate_id in range(1, 7):
+        vinyls = [_rect_vinyl(i, rect, len(clean), wide=(plate_id % 2 == 0))
+                  for i, rect in enumerate(clean)]
         old = by_id.get(plate_id) or {}
         by_id[plate_id] = {
             "plateId": plate_id,
